@@ -11,12 +11,18 @@
     "assets": "node tools/build-assets.mjs",
     "emberfall": "vite --config emberfall/vite.config.ts",
     "emberfall:build": "tsc -p emberfall --noEmit && vite build --config emberfall/vite.config.ts",
-    "emberfall:typecheck": "tsc -p emberfall --noEmit"
+    "emberfall:typecheck": "tsc -p emberfall --noEmit",
+    "lanternlight": "vite --config lanternlight/vite.config.ts",
+    "lanternlight:build": "tsc -p lanternlight --noEmit && vite build --config lanternlight/vite.config.ts",
+    "lanternlight:typecheck": "tsc -p lanternlight --noEmit"
   },
   "dependencies": {
+    "@babylonjs/core": "^9.38.1",
     "@fontsource/caveat": "^5.2.8",
     "@fontsource/cinzel": "^5.3.0",
     "@fontsource/cormorant-garamond": "^5.3.0",
+    "@fontsource/fredoka": "^5.3.0",
+    "@fontsource/lilita-one": "^5.3.0",
     "@fontsource/patrick-hand": "^5.2.8",
     "n8ao": "^2.0.1",
     "postprocessing": "^6.39.6",
