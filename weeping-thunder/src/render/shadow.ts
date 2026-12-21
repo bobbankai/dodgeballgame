@@ -50,7 +50,7 @@ export class SunShadow {
   at(p: any, n: any, soft: any = float(1)) {
     const taps = this.taps;
     return Fn(() => {
-      const ph = ign(screenCoordinate.xy).mul(6.2832).toVar();
+      const ph = ign(screenCoordinate.xy).mul(.5).add(.6).toVar(); // a mostly still kernel: the toon ramp turns noise into dots
       const pa = (this.near.m as any).mul(vec4(p.add(n.mul((this.near.texel as any).mul(1.8).add(.012))), 1)).xyz.toVar(), pb = (this.far.m as any).mul(vec4(p.add(n.mul((this.far.texel as any).mul(2.4).add(.03))), 1)).xyz.toVar();
       const ia = max(abs(pa.x.sub(.5)), abs(pa.y.sub(.5))), ib = max(abs(pb.x.sub(.5)), abs(pb.y.sub(.5)));
       const sa = float(0).toVar(), sb = float(0).toVar();

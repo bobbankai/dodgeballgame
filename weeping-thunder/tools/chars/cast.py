@@ -133,28 +133,28 @@ def tsubaki():
     return c, dict(lining=0xf2b63a)
 
 
-def conductor(c, hem=.30, cap=True):
+def conductor(c, hem=.30, cap=True, off=.024):
     k0 = None; navy, gold = 0x1b2650, 0xe0b048; im = cloth(1024, 1024, navy, light=0x3c4e90, seed=61, hem=.1); d = ImageDraw.Draw(im); g = tuple(int(x) for x in hexc(gold)) + (255,); d.rectangle([0, 985, 1024, 1003], fill=g)
     for y in range(120, 470, 78):
         for x in (52, 972): d.ellipse([x - 15, y - 13, x + 15, y + 13], fill=g); d.ellipse([x - 8, y - 8, x + 5, y + 4], fill=(255, 240, 190, 255))
     s = cloth(512, 512, navy, light=0x3c4e90, seed=63, hem=.05); ds = ImageDraw.Draw(s); ds.rectangle([0, 430, 512, 446], fill=g); ds.rectangle([0, 466, 512, 476], fill=g)
     drop(c, 'Tops', 'Bottoms', 'Accessory'); T = Tailor(c); k = T.k; c.springs = [q for q in c.springs if q['kind'] == 'hair']; T.undersuit('suit', cloth(256, 256, 0xf0ece4, hem=0), ('hips', 'spine', 'chest', 'upperChest', 'leftShoulder', 'rightShoulder', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm'), lim=lambda q: q[:, 1] < T.neck[1] + .01 * k)
-    T.hakama('hak', cloth(512, 512, 0x161a2e, seed=6), hem=.30, puff=.02, off=.012, ao=.85); T.coat('coat', im, hem=hem, off=.024, flare=.15, open=(.06, .42), fold=.010, joints=4, stiff=.5); T.lapel('lapel', cloth(512, 64, gold, light=0xffe8a0, hem=0), width=.03); T.sleeves('sleeve', s, x0=-.02, x1=.93, drop=(.05, .055), off=.016, width=(.004, .014), chain=False); T.ring_band('obi', bands(512, 128, 0x3a2414, gold, 1, 3), T.hip[1] + .055 * k, T.hip[1] + .095 * k, off=.036, region='leather')
+    T.hakama('hak', cloth(512, 512, 0x161a2e, seed=6), hem=.30, puff=.02, off=.012, ao=.85); T.coat('coat', im, hem=hem, off=off, flare=.15, open=(.06, .42), fold=.010, joints=4, stiff=.5); T.lapel('lapel', cloth(512, 64, gold, light=0xffe8a0, hem=0), width=.03); T.sleeves('sleeve', s, x0=-.02, x1=.93, drop=(.05, .055), off=.016, width=(.004, .014), chain=False); T.ring_band('obi', bands(512, 128, 0x3a2414, gold, 1, 3), T.hip[1] + .055 * k, T.hip[1] + .095 * k, off=.036, region='leather')
     for sg in (1, -1): P, Tr = plate(.10, .07, .9, bulge=.01); side = 'left' if sg > 0 else 'right'; A = T.sh; T.solid('bell_ep', place(P, (sg * (A[0] + .012 * k), A[1] + .062 * k, A[2]), rot=[('x', -1.25), ('y', sg * 1.57)], scale=k), Tr, flat(gold), side + 'Shoulder', 'metal')
     if cap:
-        top = max(p.pos[:, 1].max() for p in c.parts if p.region == REGION['hair'] and 'coat' not in p.name); hd = c.bp('head'); y = hd[1] + .185 * k
+        top = max(p.pos[:, 1].max() for p in c.parts if p.region == REGION['hair'] and 'coat' not in p.name); hd = c.bp('head'); y = hd[1] + .166 * k
         Vc, Tc, _ = lathe([(0, .085), (.10, .083), (.142, .066), (.146, .052), (.118, .030), (.114, .0), (.112, -.014), (.09, -.012)], 28); T.solid('bell_cap', place(Vc, (hd[0], y, hd[2] + .012 * k), rot=[('x', -.12)], scale=k * 1.10), Tc, flat(navy), 'head', 'cloth')
-        Vb, Tb, _ = lathe([(.1145, .028), (.121, .024), (.121, .004), (.1145, .0)], 28); T.solid('bell_capb', place(Vb, (hd[0], y, hd[2] + .012 * k), rot=[('x', -.12)], scale=k * 1.10), Tb, flat(gold), 'head', 'metal'); P, Tr = plate(.19, .065, 1.15, taper=-.25); T.solid('bell_brim', place(P, (hd[0], y - .006 * k, hd[2] + .118 * k), rot=[('x', -1.05)], scale=k * 1.05), Tr, flat(0x10131e), 'head', 'leather')
+        Vb, Tb, _ = lathe([(.1145, .028), (.121, .024), (.121, .004), (.1145, .0)], 28); T.solid('bell_capb', place(Vb, (hd[0], y, hd[2] + .012 * k), rot=[('x', -.12)], scale=k * 1.10), Tb, flat(gold), 'head', 'metal'); P, Tr = visor(); T.solid('bell_brim', place(P, (hd[0], y + .002 * k, hd[2] + .012 * k), rot=[('x', -.12)], scale=k * 1.10), Tr, flat(0x10131e), 'head', 'leather')
         Ve, Te, _ = lathe([(0, .012), (.016, .008), (.02, 0), (.016, -.004), (0, -.004)], 10); T.solid('bell_emb', place(Ve, (hd[0], y + .045 * k, hd[2] + .152 * k), rot=[('x', 1.2)], scale=k), Te, flat(0xffe08a), 'head', 'metal')
     T.cut_body(lambda q, d: ~(np.isin(d, ('leftUpperLeg', 'rightUpperLeg', 'hips', 'leftLowerArm', 'rightLowerArm')) | (np.isin(d, ('leftLowerLeg', 'rightLowerLeg')) & (q[:, 1] > .34 * T.hip[1])))); return T
 
 
 def mio():
-    c = base('Victoria_Rubin'); recolor(c, 'EyeIris', lambda im: gradmap(im, [(0, 0x0a1440), (.5, 0x4a7ae0), (1, 0xd8f0ff)], .3)); recolor(c, 'Shoes', lambda im: gradmap(im, [(0, 0x14141c), (1, 0x5a5a70)])); conductor(c); return c, dict(lining=0xb83a4a)
+    c = base('Victoria_Rubin'); recolor(c, 'EyeIris', lambda im: gradmap(im, [(0, 0x0a1440), (.5, 0x4a7ae0), (1, 0xd8f0ff)], .3)); recolor(c, 'Shoes', lambda im: gradmap(im, [(0, 0x14141c), (1, 0x5a5a70)])); conductor(c, off=.050); return c, dict(lining=0xb83a4a)
 
 
 def father():
-    c = base('Sakurada_Fumiriya'); recolor(c, 'HAIR', lambda im: gradmap(im, [(0, 0x8a7a50), (1, 0xf0e0b0)], .05)); conductor(c, hem=.32); return c, dict(lining=0x2a3050)
+    c = base('Sakurada_Fumiriya'); recolor(c, 'HAIR', lambda im: gradmap(im, [(0, 0x12131c), (.6, 0x2e3448), (1, 0x7a86a4)], .08)); conductor(c, hem=.32); return c, dict(lining=0x2a3050)
 
 
 def haru():

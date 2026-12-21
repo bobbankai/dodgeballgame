@@ -328,6 +328,11 @@ def horn(L, r, bend=.5, n=9, m=9, twist=0.):
     V = np.array(V); i = np.arange(n * m).reshape(n, m); a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(); return V.reshape(-1, 3), np.concatenate([np.stack([a, c, b], 1), np.stack([b, c, d], 1)])
 
 
+def visor(r=.118, w=.052, half=1.0, drop=.42, thick=.005, cols=17):
+    """The peak of a cap: a crescent round the front of a band of radius r, sloping down."""
+    a = np.linspace(-half, half, cols); ww = w * np.maximum(.04, np.cos(a / half * np.pi / 2)) ** .6; rows = [0., .5, 1.]; F = np.stack([np.stack([np.sin(a) * (r + ww * t), -ww * t * (drop + .25 * t), np.cos(a) * (r + ww * t)], 1) for t in rows]); B = F.copy(); B[..., 1] -= thick; R, C = 3, cols; i = np.arange(R * C).reshape(R, C); p, q, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(); T = np.concatenate([np.stack([p, c, q], 1), np.stack([q, c, d], 1)]); N = R * C; T2 = T[:, ::-1] + N; ring = list(i[0]) + list(i[1:, -1]) + list(i[-1, -2::-1]) + list(i[-2:0:-1, 0]); E = []
+    for k in range(len(ring)): x, y = ring[k], ring[(k + 1) % len(ring)]; E += [[x, y, x + N], [y, y + N, x + N]]
+    return np.concatenate([F, B]).reshape(-1, 3), np.concatenate([T, T2, np.array(E)])
 def plate(w, h, bend=.5, rows=5, cols=9, taper=0., bulge=.0, thick=.008):
     """A curved armour plate hanging down from its origin, facing +Z, as a closed shell."""
     u = np.linspace(-1, 1, cols); v = np.linspace(0, 1, rows); F = np.zeros((rows, cols, 3))

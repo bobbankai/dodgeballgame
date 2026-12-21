@@ -15,7 +15,7 @@ export class Input {
   /** True once per press, if it happened within the last `w` seconds. */
   take(a: Act, w = .22) { const t = this.buf.get(a); if (t === undefined || !this.enabled || this.now - t > w) return false; this.buf.delete(a); return true; }
   peek(a: Act, w = .22) { const t = this.buf.get(a); return this.enabled && t !== undefined && this.now - t <= w; }
-  is(a: Act) { return this.enabled && this.held.has(a); } clear() { this.buf.clear(); }
+  is(a: Act) { return this.enabled && this.held.has(a); } clear() { this.buf.clear(); this.held.clear(); }
   update(dt: number) {
     this.now += dt; let x = 0, y = 0; const k = this.keys; if (k.has('KeyW') || k.has('ArrowUp')) y += 1; if (k.has('KeyS') || k.has('ArrowDown')) y -= 1; if (k.has('KeyA') || k.has('ArrowLeft')) x -= 1; if (k.has('KeyD') || k.has('ArrowRight')) x += 1; if (this.touch) { x += this.tx; y += this.ty; }
     const g = navigator.getGamepads ? [...navigator.getGamepads()].find(p => p && p.connected && p.mapping === 'standard') : null; if (g) { const dz = (v: number) => Math.abs(v) < .16 ? 0 : (v - Math.sign(v) * .16) / .84; const gx = dz(g.axes[0]), gy = dz(g.axes[1]); x += gx; y -= gy; this.lx += dz(g.axes[2]) * dt * 3.2 * this.sens; this.ly += dz(g.axes[3]) * dt * 2.2 * this.sens; for (const [i, a] of PAD) { const on = g.buttons[i]?.pressed; if (on && !this.padHeld.has(a)) { this.padHeld.add(a); this.press(a); if (a === 'jump') { this.buf.set('use', this.now); this.buf.set('next', this.now); } this.pad = true; this.touch = false; this.poke(); } else if (!on && this.padHeld.has(a)) { this.padHeld.delete(a); this.release(a); } } if (gx || gy) this.pad = true; }
