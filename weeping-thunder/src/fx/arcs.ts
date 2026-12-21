@@ -1,0 +1,11 @@
+// Reads a swing straight out of its animation, so the painted arc always lies exactly where the blade went.
+import * as THREE from 'three/webgpu'; import { CLIPS, sample, pose } from '../anim/animator'; import type { Figure } from '../chars/figure';
+export type Arc = { c: THREE.Vector3; x: THREE.Vector3; n: THREE.Vector3; r: number; half: number; t: number }; const cache = new Map<string, Arc | null>(); const P = pose();
+export function arcOf(f: Figure, clip: string, hold: THREE.Object3D, tip: THREE.Vector3, which = 'hit'): Arc | null {
+  const key = f.name + clip + which + hold.id; if (cache.has(key)) return cache.get(key)!; const c = CLIPS[clip], h = c?.ev[which]; if (!h) { cache.set(key, null); return null; }
+  const save = f.bones.map(b => b.quaternion.clone()), sp = f.bones[0].position.clone(); const inv = new THREE.Matrix4(), pts: THREE.Vector3[] = [], N = 14, a = h[0] - .03, b = h[1] + .03; const cen = new THREE.Vector3(0, f.height * .72, .05); const k = (f as any).k ?? 1, hr = (f as any).hipRest as THREE.Vector3; f.root.updateWorldMatrix(true, true); inv.copy(f.root.matrixWorld).invert();
+  for (let i = 0; i <= N; i++) { sample(c, a + (b - a) * i / N, P); f.bones.forEach((bn, j) => bn.quaternion.set(P.q[j * 4], P.q[j * 4 + 1], P.q[j * 4 + 2], P.q[j * 4 + 3])); f.bones[0].position.set(hr.x + P.p[0] * k, hr.y + P.p[1] * k, hr.z + P.p[2] * k); hold.updateWorldMatrix(true, false); f.root.updateWorldMatrix(false, true); pts.push(tip.clone().applyMatrix4(hold.matrixWorld).applyMatrix4(inv)); }
+  f.bones.forEach((bn, j) => bn.quaternion.copy(save[j])); f.bones[0].position.copy(sp); f.root.updateWorldMatrix(false, true);
+  const n = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(); let tot = 0, r = 0; for (let i = 0; i < N; i++) { u.copy(pts[i]).sub(cen); v.copy(pts[i + 1]).sub(cen); n.add(u.clone().cross(v)); tot += u.angleTo(v); r += v.length() / N; } if (n.lengthSq() < 1e-6) { cache.set(key, null); return null; } n.normalize(); const x = new THREE.Vector3(); for (const p of pts) x.add(p.clone().sub(cen).normalize()); x.addScaledVector(n, -x.dot(n)); if (x.lengthSq() < .01) x.set(0, 0, 1); x.normalize();
+  const o: Arc = { c: cen, x, n, r: Math.max(1.1, r) * 1.12, half: Math.min(2.7, Math.max(.8, tot * .5)), t: h[1] - h[0] }; cache.set(key, o); return o;
+}
