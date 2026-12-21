@@ -1,6 +1,8 @@
 // Tiling noise made once at start-up: R value fbm, G fine value noise, B ridged, A cells; plus a brush-stroke map.
 import * as THREE from 'three/webgpu';
 import { texture, vec2, vec3, Fn, fract, dot, float, sin, floor, mix } from './tsl';
+/** Anisotropic filtering is slow in the software renderer used by tests, so tests go without. */
+export const ANISO = (n: number) => typeof location !== 'undefined' && /[?&]test\b/.test(location.search) ? 1 : n;
 function rng(s: number) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function layer(S: number, f: number, r: () => number) {
   const g = Float32Array.from({ length: f * f }, r), o = new Float32Array(S * S);
@@ -19,7 +21,7 @@ function make() {
     let m = 9; const u = x / S, v = y / S; for (const p of pts) { let dx = Math.abs(u - p[0]), dy = Math.abs(v - p[1]); dx = Math.min(dx, 1 - dx); dy = Math.min(dy, 1 - dy); m = Math.min(m, dx * dx + dy * dy); }
     d[k * 4] = 255 * Math.min(1, Math.max(0, (a / .97 - .5) * 1.7 + .5)); d[k * 4 + 1] = 255 * Math.min(1, Math.max(0, (b / .94 - .5) * 1.6 + .5)); d[k * 4 + 2] = 255 * Math.min(1, c / .94); d[k * 4 + 3] = 255 * Math.min(1, Math.sqrt(m) * 8);
   }
-  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ANISO(4); t.needsUpdate = true; return t;
 }
 /** Overlapping dabs of a loaded brush: RG = tilt of the dab, B = value, A = bristle. */
 function makeBrush() {
@@ -32,7 +34,7 @@ function makeBrush() {
       d[k] += (128 + tx * 110 - d[k]) * o; d[k + 1] += (128 + ty * 110 - d[k + 1]) * o; d[k + 2] += (255 * v - d[k + 2]) * o; d[k + 3] += (255 * b - d[k + 3]) * o;
     }
   }
-  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ANISO(4); t.needsUpdate = true; return t;
 }
 export const noiseTex = make(), brushTex = makeBrush();
 export const nz = (p: any) => texture(noiseTex, p);

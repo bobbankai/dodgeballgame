@@ -51,13 +51,13 @@ export class SunShadow {
     const taps = this.taps;
     return Fn(() => {
       const ph = ign(screenCoordinate.xy).mul(6.2832).toVar();
-      const pa = (this.near.m as any).mul(vec4(p.add(n.mul((this.near.texel as any).mul(1.8).add(.012))), 1)).xyz.toVar(), pb = (this.far.m as any).mul(vec4(p.add(n.mul((this.far.texel as any).mul(1.6).add(.02))), 1)).xyz.toVar();
+      const pa = (this.near.m as any).mul(vec4(p.add(n.mul((this.near.texel as any).mul(1.8).add(.012))), 1)).xyz.toVar(), pb = (this.far.m as any).mul(vec4(p.add(n.mul((this.far.texel as any).mul(2.4).add(.03))), 1)).xyz.toVar();
       const ia = max(abs(pa.x.sub(.5)), abs(pa.y.sub(.5))), ib = max(abs(pb.x.sub(.5)), abs(pb.y.sub(.5)));
       const sa = float(0).toVar(), sb = float(0).toVar();
       for (let i = 0; i < taps; i++) {
         const a = ph.add(i * 2.39996), r = Math.sqrt((i + .5) / taps); const o = vec2(cos(a), sin(a)).mul(r);
         sa.addAssign(texture(this.near.depth, pa.xy.add(o.mul(soft).mul(2.6 / this.near.res))).level(0).compare(pa.z.sub(.0004)));
-        if (i < Math.max(3, taps >> 1)) sb.addAssign(texture(this.far.depth, pb.xy.add(o.mul(1.7 / this.far.res))).level(0).compare(pb.z.sub(.0008)));
+        if (i < Math.max(3, taps >> 1)) sb.addAssign(texture(this.far.depth, pb.xy.add(o.mul(1.7 / this.far.res))).level(0).compare(pb.z.sub(.0011)));
       }
       const A = sa.div(taps), B = mix(sb.div(Math.max(3, taps >> 1)), 1, smoothstep(.44, .495, ib));
       return mix(float(1), mix(A, B, smoothstep(.43, .49, ia)), this.amount);

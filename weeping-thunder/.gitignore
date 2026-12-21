@@ -5,3 +5,4 @@ raw
 *.blend1
 shots
 public/chars/_raw_*
+public/env/kit.wt

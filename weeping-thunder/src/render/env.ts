@@ -18,18 +18,18 @@ export const U = {
   lightCol: uniformArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4'),
   lightN: uniform(0, 'int'),
   camPos: V3(0, 0, 0), camFwd: V3(0, 0, -1), view: uniform(new THREE.Matrix4()), viewInv: uniform(new THREE.Matrix4()), projInfo: uniform(new THREE.Vector4()), res: uniform(new THREE.Vector2(1, 1)), near: uniform(.1), far: uniform(600),
-  waterY: uniform(-999),
+  waterY: uniform(-999), moss: uniform(0), mossCol: C(0x4f7a35), puddle: uniform(0), lampK: uniform(1),
 };
 export type Mood = {
   sun: [number, number]; sunCol: number; sunPow: number; ambTop: number; ambBot: number; ambPow: number; shade: number;
-  skyTop: number; skyMid: number; skyHor: number; glow: number; stars?: number; cloud?: number; cloudLit?: number; cloudDark?: number;
+  skyTop: number; skyMid: number; skyHor: number; glow: number; moss?: number; puddle?: number; lampK?: number; stars?: number; cloud?: number; cloudLit?: number; cloudDark?: number;
   fog: number; fogSun: number; fogDen: number; fogBase?: number; fogFall?: number; fogStart?: number; fogMax?: number; rays?: number;
   fill?: number; fillPow?: number; rim?: number; rimPow?: number; wind?: number; wet?: number; snow?: number; exposure?: number;
   grade?: { sat?: number; con?: number; lift?: number; gain?: number; tint?: number; vig?: number; bloom?: number; bloomTh?: number };
 };
 const _c = new THREE.Color();
 const moodCols: [keyof Mood, keyof typeof U][] = [['sunCol', 'sunCol'], ['ambTop', 'ambTop'], ['ambBot', 'ambBot'], ['shade', 'shadeTint'], ['skyTop', 'skyTop'], ['skyMid', 'skyMid'], ['skyHor', 'skyHor'], ['glow', 'skyGlow'], ['fog', 'fogCol'], ['fogSun', 'fogSun'], ['cloudLit', 'cloudLit'], ['cloudDark', 'cloudDark'], ['fill', 'fill'], ['rim', 'rimCol']];
-const moodNums: [keyof Mood, keyof typeof U, number][] = [['sunPow', 'sunPow', 2], ['ambPow', 'ambPow', .8], ['stars', 'stars', 0], ['cloud', 'cloud', .5], ['fogDen', 'fogDen', .01], ['fogBase', 'fogBase', 0], ['fogFall', 'fogFall', .1], ['fogStart', 'fogStart', 4], ['fogMax', 'fogMax', 1], ['rays', 'rays', 1], ['fillPow', 'fillPow', .25], ['rimPow', 'rimPow', 1], ['wet', 'wet', 0], ['snow', 'snow', 0]];
+const moodNums: [keyof Mood, keyof typeof U, number][] = [['sunPow', 'sunPow', 2], ['ambPow', 'ambPow', .8], ['stars', 'stars', 0], ['cloud', 'cloud', .5], ['fogDen', 'fogDen', .01], ['fogBase', 'fogBase', 0], ['fogFall', 'fogFall', .1], ['fogStart', 'fogStart', 4], ['fogMax', 'fogMax', 1], ['rays', 'rays', 1], ['fillPow', 'fillPow', .25], ['rimPow', 'rimPow', 1], ['wet', 'wet', 0], ['snow', 'snow', 0], ['moss', 'moss', 0], ['puddle', 'puddle', 0], ['lampK', 'lampK', 1]];
 const DEF: any = { cloudLit: 0xffffff, cloudDark: 0x8899bb, fill: 0xffffff, rim: 0xffffff };
 /** Move the world toward a mood; k = 1 sets it at once. */
 export function applyMood(m: Mood, k = 1) {
@@ -41,7 +41,7 @@ export function applyMood(m: Mood, k = 1) {
   (U.wind as any).value.z += ((m.wind ?? .5) - (U.wind as any).value.z) * k;
 }
 
-export type PLight = { pos: THREE.Vector3; col: THREE.Color; pow: number; rad: number; flicker?: number; life?: number; age?: number; prio?: number; on?: boolean; seed?: number };
+export type PLight = { pos: THREE.Vector3; col: THREE.Color; pow: number; rad: number; flicker?: number; life?: number; age?: number; prio?: number; on?: boolean; seed?: number; baked?: number };
 /** Any number of lamps may exist; the few that matter most to the view are lit each frame. */
 export class LightPool {
   list: PLight[] = []; max = MAX_LIGHTS; private sm = new Map<PLight, number>();
@@ -54,10 +54,10 @@ export class LightPool {
     const n = Math.min(this.max, sc.length), P = (U.lightPos as any).array, K = (U.lightCol as any).array;
     const cut = sc.length > n ? sc[n].s : 0;
     for (let i = 0; i < n; i++) {
-      const { l, s } = sc[i]; let p = l.pow * Math.min(1, (s - cut) / (s * .35 + 1e-6));
+      const { l, s } = sc[i]; let p = l.pow * (l.baked ? .55 * (U.lampK as any).value + .45 : 1) * Math.min(1, (s - cut) / (s * .35 + 1e-6));
       if (l.flicker) p *= 1 - l.flicker * (.5 + .5 * Math.sin(t * 11 + l.seed) * Math.sin(t * 7.3 + l.seed * 2.1) + .25 * Math.sin(t * 23 + l.seed));
       if (l.life) { const k = 1 - l.age / l.life; p *= k * k; }
-      P[i].set(l.pos.x, l.pos.y, l.pos.z, l.rad); K[i].set(l.col.r * p, l.col.g * p, l.col.b * p, 0);
+      P[i].set(l.pos.x, l.pos.y, l.pos.z, l.rad); K[i].set(l.col.r * p, l.col.g * p, l.col.b * p, l.baked || 0);
     }
     (U.lightN as any).value = n;
   }
