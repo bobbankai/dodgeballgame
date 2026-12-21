@@ -1,0 +1,7 @@
+node_modules
+dist
+raw
+*.blend
+*.blend1
+shots
+public/chars/_raw_*

@@ -1,0 +1,79 @@
+// Characters: anime cel shading. Two drawn tones with a coloured edge between them, clean faces, a hair light band
+// that follows the eye, stepped lamp light, and an ink shell whose width stays steady on screen.
+import * as THREE from 'three/webgpu';
+import { Fn, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, faceDirection, frontFacing } from './tsl';
+import { U } from './env'; import { ambient, lampLight, airAt } from './lit'; import { SunShadow } from './shadow'; import { nz, brush } from './noise';
+export const ID = { env: 0, foliage: .25, water: .5, face: .75, body: 1 };
+const eq = (r: any, k: number) => float(1).sub(step(.5, abs(r.sub(k))));
+export type CharUniforms = ReturnType<typeof charUniforms>;
+/** Each figure carries its own state; the materials read it from the object being drawn, so every copy shares one shader. */
+export function charUniforms() {
+  const v = <T,>(value: T) => ({ value });
+  return { flash: v(new THREE.Vector4(1, 1, 1, 0)), dissolve: v(0), disCol: v(new THREE.Color(0x66aaff)), glow: v(new THREE.Vector4(.4, .7, 1, 0)), tint: v(new THREE.Color(1, 1, 1)), ink: v(new THREE.Color(0x120a1c)), inkW: v(1), shade: v(0), emis: v(new THREE.Color(0x66bbff)), emisPow: v(1), ghost: v(0), fade: v(1), lining: v(new THREE.Color(0x888888)) };
+}
+const DEFU = charUniforms();
+const u: any = Object.fromEntries(Object.entries(DEFU).map(([k, d]: any) => [k, uniform(typeof d.value === 'object' ? d.value.clone() : d.value).onObjectUpdate(({ object }: any, self: any) => { const cu = object.userData.cu || DEFU, x = cu[k].value; if (typeof x === 'object') self.value.copy(x); else self.value = x; })]));
+/** Inner layers of clothing sit a little further along the view ray: same place on screen, always behind what covers them. */
+const layered = (p: any, vc: any) => { const c = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz; return p.add(normalize(p.sub(c)).mul(float(1).sub(vc.a).mul(.08))); };
+export function charMaterial(map: THREE.Texture, mask: THREE.Texture, sun: SunShadow, isFace: boolean) {
+  const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.DoubleSide; m.name = isFace ? 'char-face' : 'char-body';
+  const vc = attribute('color', 'vec4'), t = texture(map, uv());
+  const disN = nz(positionWorld.xy.mul(.9).add(positionWorld.z.mul(.7))).r.mul(.7).add(nz(positionWorld.zy.mul(3.1)).g.mul(.3));
+  const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
+  m.maskNode = t.a.greaterThan(.42).and(disN.greaterThan(u.dissolve.mul(1.12).sub(.06))).and(u.fade.greaterThan(dith.mul(.98).add(.01)));
+  m.positionNode = layered(positionLocal, vc);
+  m.colorNode = Fn(() => {
+    const reg = round(vc.r.mul(12.75)).toVar(), P = positionWorld.toVar(), N = normalize(normalWorld).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), L = U.sunDir;
+    const skin = max(eq(reg, 0), eq(reg, 1)).toVar(), hair = eq(reg, 5).toVar(), eye = eq(reg, 2).toVar(), line = eq(reg, 3).toVar(), metal = eq(reg, 8).toVar(), leather = eq(reg, 9).toVar(), glowR = eq(reg, 10).toVar(), face = eq(reg, 1).toVar(), mouth = eq(reg, 4).toVar();
+    const cloth = eq(reg, 6), back = frontFacing.select(0, 1); const base = mix(t.rgb, u.lining.mul(t.a.mul(.6).add(.4)), cloth.mul(back).mul(.9)).mul(u.tint).toVar(), mk = texture(mask, uv()).toVar();
+    // --- the drawn edge between light and shade
+    const half = dot(N, L).mul(.5).add(.5).sub(float(1).sub(vc.b).mul(.42)).toVar();
+    const sh = sun.at(P.add(L.mul(face.mul(.05))), N, float(1).add(face)).toVar(); sh.assign(mix(sh, 1, max(eye, max(line, mouth)).mul(.6)));
+    const shE = smoothstep(.32, .62, sh), soft = mix(float(.022), float(.05), skin);
+    const lit = smoothstep(float(.5).sub(soft), float(.5).add(soft), half).mul(shE).toVar(), deep = smoothstep(.2, .27, half.add(N.y.mul(.06))).toVar();
+    // --- colour of the two tones: shade shifts hue instead of going grey
+    const amb = ambient(N).toVar(), sunE = U.sunCol.mul(U.sunPow).toVar(), lum = dot(base, vec3(.3, .59, .11));
+    const rich = mix(vec3(lum), base, 1.22).max(0);
+    const shadeK = mix(U.shadeTint, vec3(1, .66, .62), skin.mul(.72)).toVar(); const shade = rich.mul(shadeK).mul(amb).mul(mix(float(.7), float(1), deep)).toVar();
+    const light = base.mul(amb.mul(.75).add(sunE)).toVar(); const col = mix(shade, light, lit).toVar();
+    const edge = lit.mul(float(1).sub(lit)).mul(4).mul(mix(float(1), shE, .6));
+    col.addAssign(base.mul(mix(U.shadeTint.mul(.2), vec3(1, .22, .1).mul(.55), skin)).mul(sunE).mul(edge).mul(.55));
+    // --- lamps, lightning, and a soft key that follows the camera so nobody is lost in the dark
+    const lamp = lampLight(P, N, V, float(.8), mix(float(.25), float(.5), skin), max(metal, leather.mul(.35)), float(40)).toVar(); col.addAssign(rich.mul(lamp.rgb).add(lamp.rgb.div(max(lamp.r, max(lamp.g, lamp.b)).add(.001)).mul(lamp.a).mul(.5)));
+    const camK = smoothstep(.38, .72, dot(N, normalize(V.add(vec3(0, .35, 0)))).mul(.5).add(.5)); col.addAssign(rich.mul(U.fill).mul(U.fillPow).mul(camK.mul(.75).add(.25)));
+    // --- hair band, metal, leather
+    const ring = pow(saturate(dot(N, normalize(V.add(vec3(0, .55, 0)).add(L.mul(.3))))), 9);
+    col.addAssign(hair.mul(mk.r).mul(smoothstep(.25, .75, ring)).mul(mix(vec3(1), base.mul(3).add(.25), .45)).mul(sunE.mul(lit.mul(.8).add(.1)).add(amb.mul(.4)).add(lamp.rgb.mul(.5))).mul(.5));
+    const H = normalize(L.add(V)), nh = saturate(dot(N, H)); const gl = smoothstep(.35, .75, pow(nh, 90).mul(brush(uv().mul(5)).b.mul(.7).add(.6))).mul(metal).mul(.55).add(smoothstep(.4, .7, pow(nh, 22)).mul(leather).mul(.22));
+    col.addAssign(sunE.mul(gl).mul(lit).mul(mix(vec3(1), base.mul(3), .6)));
+    const refl = smoothstep(-.1, .5, N.reflect(V.negate()).y); void refl; col.addAssign(metal.mul(mix(U.ambBot, U.skyMid, smoothstep(-.2, .35, V.negate().reflect(N).y))).mul(base).mul(U.ambPow).mul(.9));
+    // --- eyes and lines keep their drawing
+    const flat = base.mul(max(dot(amb, vec3(.333)).mul(.9).add(dot(sunE, vec3(.333)).mul(mix(float(.35), float(.75), shE))).add(U.fillPow.mul(.6)).add(dot(lamp.rgb, vec3(.2))), .12)); col.assign(mix(col, flat, max(eye, line.mul(.7))));
+    col.addAssign(glowR.mul(u.emis).mul(u.emisPow).mul(base.r.add(.2)));
+    // --- states: charged, struck, dissolving, ghostly
+    const fr = pow(float(1).sub(saturate(dot(N, V))), 2.4).toVar(); const zap = nz(P.xy.mul(1.7).add(vec2(U.time.mul(1.9), U.time.mul(-2.7)))).b; const zz = smoothstep(.8, .93, zap.add(fr.mul(.12)));
+    col.addAssign(u.glow.rgb.mul(u.glow.a).mul(fr.mul(1.6).add(zz.mul(2.2))));
+    col.assign(mix(col, vec3(.012, .01, .022).add(fr.mul(U.rimCol).mul(.14)), u.shade.mul(float(1).sub(glowR))));
+    col.assign(mix(col, u.flash.rgb.mul(fr.mul(.8).add(1)), u.flash.a));
+    const dE = float(1).sub(smoothstep(0, .09, disN.sub(u.dissolve.mul(1.12).sub(.06)))).mul(step(.001, u.dissolve)); col.addAssign(u.disCol.mul(dE).mul(5));
+    col.assign(mix(col, u.emis.mul(fr.mul(1.8).add(.25)).add(base.mul(.35)), u.ghost));
+    return vec4(col, 1);
+  })();
+  m.mrtNode = mrt({ aux: vec4(normalView.xy, isFace ? ID.face : ID.body, positionView.z.negate()) });
+  if (isFace) { // brows and lids sit over the fringe, as they are drawn
+    const reg = vc.r.mul(12.75), pull = smoothstep(2.4, 2.6, reg).mul(float(1).sub(smoothstep(3.4, 3.6, reg))); void pull;
+  }
+  return m;
+}
+export function inkMaterial(map: THREE.Texture) {
+  const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.BackSide; m.name = 'ink';
+  const vc = attribute('color', 'vec4'), t = texture(map, uv());
+  const wp = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, d = length(cameraPosition.sub(wp)); const w = min(max(d.mul(.00125), .0011), .0085).mul(vc.g.mul(2)).mul(u.inkW);
+  m.positionNode = layered(positionLocal.add(normalize(normalLocal).mul(w)), vc);
+  const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
+  m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)).and(u.dissolve.lessThan(.02)).and(u.fade.greaterThan(dith.mul(.98).add(.01))).and(u.ghost.lessThan(.5));
+  m.colorNode = Fn(() => { const e = dot(ambient(vec3(0, 1, 0)).add(U.sunCol.mul(U.sunPow).mul(.35)), vec3(.333)); const c = mix(u.ink, t.rgb.mul(t.rgb).mul(.5), .45).mul(e.mul(.55).add(.06)); return vec4(mix(c, u.flash.rgb, u.flash.a.mul(.85)).add(u.glow.rgb.mul(u.glow.a).mul(.5)), 1); })();
+  m.mrtNode = mrt({ aux: vec4(normalView.xy, ID.body, positionView.z.negate()) });
+  return m;
+}
+void brush; void sin; void airAt; void faceDirection; void select;

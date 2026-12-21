@@ -1,0 +1,2 @@
+{ "compilerOptions": { "target": "ESNext", "module": "ESNext", "moduleResolution": "bundler", "lib": ["ESNext", "DOM", "DOM.Iterable"], "strict": false, "noImplicitAny": false, "skipLibCheck": true, "noEmit": true, "types": ["vite/client"], "allowJs": false },
+  "include": ["src"] }
