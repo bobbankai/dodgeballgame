@@ -53,6 +53,13 @@ shadow is redrawn only now and then.
 WebGPU is used where it is sound. Safari before 26.4 drops whole WebGPU frames (WebKit 301627), so it gets WebGL 2, which looks
 the same (`old()` in `main.ts`). `?gl` and `?gpu` force one; so does the setting "Drawn with".
 
+### Loading (`core/net.ts`)
+
+No download is waited on for ever: a request that brings nothing for 15 s (longer on each retry) is dropped and asked again,
+because a phone can leave one hanging with no error. `tools/wrap.mjs` cuts big `.bin`/`.glb` files into pieces of about
+1.6 MB (`PARTS`), and lists sizes (`SIZES`) for the loading bar. The waiting screen shows bytes arriving, and after 30 s of
+nothing says what it is waiting for. A new first-screen file belongs in the list in `main.ts`.
+
 ### Memory (phones close a page that takes too much)
 
 `render/keep.ts`: three.js remembers every mesh it ever drew.
