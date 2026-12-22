@@ -63,6 +63,7 @@ class Geo:
                     if ni @ nj: continue
                     e, f = border(i, j), border(j, i); ax = np.cross(ni, nj); e = e[np.argsort(P[e] @ ax)]; f = f[np.argsort(P[f] @ ax)]
                     m = min(len(e), len(f)); e = e[np.linspace(0, len(e) - 1, m).round().astype(int)]; f = f[np.linspace(0, len(f) - 1, m).round().astype(int)]; T += [np.stack([e[:-1], f[:-1], f[1:]], 1), np.stack([e[:-1], f[1:], e[1:]], 1)]
+            for q in np.array(np.meshgrid([-1, 1], [-1, 1], [-1, 1])).reshape(3, 8).T: T.append(np.array([[edge[f][-1 if np.dot(BOXF[f][2], q) > 0 else 0, -1 if np.dot(BOXF[f][1], q) > 0 else 0] for f in range(6) if np.dot(BOXF[f][0], q) > 0]])) # and the eight corners where three strips meet
         T = np.concatenate(T); fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); bad = (fn * N[T].sum(1)).sum(1) < 0; T[bad] = T[bad][:, ::-1]
         if wob: P = P + wob * np.stack([NZ(P * 1.3 + off[0] * 9 + q * 7, 1., 1) for q in range(3)], 1)
         P[:, 1] += H[1]; R = np.eye(3) if rot is None else rot; P = P @ R.T + np.array(at, float); return s.add(P, N @ R.T, U, T, tint, layer, sway, glow, vary)

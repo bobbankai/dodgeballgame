@@ -27,8 +27,10 @@ class Cards {
           .Else(() => { a.assign(smoothstep(1, .2, r)); c.addAssign(smoothstep(.5, 0, r)); });
       } else {
         If(k.lessThan(3.5), () => { const d = float(1).sub(r).sub(float(1).sub(n.r).mul(.75)).sub(vt.mul(.62)); a.assign(smoothstep(.0, .10, d)); c.mulAssign(mix(float(.62), float(1.1), smoothstep(-.25, .5, vq.y.add(n.g.sub(.5)).add(d)))); })
-          .ElseIf(k.lessThan(4.5), () => { const d = float(1).sub(r).sub(n.b.mul(.72)).sub(vt.mul(.55)); a.assign(smoothstep(.0, .035, d)); })
-          .ElseIf(k.lessThan(5.5), () => { a.assign(smoothstep(.9, .75, r)); c.addAssign(smoothstep(.45, .2, length(vq.sub(vec2(-.3, .35)))).mul(.6)); })
+          .ElseIf(k.lessThan(4.5), () => { // ink in the air: a dense wet rim, a thinner middle where the paper shows through, torn open from within as it goes
+          const m = nz(vq.mul(.46).add(vec2(vs.mul(5), vs.mul(11)))).toVar(), d = float(1).sub(r).sub(n.b.mul(.66)).sub(m.r.mul(.16)).sub(vt.mul(.40)).toVar(), body = smoothstep(.02, .30, d).toVar(), hole = smoothstep(vt.mul(1.15).sub(.42), vt.mul(1.15).sub(.26), m.g.mul(.62).add(n.g.mul(.38)));
+          a.assign(smoothstep(.0, .045, d).mul(mix(float(1), hole, smoothstep(.0, .10, d))).mul(mix(float(.96), m.b.mul(.34).add(.60), body))); c.mulAssign(mix(float(.55), m.r.mul(1.9).add(1.1), body)); c.addAssign(U.ambTop.mul(U.ambPow).mul(smoothstep(.25, .85, vq.y.mul(.55).add(m.g))).mul(body).mul(.05)); })
+          .ElseIf(k.lessThan(5.5), () => { a.assign(smoothstep(.9, .75, r)); c.addAssign(smoothstep(.42, .16, length(vq.sub(vec2(-.3, .35)))).mul(smoothstep(.02, .3, max(vc.r, max(vc.g, vc.b))).mul(.5).add(.035))); /* water glints, ink only gleams */ })
           .Else(() => { const e = length(vec2(vq.x.mul(1.9), vq.y.add(vq.x.mul(vq.x).mul(.8)))); a.assign(smoothstep(.95, .85, e)); c.mulAssign(vq.y.mul(.25).add(.9)); });
         c.mulAssign(U.ambTop.mul(U.ambPow).add(U.sunCol.mul(U.sunPow).mul(.55)).add(U.flashCol.mul(U.flash)).mul(k.lessThan(4.5).and(k.greaterThan(3.5)).select(float(.35), float(1))));
       }
