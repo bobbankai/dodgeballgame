@@ -33,8 +33,8 @@ middle click lock on, Esc pause), gamepad, or touch. The pause menu lists them.
 
 ## Made with
 
-- Character bases: CC0 VRM avatars from the Open Source Avatars project, re-cut, re-dressed and repainted here
+- Character bases: CC0 VRoid sample avatars (via `madjin/vrm-samples`), re-cut, re-dressed and repainted here
 - Movement: Quaternius Universal Animation Library (CC0) and the CMU motion capture database, with hand-authored sword clips
-- Textures: Poly Haven (CC0). Some sounds: CC0 (see `tools/env`, `tools/audio/sfx.py`)
+- Surfaces and skies: painted by the tools in `tools/env`. Some sounds: CC0 recordings by rubberduck and qubodup (OpenGameArt)
 - Score: written here, played on GeneralUser GS by S. Christian Collins
 - Voices: Kokoro-82M (Apache 2.0). Fonts: SIL Open Font License
