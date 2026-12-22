@@ -26,17 +26,25 @@ export function mix(a: Pose, b: Pose, w: number, mask?: Float32Array) {
 export const UPPER = new Float32Array(NB), ARM_R = new Float32Array(NB), HEAD = new Float32Array(NB);
 export function masks() { const s = (m: Float32Array, o: any) => { for (const k in o) m[BI[k]] = o[k]; }; s(UPPER, { spine: .4, chest: .8, upperChest: 1, neck: 1, head: 1, leftShoulder: 1, leftUpperArm: 1, leftLowerArm: 1, leftHand: 1, rightShoulder: 1, rightUpperArm: 1, rightLowerArm: 1, rightHand: 1 }); s(ARM_R, { rightShoulder: 1, rightUpperArm: 1, rightLowerArm: 1, rightHand: 1 }); s(HEAD, { neck: 1, head: 1 }); }
 export type Track = { clip: Clip; t: number; speed: number; w: number; fade: number; loop: boolean; done: boolean; loco?: { set: Clip[]; x: number; rate: number; ph: number } };
-const T1 = pose(), T2 = pose();
+const T1 = pose(), T2 = pose(), T3 = pose(), R0 = [0, 0, 0], R1 = [0, 0, 0], R2 = [0, 0, 0]; const copy = (a: Pose, b: Pose) => { a.q.set(b.q); a.p.set(b.p); a.c.set(b.c); }; const clampV = (x: number, m: number) => x > m ? m : x < -m ? -m : x;
+/** The turn that takes b to a, as an axis scaled by its angle. */
+const rel = (A: Float32Array, B: Float32Array, i: number, o: number[]) => { const k = i * 4, ax = A[k], ay = A[k + 1], az = A[k + 2], aw = A[k + 3], bx = -B[k], by = -B[k + 1], bz = -B[k + 2], bw = B[k + 3]; let x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz; if (w < 0) { x = -x; y = -y; z = -z; w = -w; } const s = Math.sqrt(x * x + y * y + z * z), g = s < 1e-6 ? 2 : 2 * Math.atan2(s, w) / s; o[0] = x * g; o[1] = y * g; o[2] = z * g; };
+/** How far forward a thigh is swung, and the rhythm of a whole stride. */
+const lift = (q: Float32Array | Int16Array, b: number, o = 0) => { const k = o + b * 4, n = q instanceof Int16Array ? 1 / 32767 : 1, x = q[k] * n, w = q[k + 3] * n; return -2 * Math.atan2(x, w); }; const gaits = new Map<Clip, { a: number; m: number; f: number }>();
+const STEPS = /^(walk|k_run|jog|sprint|march|umbrella_walk|n_run|h_run|y_walk|o_walk|t_step)/;
+const gait = (c: Clip) => { let g = gaits.get(c); if (!g) { const N = c.n - 1; let m = 0, x = 0, y = 0; for (let i = 0; i < N; i++) { const d = lift(c.q, 14, i * NB * 4) - lift(c.q, 18, i * NB * 4), t = i / N * Math.PI * 2; m += d / N; x += d * Math.cos(t) * 2 / N; y += d * Math.sin(t) * 2 / N; } gaits.set(c, g = { a: Math.hypot(x, y), m, f: Math.atan2(-y, x) }); } return g; };
 export class Animator {
-  tracks: Track[] = []; over: Track[] = []; overMask: Float32Array = UPPER; overW = 0; overOut = false; out = pose(); time = 0; private last = '';
+  tracks: Track[] = []; over: Track[] = []; overMask: Float32Array = UPPER; overW = 0; overOut = false; out = pose(); time = 0; private last = ''; private p1 = pose(); private p2 = pose(); private pdt = 1 / 60; private cut = 0; private seen = 0; private hl = .05; private rx = new Float32Array(NB * 3); private rv = new Float32Array(NB * 3); private hx = new Float32Array(5); private hv = new Float32Array(5); private live = false;
   get cur() { return this.tracks[this.tracks.length - 1]; } get name() { return this.last; }
   play(name: string, o: { fade?: number; speed?: number; t?: number; loop?: boolean; restart?: boolean } = {}) {
     const c = CLIPS[name]; if (!c) { console.warn('no clip', name); return this.cur; } if (this.last === name && !o.restart && this.cur && !this.cur.loco && (this.cur.loop || !this.cur.done)) { if (o.speed !== undefined) this.cur.speed = o.speed; return this.cur; }
-    this.last = name; const k: Track = { clip: c, t: o.t || 0, speed: o.speed ?? 1, w: this.tracks.length ? 0 : 1, fade: Math.max(o.fade ?? .12, .001), loop: o.loop ?? c.loop, done: false }; this.tracks.push(k); if (this.tracks.length > 5) this.tracks.shift(); return k;
+    this.last = name; const k: Track = { clip: c, t: o.t ?? (STEPS.test(name) ? this.stride(c) * c.dur : 0), speed: o.speed ?? 1, w: this.tracks.length ? 0 : 1, fade: Math.max(o.fade ?? .12, .001), loop: o.loop ?? c.loop, done: false }; this.enter(k); return k;
   }
+  /** A short change of move carries its momentum over; a long one is a slow cross-fade. */
+  private enter(k: Track) { if (this.seen > 1 && k.fade < .3 && k.fade > .002) { k.w = 1; this.tracks.length = 0; this.tracks.push(k); this.cut = k.fade; } else { if (k.fade <= .002) { this.live = false; this.cut = 0; } this.tracks.push(k); if (this.tracks.length > 5) this.tracks.shift(); } }
   /** Walk, run, sprint as one track with a shared stride: x picks between neighbours. */
   loco(names: string[], x: number, rate = 1, fade = .15) {
-    const key = 'loco:' + names.join(); if (this.last !== key) { this.last = key; const set = names.map(n => CLIPS[n]); this.tracks.push({ clip: set[0], t: 0, speed: 1, w: this.tracks.length ? 0 : 1, fade, loop: true, done: false, loco: { set, x, rate, ph: 0 } }); if (this.tracks.length > 5) this.tracks.shift(); }
+    const key = 'loco:' + names.join(); if (this.last !== key) { this.last = key; const set = names.map(n => CLIPS[n]); this.enter({ clip: set[0], t: 0, speed: 1, w: this.tracks.length ? 0 : 1, fade, loop: true, done: false, loco: { set, x, rate, ph: this.stride(set[0], this.cur) } }); }
     const l = this.cur.loco!; l.x = x; l.rate = rate; return this.cur;
   }
   overlay(name: string | null, o: { fade?: number; speed?: number; mask?: Float32Array } = {}) { if (!name) { this.overOut = true; return; } const c = CLIPS[name]; if (!c) return; this.overMask = o.mask || UPPER; this.over = [{ clip: c, t: 0, speed: o.speed ?? 1, w: 0, fade: o.fade ?? .15, loop: c.loop, done: false }]; this.overOut = false; }
@@ -45,10 +53,26 @@ export class Animator {
       k.w = Math.min(1, k.w + dt / k.fade); if (k.loco) { const l = k.loco, i = Math.min(l.set.length - 1, Math.max(0, Math.floor(l.x))), j = Math.min(l.set.length - 1, i + 1), f = l.x - i, d = l.set[i].dur * (1 - f) + l.set[j].dur * f; l.ph = (l.ph + dt * l.rate / d) % 1; } else { k.t += dt * k.speed; if (k.t >= k.clip.dur) { if (k.loop) k.t %= k.clip.dur; else { k.t = k.clip.dur; k.done = true; } } }
     }
     let top = 0; for (let i = this.tracks.length - 1; i > 0; i--) if (this.tracks[i].w >= 1) { top = i; break; } if (top) this.tracks.splice(0, top);
-    const o = this.out; this.tracks.forEach((k, i) => { const e = k.w * k.w * (3 - 2 * k.w); this.eval(k, i ? T1 : o); if (i) mix(o, T1, e); });
+    const o = this.out; if (dt > 0 || this.cut) { copy(this.p2, this.p1); copy(this.p1, o); } this.tracks.forEach((k, i) => { const e = k.w * k.w * (3 - 2 * k.w); this.eval(k, i ? T1 : o); if (i) mix(o, T1, e); });
+    if (this.cut) { const k = this.cur, h = 1 / 60; this.eval(k, T1); if (k.loco) { const l = k.loco, ph = l.ph; l.ph = (ph + h * l.rate / l.set[0].dur) % 1; this.eval(k, T3); l.ph = ph; } else { const t = k.t; k.t = Math.min(k.clip.dur, t + h * k.speed); this.eval(k, T3); k.t = t; } this.carry(T1, T3, h); this.hl = this.cut * .36; this.cut = 0; this.live = true; }
+    if (this.live) this.settle(o, dt); if (dt > 0) { this.pdt = dt; this.seen++; }
     const v = this.over[0]; if (v) { if (this.overOut || (!v.loop && v.t > v.clip.dur - v.fade)) { this.overW -= dt / v.fade; if (this.overW <= 0) { this.overW = 0; this.over.length = 0; } } else this.overW = Math.min(1, this.overW + dt / v.fade); v.t += dt * v.speed; if (v.t > v.clip.dur && v.loop) v.t %= v.clip.dur; if (this.over.length) { sample(v.clip, v.t, T1); const keep = [o.p[0], o.p[1], o.p[2]]; mix(o, T1, this.overW, this.overMask); if (this.overMask[0] === 0) { o.p[0] = keep[0]; o.p[1] = keep[1]; o.p[2] = keep[2]; } } }
     return o;
   }
+  /** How far, and how fast, the body was from where the new move starts. */
+  private carry(a: Pose, b: Pose, h: number) {
+    const A = this.p1.q, P = this.p2.q; for (let i = 0; i < NB; i++) { rel(A, a.q, i, R0); rel(A, P, i, R1); rel(b.q, a.q, i, R2); for (let k = 0; k < 3; k++) { this.rx[i * 3 + k] = R0[k]; this.rv[i * 3 + k] = clampV(R1[k] / this.pdt - R2[k] / h, 14); } }
+    for (let k = 0; k < 3; k++) { this.hx[k] = this.p1.p[k] - a.p[k]; this.hv[k] = clampV((this.p1.p[k] - this.p2.p[k]) / this.pdt - (b.p[k] - a.p[k]) / h, 2.5); } for (let k = 0; k < 2; k++) { this.hx[3 + k] = this.p1.c[k] - a.c[k]; this.hv[3 + k] = 0; }
+  }
+  /** What is left of that fades on a curve with no corner in it. */
+  private settle(o: Pose, dt: number) {
+    const y = 2 * Math.LN2 / Math.max(this.hl, .004), E = Math.exp(-y * dt); let m = 0; const f = (X: Float32Array, W: Float32Array, i: number) => { const j = W[i] + X[i] * y; X[i] = E * (X[i] + j * dt); W[i] = E * (W[i] - j * y * dt); const a = Math.abs(X[i]); if (a > m) m = a; };
+    for (let i = 0; i < NB * 3; i++) f(this.rx, this.rv, i); for (let i = 0; i < 5; i++) f(this.hx, this.hv, i); if (m < .0012) { this.live = false; return; }
+    const Q = o.q, X = this.rx; for (let i = 0; i < NB; i++) { const x = X[i * 3], y = X[i * 3 + 1], z = X[i * 3 + 2], a = Math.sqrt(x * x + y * y + z * z); if (a < 1e-5) continue; const s = Math.sin(a / 2) / a, bx = x * s, by = y * s, bz = z * s, bw = Math.cos(a / 2), k = i * 4, qx = Q[k], qy = Q[k + 1], qz = Q[k + 2], qw = Q[k + 3]; Q[k] = bw * qx + bx * qw + by * qz - bz * qy; Q[k + 1] = bw * qy - bx * qz + by * qw + bz * qx; Q[k + 2] = bw * qz + bx * qy - by * qx + bz * qw; Q[k + 3] = bw * qw - bx * qx - by * qy - bz * qz; }
+    for (let k = 0; k < 3; k++) o.p[k] += this.hx[k]; for (let k = 0; k < 2; k++) o.c[k] = Math.max(0, Math.min(1, o.c[k] + this.hx[3 + k]));
+  }
+  /** Which moment of a stride matches the legs as they stand now, so a run picks up on the foot that is already forward. */
+  private stride(c: Clip, _from?: Track) { const s = gait(c), d = lift(this.out.q, 14) - lift(this.out.q, 18); if (this.seen < 2 || s.a < .05) return 0; const u = Math.max(-1, Math.min(1, (d - s.m) / s.a)), f = u >= 0 ? Math.acos(u) : Math.PI + Math.acos(-u); return ((f - s.f) / (2 * Math.PI) % 1 + 1) % 1; }
   private eval(k: Track, o: Pose) { if (!k.loco) return sample(k.clip, k.t, o); const l = k.loco, i = Math.min(l.set.length - 1, Math.max(0, Math.floor(l.x))), j = Math.min(l.set.length - 1, i + 1), f = Math.min(1, Math.max(0, l.x - i)); sample(l.set[i], l.ph * l.set[i].dur, o); if (f > .001) mix(o, sample(l.set[j], l.ph * l.set[j].dur, T2), f); return o; }
 }
 void THREE;

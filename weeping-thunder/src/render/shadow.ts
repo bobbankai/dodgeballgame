@@ -22,8 +22,8 @@ class Cascade {
     (this.texel as any).value = t;
   }
   commit(gl: boolean) {
-    // clip -> texture space; WebGPU depth is already 0..1
-    const b = gl ? new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1) : new THREE.Matrix4().set(.5, 0, 0, .5, 0, -.5, 0, .5, 0, 0, 1, 0, 0, 0, 0, 1);
+    // clip -> texture space; WebGPU depth is already 0..1, and three turns a rendered picture the right way up for WebGL by itself
+    const b = gl ? new THREE.Matrix4().set(.5, 0, 0, .5, 0, -.5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1) : new THREE.Matrix4().set(.5, 0, 0, .5, 0, -.5, 0, .5, 0, 0, 1, 0, 0, 0, 0, 1);
     (this.m as any).value.copy(b).multiply(this.cam.projectionMatrix).multiply(this.cam.matrixWorldInverse);
   }
 }

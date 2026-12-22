@@ -34,6 +34,8 @@ export class Place {
   /** Walkable height at a point, or null. `raw` also answers over water and props. */
   height(x: number, z: number) { const w = this.walk; if (!w) return 0; const i = Math.floor((x - w.x0) / w.cell), j = Math.floor((z - w.z0) / w.cell); if (i < 0 || j < 0 || i >= w.nx || j >= w.nz) return null; const v = w.h[j * w.nx + i]; return v ? v / 200 - 40 : null; }
   raw(x: number, z: number) { const w = this.walk; if (!w) return null; const i = Math.floor((x - w.x0) / w.cell), j = Math.floor((z - w.z0) / w.cell); if (i < 0 || j < 0 || i >= w.nx || j >= w.nz) return null; return w.r[j * w.nx + i] / 200 - 40; }
+  /** The ground under a foot. */
+  under = (x: number, z: number, y: number) => this.smooth(x, z, y);
   smooth(x: number, z: number, y0: number) { const w = this.walk; if (!w) return 0; const u = (x - w.x0) / w.cell - .5, v = (z - w.z0) / w.cell - .5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; let s = 0, k = 0; for (let q = 0; q < 4; q++) { const ii = i + (q & 1), jj = j + (q >> 1); if (ii < 0 || jj < 0 || ii >= w.nx || jj >= w.nz) continue; const h = w.h[jj * w.nx + ii]; if (!h) continue; const y = h / 200 - 40; if (Math.abs(y - y0) > .8) continue; const ww = (q & 1 ? a : 1 - a) * (q >> 1 ? b : 1 - b); s += y * ww; k += ww; } return k > .001 ? s / k : y0; }
   open(x: number, z: number, y: number, step = .6) { const h = this.height(x, z); return h !== null && Math.abs(h - y) < step; }
   /** Slide a move along whatever is in the way. */

@@ -163,6 +163,19 @@ class Tailor:
         occ = np.ones((R, cols)) * ao
         return sheet(s.c, name, G, image, J, W, region, outline=1.15, ao=occ, uv=np.stack([np.tile(np.linspace(0, 1, cols), R), np.repeat((lv[0] - lv) / (lv[0] - lv[-1]), cols)], 1))
 
+    def under(s, pick='Skirt', gap=.014, thigh=.42):
+        """A dress worn under the coat hangs from the coat's own cloth bones, a little inside it, and its front rides on the
+        thighs. Left on springs of its own, the two skirts swing through each other."""
+        G, J, W = s.last['G'], s.last['J'], s.last['W']; c = s.c; R, C = G.shape[:2]; dead = [i for i, b in enumerate(c.bones) if pick in b[0]]; rad = np.hypot(G[..., 0], G[..., 2] - s.cz); th = np.arctan2(G[..., 0], G[..., 2] - s.cz) % TAU; ys = G[..., 1].mean(1)
+        for p in c.parts:
+            m = (np.isin(p.joints, dead) & (p.weights > .01)).any(1)
+            if not m.any(): continue
+            v = np.where(m)[0]; P = p.pos[v].astype(float); x, z = P[:, 0], P[:, 2] - s.cz; r = np.hypot(x, z); t = np.arctan2(x, z) % TAU; ri = np.clip(np.round(np.interp(-P[:, 1], -ys, np.arange(R))), 0, R - 1).astype(int); o, e = th[ri, 0], th[ri, -1]; hole = (t < o) | (t > e); ci = np.round(np.clip((t - o) / np.maximum(e - o, 1e-3), 0, 1) * (C - 1)).astype(int)
+            J1, W1, lim = J[ri, ci].copy(), W[ri, ci].copy(), rad[ri, ci].copy(); a = np.where(t > np.pi, t - TAU, t); u = np.clip((a + TAU - e) / np.maximum(o + TAU - e, 1e-3), 0, 1); Jg, Wg = mixw(J[ri, C - 1], W[ri, C - 1], J[ri, 0], W[ri, 0], u); J1[hole], W1[hole] = Jg[hole], Wg[hole]; lim[hole] = (rad[ri, C - 1] * (1 - u) + rad[ri, 0] * u)[hole]
+            q = np.minimum(r, np.maximum(lim - gap, .02)) / np.maximum(r, 1e-4); P[:, 0] = x * q; P[:, 2] = z * q + s.cz; p.pos[v] = P; f = np.clip((s.hip[1] - .03 - P[:, 1]) / .16, 0, 1) * np.clip(1.15 - np.abs(a) / 1.1, 0, 1) * thigh; k = np.clip(P[:, 0] / .10 + .5, 0, 1); n = len(v)
+            Jt = np.tile([c.bi('leftUpperLeg'), c.bi('rightUpperLeg'), 0, 0], (n, 1)); Wt = np.stack([k, 1 - k, k * 0, k * 0], 1); p.joints[v], p.weights[v] = mixw(J1, W1, Jt, Wt, f)
+        c.springs = [q for q in c.springs if pick not in q['bones'][0]]; return s
+
     def lapel(s, name, image, width=.045, lift=.006, upto=None):
         """The collar band that runs up one front edge, round the neck and down the other."""
         G, J, W = s.last['G'], s.last['J'], s.last['W']; R, C = G.shape[:2]; n = R if upto is None else upto; k = s.k

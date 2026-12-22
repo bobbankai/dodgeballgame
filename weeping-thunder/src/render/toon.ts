@@ -14,7 +14,7 @@ export function charUniforms() {
 const DEFU = charUniforms();
 const u: any = Object.fromEntries(Object.entries(DEFU).map(([k, d]: any) => [k, uniform(typeof d.value === 'object' ? d.value.clone() : d.value).onObjectUpdate(({ object }: any, self: any) => { const cu = object.userData.cu || DEFU, x = cu[k].value; if (typeof x === 'object') self.value.copy(x); else self.value = x; })]));
 /** Inner layers of clothing sit a little further along the view ray: same place on screen, always behind what covers them. */
-const layered = (p: any, vc: any) => { const c = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz; return p.add(normalize(p.sub(c)).mul(float(1).sub(vc.a).mul(.08))); };
+const layered = (p: any, vc: any) => { const c = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz; const d = normalize(p.sub(c)); return p.add(d.mul(float(1).sub(vc.a).mul(.08).add(saturate(dot(normalize(normalLocal), d)).mul(.014)))); }; // the far wall of a thin fold is also set back a little, so it never shows through the near one
 export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Texture | null, sun: SunShadow, isFace: boolean) {
   const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.DoubleSide; m.name = isFace ? 'char-face' : 'char-body';
   const vc = attribute('color', 'vec4'), t = texture(map, uv());
@@ -23,9 +23,10 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: TH
   m.maskNode = t.a.greaterThan(.42).and(disN.greaterThan(u.dissolve.mul(1.12).sub(.06))).and(u.fade.greaterThan(dith.mul(.98).add(.01)));
   m.positionNode = layered(positionLocal, vc);
   m.colorNode = Fn(() => {
-    const reg = round(vc.r.mul(12.75)).toVar(), P = positionWorld.toVar(), N0 = normalize(normalWorld).toVar(), rl = (relief ? texture(relief, uv()).xyz : vec3(.5, .5, 0)).toVar(), N = (relief ? tilt(N0, P, uv(), rl.xy.mul(2).sub(1).mul(1.15)) : N0).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), L = U.sunDir;
+    const reg = round(vc.r.mul(12.75)).toVar(), P = positionWorld.toVar(), V = normalize(cameraPosition.sub(P)).toVar(), Nw = normalize(normalWorld).toVar(), inner = frontFacing.select(float(0), step(0, dot(Nw, V))).toVar(); // a sliver of folded cloth seen edge-on is not its lining: shade it like the outside, or folds grow dotted lines
+    const N0 = Nw.mul(frontFacing.select(float(1), inner.mul(2).sub(1))).toVar(), rl = (relief ? texture(relief, uv()).xyz : vec3(.5, .5, 0)).toVar(), N = (relief ? tilt(N0, P, uv(), rl.xy.mul(2).sub(1).mul(1.15)) : N0).toVar(), L = U.sunDir;
     const skin = max(eq(reg, 0), eq(reg, 1)).toVar(), hair = eq(reg, 5).toVar(), eye = eq(reg, 2).toVar(), line = eq(reg, 3).toVar(), metal = eq(reg, 8).toVar(), leather = eq(reg, 9).toVar(), glowR = eq(reg, 10).toVar(), face = eq(reg, 1).toVar(), mouth = eq(reg, 4).toVar();
-    const cloth = eq(reg, 6), back = frontFacing.select(0, 1); const base = mix(t.rgb, u.lining.mul(t.a.mul(.6).add(.4)), cloth.mul(back).mul(.9)).mul(u.tint).toVar(), mk = texture(mask, uv()).toVar(); const gloss = rl.z.mul(cloth.mul(back).oneMinus()).toVar(); base.assign(mix(mix(vec3(.016, .018, .028), vec3(1), base), base, max(eye, line))); // even black cloth keeps its drawing
+    const cloth = eq(reg, 6), back = inner.mul(smoothstep(.08, .30, dot(Nw, V))).toVar(); const base = mix(t.rgb, u.lining.mul(t.a.mul(.6).add(.4)).mul(mix(float(.62), float(1), smoothstep(.35, .85, dot(Nw, V)))), cloth.mul(back).mul(.9)).mul(u.tint).toVar(), mk = texture(mask, uv()).toVar(); const gloss = rl.z.mul(cloth.mul(back).oneMinus()).toVar(); base.assign(mix(mix(vec3(.016, .018, .028), vec3(1), base), base, max(eye, line))); // even black cloth keeps its drawing
     // --- the drawn edge between light and shade
     const h0 = dot(N0, L).mul(.5).add(.5).toVar(), h1 = dot(N, L).mul(.5).add(.5).toVar(), fold = h1.sub(h0).toVar(), half = mix(h0, h1, .72).sub(float(1).sub(vc.b).mul(.42)).toVar();
     const plain = max(max(face, eye), max(line, mouth)).toVar(); const sh = sun.at(P.add(L.mul(plain.mul(.42))), N0, float(1).add(face)).toVar(); // hair does not cut a face to pieces: its shadow is drawn later, in one shape

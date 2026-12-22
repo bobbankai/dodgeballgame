@@ -157,7 +157,8 @@ def raincoat(sleeve=False):
 
 def hina():
     c = base('Vivi'); recolor(c, 'Tops', lambda im: gradmap(im, [(0, 0x3a4a78), (.5, 0xb8c6e6), (1, 0xffffff)], .12)); recolor(c, 'Shoes', lambda im: gradmap(im, [(0, 0x7a1a14), (1, 0xff6a4a)])); recolor(c, 'EyeIris', lambda im: gradmap(im, [(0, 0x0a1a3a), (.5, 0x3a86d8), (1, 0xc8f0ff)], .2)); T = Tailor(c, ('Tops',)); y = raincoat()
-    T.coat('coat', y, hem=.62, off=.022, flare=.13, open=(.10, .34), hipout=.05, fold=.010, chains=7, joints=3); T.lapel('lapel', cloth(512, 64, 0xffffff, dark=0xb0b8d8)); T.sleeves('sleeve', raincoat(True), x0=-.02, x1=.80, drop=(.05, .07), off=.018, width=(.006, .016), chain=False)
+    T.undersuit('tights', cloth(256, 256, 0x2c3a68, dark=0x1a2446), ('hips', 'leftUpperLeg', 'rightUpperLeg', 'leftLowerLeg', 'rightLowerLeg'), off=.003)
+    T.coat('coat', y, hem=.62, off=.022, flare=.13, open=(.10, .34), hipout=.05, fold=.010, chains=7, joints=3); T.under(); c.springs = [q for q in c.springs if 'Sleeve' not in q['bones'][0]]; T.lapel('lapel', cloth(512, 64, 0xffffff, dark=0xb0b8d8)); T.sleeves('sleeve', raincoat(True), x0=-.02, x1=.80, drop=(.05, .07), off=.018, width=(.006, .016), chain=False)
     Vb, Tb, uv = lathe([(0, .021), (.006, .021), (.012, .017), (.017, .008), (.0185, 0), (.0195, -.002), (.0185, -.004), (.016, -.012), (.009, -.018), (0, -.019)], 14); T.solid('bell', place(Vb, (0, T.neck[1] - .035, T.neck[2] + .085), scale=.8), Tb, flat(0xe8b24a), 'upperChest', 'metal')
     reshape(c, scale=.80, stretch=dict(leftUpperLeg=.92, rightUpperLeg=.92, leftLowerLeg=.92, rightLowerLeg=.92)); return c, dict(lining=0xffd860)
 

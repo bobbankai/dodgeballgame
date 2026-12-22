@@ -4,7 +4,7 @@ name: Publish Weeping Thunder
 on:
   push:
     branches: [claude/gallant-hawking-byrb5q]
-    paths: ['weeping-thunder/**', '.github/workflows/weeping-thunder-pages.yml']
+    paths: ['weeping-thunder/RELEASE'] # a new version goes up only when this file is bumped
   workflow_dispatch:
 permissions:
   contents: read
