@@ -64,7 +64,9 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
   while it was loading stops there instead of carrying on in the wrong place.
 - Something done every frame of a scene goes through `stage.every(f)` and ends with `g.untick(f)`; `stage.clear()` ends the rest.
 - `Flow.tidy()` puts right everything a scene may have left lying about; both leaving and restarting use it.
-- A mistake in one script or helper is logged as `slip:` and that one thing starts over. The picture never stops.
+- A mistake in one script or helper is logged as `slip:` and that one thing starts over. The picture never stops. Whatever
+  else runs in a frame goes through `safe()` for the same reason. A blow can end a fight in the middle of a loop over `shots` or
+  `foes`, which empties the list: check that the entry is still there.
 - A clip carries its stance: a standing clip played on someone who kneels stands them up out of the frame. To change only what
   the arms do, keep the kneeling clip and lay the other over it: `st.play(who, 'kneel_both'); st.over(who, 'hold_bell')`.
 - On an upright or narrow screen `cam.narrow()` turns and widens a staged shot until the people it is about are in it, whoever
@@ -79,7 +81,8 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
 - `Game.hush()`: if nobody left can reach the hero for 20 s, they sink and rise beside him. No fight may hang.
 - Two clocks: `g.dt` is the hero's, `g.edt` everybody else's (nearly still in a perfect dodge, still in the big technique).
   Attacks, their warnings on the ground (`lane()`, `P.warn`) and trains run on `g.edt`, or a warning lies about its attack.
-- Whoever stands more than .78 m above the ground falls. The hero is moved off unwalkable ground after .4 s.
+- Whoever stands more than .78 m above the ground falls. The hero is moved off unwalkable ground after .4 s. An arena's edge can
+  run through a fallen stone: `confine()` then keeps everyone a little further in.
 - Floaters (`hover`, `floatY`) stay above the ground under them. `place.smooth(x, z, y0)` only knows heights within .8 m of
   `y0`, so they ask it with the ground's own height, never their own. Rings on the ground, shadows and the hero's place in
   a finisher use `foot`, not `pos.y`. The camera draws back as whoever is locked rises.
