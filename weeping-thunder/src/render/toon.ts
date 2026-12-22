@@ -27,7 +27,7 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: TH
   m.colorNode = Fn(() => {
     const reg = round(vc.r.mul(12.75)).toVar(), P = positionWorld.toVar(), V = normalize(cameraPosition.sub(P)).toVar(), Nw = normalize(normalWorld).toVar(), inner = frontFacing.select(float(0), step(0, dot(Nw, V))).toVar(); // a sliver of folded cloth seen edge-on is not its lining: shade it like the outside, or folds grow dotted lines
     const N0 = Nw.mul(frontFacing.select(float(1), inner.mul(2).sub(1))).toVar(), rl = (relief ? texture(relief, uv()).xyz : vec3(.5, .5, 0)).toVar(), N = (relief ? tilt(N0, P, uv(), rl.xy.mul(2).sub(1).mul(1.15)) : N0).toVar(), L = U.sunDir;
-    const skin = max(eq(reg, 0), eq(reg, 1)).toVar(), hair = eq(reg, 5).toVar(), eye = eq(reg, 2).toVar(), line = eq(reg, 3).toVar(), metal = eq(reg, 8).toVar(), leather = eq(reg, 9).toVar(), glowR = eq(reg, 10).toVar(), face = eq(reg, 1).toVar(), mouth = eq(reg, 4).toVar();
+    const skin = max(eq(reg, 0), eq(reg, 1)).toVar(), hair = eq(reg, 5).toVar(), eye = eq(reg, 2).toVar(), line = eq(reg, 3).toVar(), metal = eq(reg, 8).toVar(), leather = eq(reg, 9).toVar(), glowR = eq(reg, 10).toVar(), paper = eq(reg, 11).toVar(), face = eq(reg, 1).toVar(), mouth = eq(reg, 4).toVar();
     const cloth = eq(reg, 6), back = inner.mul(smoothstep(.08, .30, dot(Nw, V))).toVar(); const base = mix(t.rgb, u.lining.mul(t.a.mul(.6).add(.4)).mul(mix(float(.62), float(1), smoothstep(.35, .85, dot(Nw, V)))), cloth.mul(back).mul(.9)).mul(u.tint).toVar(), mk = texture(mask, uv()).toVar(); const gloss = rl.z.mul(cloth.mul(back).oneMinus()).toVar(); base.assign(mix(mix(vec3(.016, .018, .028), vec3(1), base), base, max(eye, line))); // even black cloth keeps its drawing
     // --- the drawn edge between light and shade
     const h0 = dot(N0, L).mul(.5).add(.5).toVar(), h1 = dot(N, L).mul(.5).add(.5).toVar(), fold = h1.sub(h0).toVar(), half = mix(h0, h1, .72).sub(float(1).sub(vc.b).mul(.42)).toVar();
@@ -57,10 +57,12 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: TH
     // --- a face in full sun stays a drawing: brightness is folded over, never burnt out
     const pk = max(col.r, max(col.g, col.b)).add(1e-4).toVar(); col.mulAssign(mix(pk, float(.72).add(float(.5).mul(float(1).sub(exp(pk.sub(.72).mul(-1.5))))), step(.72, pk)).div(pk));
     col.addAssign(glowR.mul(u.emis).mul(u.emisPow).mul(base.r.add(.2)));
+    // --- a paper lantern is lit by the flame inside it: gold where the paper bulges toward the eye, deep red at its rim, dark along its wires
+    { const sq = saturate(dot(N0, V)), G = mix(vc.b.mul(mix(float(.30), float(1), sq.mul(sq))), vc.b.mul(.45).add(.75), inner).mul(nz(positionLocal.xy.mul(2.3).add(positionLocal.z.mul(1.1))).r.mul(.34).add(.83)).toVar(); const hot = smoothstep(.42, .98, G); col.assign(mix(col, col.mul(.42).add(mix(base, vec3(1, .60, .20).mul(base.r.mul(.95).add(.05)), hot.mul(.62)).mul(u.emis).mul(u.emisPow).mul(G).mul(1.75)), paper)); }
     // --- states: charged, struck, dissolving, ghostly
     const fr = pow(float(1).sub(saturate(dot(N, V))), 2.4).toVar(); const zap = nz(P.xy.mul(1.7).add(vec2(U.time.mul(1.9), U.time.mul(-2.7)))).b; const zz = smoothstep(.8, .93, zap.add(fr.mul(.12)));
     col.addAssign(u.glow.rgb.mul(u.glow.a).mul(fr.mul(1.6).add(zz.mul(2.2))));
-    col.assign(mix(col, vec3(.012, .01, .022).add(fr.mul(U.rimCol).mul(.14)), u.shade.mul(float(1).sub(glowR))));
+    col.assign(mix(col, vec3(.012, .01, .022).add(fr.mul(U.rimCol).mul(.14)), u.shade.mul(float(1).sub(max(glowR, paper)))));
     col.assign(mix(col, u.flash.rgb.mul(fr.mul(.8).add(1)), u.flash.a.mul(mix(float(1), fr.mul(1.1).add(.05).min(.8), u.big))));
     const dE = float(1).sub(smoothstep(0, .09, disN.sub(u.dissolve.mul(1.12).sub(.06)))).mul(step(.001, u.dissolve)); col.addAssign(u.disCol.mul(dE).mul(5));
     col.assign(mix(col, u.emis.mul(fr.mul(1.8).add(.25)).add(base.mul(.35)), u.ghost));

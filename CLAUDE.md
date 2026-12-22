@@ -154,4 +154,5 @@ fights, memory and tools work, and the rules that keep them working) and `docs/D
 - `stage.cu()` picks an angle nobody else stands in; `lens()` in `game.ts` hides whoever is pressed against the camera.
 - After a defeat `stage.fast` skips scenes already seen and `g.mercy` eases damage (reset at each beat).
 - New kanji or accents in the UI: re-run `tools/fonts.py`. Changed lines: `tools/audio/lines.mjs`, then `voices.py`.
-- Releasing: raise the number in `weeping-thunder/RELEASE`; the site then waits for the owner's approval on GitHub.
+- Releasing: raise the number in `weeping-thunder/RELEASE`. GitHub Pages takes uploads only from branches the owner has listed
+  (see `docs/ENGINE.md`); a run from another branch fails at once, and that rule is not to be worked around.

@@ -18,9 +18,15 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
   `tools/env/geo.py` (`LY`) and `paint.ts` (`LAYERS`). three.js shares vertex attributes by *name*, so a packed fourth
   number needs `packed()`, which gives it a name of its own. Without it every wall once wore the plain cloth sheet.
 - **Characters** (`toon.ts`): two drawn tones with a coloured edge, painted relief for cloth and hair, an ink shell.
+  What a piece is made of is its region (`REG` in `chars/props.ts`): skin, face, eye, line, mouth, hair, cloth, lining, metal,
+  leather, glow, and paper lit from inside. Cloth and paper show their *lining* from behind, so a sheet wound the wrong
+  way round looks grey. An `ao` attribute on a piece given to `Shape.add` darkens its folds.
 - **Light** (`lit.ts`): one model for everything. Lamps are baked per vertex; the nearest few are live. Flashes pass a knee, so
   a bolt never bleaches snow or cloth.
-- **Grass** (`grass.ts`): single blades near the eye, tufts beyond. **Puddles and water** (`mirrored`, `rainRipple`).
+- **Grass** (`grass.ts`): single blades near the eye, tufts beyond. It bends under whoever stands in it; `g.beds` lists discs
+  where it lies flat because somebody lies there.
+- **Mirror** (`mirror.ts`, `mirrored` and `rainRipple` in `paint.ts`): drawn every other frame, so it is looked up with the
+  matrix it was drawn with (`mirrorTex.mat`), never by screen position; otherwise reflections swim when the eye turns.
 - **Things in the way**: `inSight()` dithers whatever stands between the eye and the hero. Giants use `cu.big`; roofs,
   awnings, banners and lanterns (chunk group `over`) use `paintMaterial(true)`.
 - Surface shaders end in `sane()`: one NaN pixel otherwise blooms into a coloured blot.
@@ -60,10 +66,22 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
 
 - `game/paths.ts`: foes who cannot walk straight at the hero follow a small map of steps round what is between.
 - `Game.hush()`: if nobody left can reach the hero for 20 s, they sink and rise beside him. No fight may hang.
-- Whoever stands more than .78 m above the ground falls; nobody hovers. The hero is moved off unwalkable ground after .4 s.
+- Two clocks: `g.dt` is the hero's, `g.edt` everybody else's (nearly still in a perfect dodge, still in the big technique).
+  Attacks, their warnings on the ground (`lane()`, `P.warn`) and trains run on `g.edt`, or a warning lies about its attack.
+- Whoever stands more than .78 m above the ground falls. The hero is moved off unwalkable ground after .4 s.
+- Floaters (`hover`, `floatY`) stay above the ground under them. `place.smooth(x, z, y0)` only knows heights within .8 m of
+  `y0`, so they ask it with the ground's own height, never their own. Rings on the ground, shadows and the hero's place in
+  a finisher use `foot`, not `pos.y`. The camera draws back as whoever is locked rises.
 - The camera (`game/camera.ts`) keeps to the open side of a corner (`room`, `clear`, `squeeze`) and stops at roofs: `place.ts`
   turns the `over` chunks into a height map (`inRoof`, `low`).
-- A finisher picks an open direction with ground at the same height (`past` in `player.ts`).
+- Handing the eye back from a staged shot, `cam.set(null, .9)` swings it *round* the hero with a level horizon. Blending
+  positions and rotations directly went through his head and over the sky. If he was not in the last shot, it cuts.
+- `lens()` in `game.ts` hides whoever is pressed against the camera. It measures to the line from root to head, so it is
+  right for people who lie down.
+- A finisher picks an open direction with ground at the same height (`past` in `player.ts`). Where the eye must stand
+  closer than planned, `cam.wide()` widens the lens instead of cropping. The bars and buttons fade (`.hush`) so that only
+  the ghost's last words are on the picture.
+- A boss is named once: `hud.meet(kanji, title)` shows the card, then the name comes to rest over the health bar.
 
 ## Motion
 
@@ -86,6 +104,13 @@ Python needs numpy, scipy, Pillow, trimesh, embreex, shapely and mapbox_earcut.
 | Voices | `node tools/audio/lines.mjs > lines.json`, then `tools/audio/voices.py` |
 | Lettering | `python tools/fonts.py` after new kanji or accents |
 
+**Solids** (`tools/env/geo.py`): a `lathe` profile runs from the top down to be seen from outside, from the bottom up to be
+seen from within (a well, a bowl). Turned the wrong way it looks like a black hollow, not like an error. `box` is closed;
+keep it so. Loose pieces that a scene brings along (`gtrain`, `gbench`) are small places of their own, loaded with `Place.load`.
+
+**Things that woke up** (`src/chars/yokai.ts`): the lantern and umbrella ghosts are built in code from `sheet()`, a paper surface
+of rows and columns with its own colours, creases and holes. Parts that move are named child groups (`jaw`, `lids`).
+
 **Tailoring** (`tools/chars/outfit.py`): a `Tailor` cuts garments from cross-sections of the body under them, so nothing
 needs to be fitted by hand. Collars, lapels, plackets and shoulder boards are pieces of their own. Skin that is always
 covered is removed, so it cannot poke through. `dye.py` paints cloth as folds first and colour second, and its relief is
@@ -104,13 +129,22 @@ and WebGPU for the last look.
 | `tools/story.cjs <out> <chapter> <beat>` | Plays the story itself and photographs every line. **The beat is a number from 0.** `every=16` adds fight pictures, `god=1`, `stop=2.path`, `again=30` repeats, `probe=file.js` runs a watcher |
 | `tools/check/monkey.cjs ch=1 seed=7` | Plays at random, pausing, skipping, leaving and restarting at bad moments; reports errors, hangs, dark screens, leftovers |
 | `tools/check/view.cjs out=v/a scenes=street,stage` | Photographs places as a phone shows them, with brightness numbers |
-| `tools/check/line.cjs out=v/a ch=3 beat=6 ids=c60` | Photographs chosen story lines |
+| `tools/check/line.cjs out=v/a ch=3 beat=6 ids=c60` | Photographs chosen story lines. `around=mio` shows a face from sixteen sides, to pick an angle |
 | `tools/check/ui.cjs out=v/ui` | Measures every on-screen piece at five phone sizes and lists overlaps |
 | `tools/check/phone.cjs out=v/ph` | The real page in real time: touch, sound, hiding, turning |
 | `tools/check/reach.cjs` | Can every goal be walked to? |
 
+## Packing
+
+`vite build` runs `squeeze` (`vite.config.ts`): models and binary files are deflated behind the four letters `WTZ1`, and
+`core/net.ts` unpacks them, because plain web hosts do not compress such files. For a host that serves only pages, pictures
+and text, `node tools/wrap.mjs <dist> <out>` turns every `.bin` and `.glb` into text and tells the page so (`WRAPPED`).
+The claude.ai page is made this way. The page must also start inside a frame without storage: `localStorage` may throw.
+
 ## Releasing
 
 The site is built by `.github/workflows/weeping-thunder-pages.yml`, only when `weeping-thunder/RELEASE` changes. It puts Vowbreaker
-at the root and this game in `/weeping-thunder/`, and waits for the owner to approve the `github-pages` environment. Raise
-the number in `RELEASE` when a version is finished. Do not work around the approval.
+at the root and this game in `/weeping-thunder/`. The `github-pages` environment accepts only branches its owner has listed
+(Settings, Environments, github-pages, Deployment branches and tags). A run from any other branch fails within seconds with
+"not allowed to deploy to github-pages": nothing is waiting for approval then, the owner has to add the branch first. That is
+the owner's decision; do not work around it. Raise the number in `RELEASE` when a version is finished and the branch is listed.
