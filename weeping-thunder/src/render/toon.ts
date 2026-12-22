@@ -29,7 +29,7 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: TH
     const cloth = eq(reg, 6), back = inner.mul(smoothstep(.08, .30, dot(Nw, V))).toVar(); const base = mix(t.rgb, u.lining.mul(t.a.mul(.6).add(.4)).mul(mix(float(.62), float(1), smoothstep(.35, .85, dot(Nw, V)))), cloth.mul(back).mul(.9)).mul(u.tint).toVar(), mk = texture(mask, uv()).toVar(); const gloss = rl.z.mul(cloth.mul(back).oneMinus()).toVar(); base.assign(mix(mix(vec3(.016, .018, .028), vec3(1), base), base, max(eye, line))); // even black cloth keeps its drawing
     // --- the drawn edge between light and shade
     const h0 = dot(N0, L).mul(.5).add(.5).toVar(), h1 = dot(N, L).mul(.5).add(.5).toVar(), fold = h1.sub(h0).toVar(), half = mix(h0, h1, .72).sub(float(1).sub(vc.b).mul(.42)).toVar();
-    const plain = max(max(face, eye), max(line, mouth)).toVar(); const sh = sun.at(P.add(L.mul(plain.mul(.42))), N0, float(1).add(face)).toVar(); // hair does not cut a face to pieces: its shadow is drawn later, in one shape
+    const plain = max(max(face, eye), max(line, mouth)).toVar(); const sh = sun.at(P.add(L.mul(plain.mul(.42))), N0).toVar(); // hair does not cut a face to pieces: its shadow is drawn later, in one shape
     sh.assign(mix(sh, 1, max(eye, max(line, mouth)).mul(.6)));
     const shE = smoothstep(.32, .62, sh), soft = max(mix(relief ? float(.045) : float(.022), float(.05), skin), fwidth(h0).mul(.8));
     const lit = smoothstep(float(.5).sub(soft), float(.5).add(soft), half).mul(shE).toVar(), deep = smoothstep(.2, .27, half.add(N.y.mul(.06))).toVar();
@@ -70,7 +70,7 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: TH
 export function inkMaterial(map: THREE.Texture) {
   const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.BackSide; m.name = 'ink';
   const vc = attribute('color', 'vec4'), t = texture(map, uv());
-  const wp = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, d = length(cameraPosition.sub(wp)); const w = min(max(d.mul(.00125), .0011), .0085).mul(vc.g.mul(2)).mul(u.inkW);
+  const wp = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, d = length(cameraPosition.sub(wp)); const w = min(max(d.mul(max(.00125, U.projInfo.y.mul(2.3).div(U.res.y))), .0011), .0095).mul(vc.g.mul(2)).mul(u.inkW); // about a pixel wide at least: thinner, a line falls to dots
   m.positionNode = layered(positionLocal.add(normalize(normalLocal).mul(w)), vc);
   const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
   m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)).and(u.dissolve.lessThan(.02)).and(u.fade.greaterThan(dith.mul(.98).add(.01))).and(u.ghost.lessThan(.5));

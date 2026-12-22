@@ -1,7 +1,7 @@
 // Two sun cascades that follow the action: a sharp one around the fight, a wide one for the place.
 import * as THREE from 'three/webgpu';
-import { Fn, uniform, vec2, vec3, vec4, float, texture, normalWorld, min, max, abs, mix, smoothstep, screenCoordinate, cos, sin, sqrt, Loop, int, select, dot } from './tsl';
-import { ign, nz } from './noise';
+import { Fn, uniform, vec2, vec3, vec4, float, texture, normalWorld, min, max, abs, mix, smoothstep, sqrt, floor, select, dot } from './tsl';
+import { nz } from './noise';
 import { U } from './env';
 export const SHADOW_LAYER = 1;
 const mat: any = new THREE.NodeMaterial(); mat.isShadowPassMaterial = true; mat.name = 'shadow'; mat.colorNode = vec4(0, 0, 0, 1); mat.fog = false; mat.lights = false;
@@ -47,21 +47,22 @@ export class SunShadow {
     const sa = texture(this.near.depth, a.xy).level(0).compare(a.z.sub(.0006)), sb = texture(this.far.depth, b.xy).level(0).compare(b.z.sub(.001));
     return select(ia.lessThan(.49), sa, select(ib.lessThan(.49), sb, float(1)));
   });
-  /** Soft sun visibility at a surface. */
-  at(p: any, n: any, soft: any = float(1)) {
+  /** A tent of 3, 5 or 7 texels from 4, 9 or 16 filtered looks (after Castano, The Witness). Edges come out smooth and hold still. */
+  private tent(depth: any, res: number, q: any, z: any, n: number) {
+    const u = q.mul(res).toVar(), b = floor(u.add(.5)).toVar(), s = u.add(.5).sub(b).toVar(), o = b.sub(.5).div(res).toVar(), S = float(0).toVar();
+    const [w, d, sum]: [any[], any[], number] = n < 9 ? [[s.mul(-2).add(3), s.mul(2).add(1)], [s.negate().add(2), s, 0], 16] : n < 16 ? [[s.mul(-3).add(4), vec2(7), s.mul(3).add(1)], [s.mul(-2).add(3), s.add(3), s], 144] : [[s.mul(-5).add(6), s.mul(-11).add(28), s.mul(11).add(17), s.mul(5).add(1)], [s.mul(-4).add(5), s.mul(-4).add(16), s.mul(7).add(5), s], 2704];
+    const at = n < 9 ? [-1, 1] : n < 16 ? [-2, 0, 2] : [-3, -1, 1, 3]; const W = w.map(x => x.toVar()), D = at.map((k, i) => d[i].div(W[i]).add(k).toVar());
+    for (let i = 0; i < at.length; i++) for (let j = 0; j < at.length; j++) S.addAssign(texture(depth, o.add(vec2(D[i].x, D[j].y).div(res))).level(0).compare(z).mul(W[i].x).mul(W[j].y));
+    return S.div(sum);
+  }
+  /** Sun visibility at a surface. */
+  at(p: any, n: any) {
     const taps = this.taps;
     return Fn(() => {
-      const ph = ign(screenCoordinate.xy).mul(.5).add(.6).toVar(); // a mostly still kernel: the toon ramp turns noise into dots
       const nl = dot(n, U.sunDir), slant = sqrt(max(float(1).sub(nl.mul(nl)), .02)).toVar(); // step off the surface by exactly what the kernel could dip under it
       const pa = (this.near.m as any).mul(vec4(p.add(n.mul((this.near.texel as any).mul(slant.mul(3.7).add(.4)).add(.004))), 1)).xyz.toVar(), pb = (this.far.m as any).mul(vec4(p.add(n.mul((this.far.texel as any).mul(slant.mul(2.8).add(.3)).add(.01))), 1)).xyz.toVar();
       const ia = max(abs(pa.x.sub(.5)), abs(pa.y.sub(.5))), ib = max(abs(pb.x.sub(.5)), abs(pb.y.sub(.5)));
-      const sa = float(0).toVar(), sb = float(0).toVar();
-      for (let i = 0; i < taps; i++) {
-        const a = ph.add(i * 2.39996), r = Math.sqrt((i + .5) / taps); const o = vec2(cos(a), sin(a)).mul(r);
-        sa.addAssign(texture(this.near.depth, pa.xy.add(o.mul(soft).mul(2.6 / this.near.res))).level(0).compare(pa.z.sub(.0004)));
-        if (i < Math.max(3, taps >> 1)) sb.addAssign(texture(this.far.depth, pb.xy.add(o.mul(1.7 / this.far.res))).level(0).compare(pb.z.sub(.0011)));
-      }
-      const A = sa.div(taps), B = mix(sb.div(Math.max(3, taps >> 1)), 1, smoothstep(.44, .495, ib));
+      const A = this.tent(this.near.depth, this.near.res, pa.xy, pa.z.sub(.0004), taps), B = mix(this.tent(this.far.depth, this.far.res, pb.xy, pb.z.sub(.0011), 4), 1, smoothstep(.44, .495, ib));
       const cloud = smoothstep(.36, .60, nz(p.xz.mul(.0085).add(vec2(U.time.mul(.0032), U.time.mul(.0013)))).r); return mix(float(1), mix(A, B, smoothstep(.43, .49, ia)), this.amount).mul(mix(float(1), cloud, U.cloudSh));
     })();
   }

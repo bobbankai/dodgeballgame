@@ -3,21 +3,21 @@
 // finish (tone, grade, impact frames) at the working size -> sharp enlargement to the real size of the screen.
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, uniform, texture, uv, mix, smoothstep, saturate, max, min, abs, dot, normalize, length, pow, exp, exp2, step, screenCoordinate, cos, sin, sqrt, Loop, int, floor, fract, select, mrt, output, atan, clamp, log2, normalView, positionView } from './tsl';
-import { U, lights } from './env'; import { SunShadow } from './shadow'; import { sane, ign, nz, hash12, brush } from './noise'; import { ID, gbuf, depthOf } from './gbuf'; import { easu, rcas } from './upscale';
+import { U, lights } from './env'; import { SunShadow } from './shadow'; import { sane, ign, nz, hash12, brush } from './noise'; import { ID, gbuf, depthOf } from './gbuf'; import { easu, rcas, smooth } from './upscale';
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 type Q = { px: number; out: number; msaa: number; near: number; far: number; taps: number; ao: number; steps: number; bloom: number; grass: number; lights: number; half: number; mirror: number; tex: number; fx: number };
 /** px: pixels drawn. out: pixels shown, reached by sharp upscaling. tex: size of the painted surfaces. */
 export const QUALITY: Record<Quality, Q> = {
-  low: { px: .8e6, out: 2.2e6, msaa: 4, near: 1024, far: 1024, taps: 5, ao: 5, steps: 0, bloom: 5, grass: .45, lights: 4, half: .4, mirror: .34, tex: 512, fx: .6 },
-  medium: { px: 1.25e6, out: 3.1e6, msaa: 4, near: 1536, far: 1024, taps: 6, ao: 7, steps: 8, bloom: 5, grass: .7, lights: 6, half: .42, mirror: .42, tex: 512, fx: .8 },
+  low: { px: .8e6, out: 2.2e6, msaa: 4, near: 1024, far: 1024, taps: 4, ao: 5, steps: 0, bloom: 5, grass: .45, lights: 4, half: .4, mirror: .34, tex: 512, fx: .6 },
+  medium: { px: 1.25e6, out: 3.1e6, msaa: 4, near: 1536, far: 1024, taps: 9, ao: 7, steps: 8, bloom: 5, grass: .7, lights: 6, half: .42, mirror: .42, tex: 512, fx: .8 },
   high: { px: 2.3e6, out: 3.8e6, msaa: 4, near: 2048, far: 2048, taps: 9, ao: 11, steps: 14, bloom: 6, grass: 1, lights: 8, half: .5, mirror: .5, tex: 1024, fx: 1 },
-  ultra: { px: 3.8e6, out: 6e6, msaa: 4, near: 3072, far: 2048, taps: 12, ao: 16, steps: 22, bloom: 6, grass: 1.4, lights: 8, half: .5, mirror: .75, tex: 1024, fx: 1 },
+  ultra: { px: 3.8e6, out: 6e6, msaa: 4, near: 3072, far: 2048, taps: 16, ao: 16, steps: 22, bloom: 6, grass: 1.4, lights: 8, half: .5, mirror: .75, tex: 1024, fx: 1 },
 };
 const HF = THREE.HalfFloatType, LUM = vec3(.24, .64, .12);
 const rt = (o: any = {}) => { const t = new THREE.RenderTarget(4, 4, { type: HF, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, ...o }); t.texture.name = 'output'; return t; };
 const quadMat = (n: any, blend?: any) => { const m: any = new THREE.NodeMaterial(); m.fragmentNode = n; m.depthTest = m.depthWrite = false; if (blend) { m.blending = blend; m.transparent = true; } return m; };
 export class Pipeline {
-  main: THREE.RenderTarget; half = rt(); halfB = rt(); hdr = rt(); dist = rt(); dof = rt(); le = rt(); leB = rt(); ldr = rt({ type: THREE.UnsignedByteType }); up = rt({ type: THREE.UnsignedByteType }); chain: THREE.RenderTarget[] = [];
+  main: THREE.RenderTarget; half = rt(); halfB = rt(); hdr = rt(); dist = rt(); dof = rt(); le = rt(); leB = rt(); ldr = rt({ type: THREE.UnsignedByteType }); aa = rt({ type: THREE.UnsignedByteType }); up = rt({ type: THREE.UnsignedByteType }); chain: THREE.RenderTarget[] = [];
   shadow: SunShadow; q: Q; fx = new THREE.Scene(); distort = new THREE.Scene(); scale = 1; W = 0; H = 0; OW = 0; OH = 0;
   /** Things that can be given up one by one when a machine cannot keep pace. */
   lite = { ao: true, rays: true };
@@ -72,7 +72,7 @@ export class Pipeline {
     M.blurX = blur(this.half.texture, [1, 0]); M.blurY = blur(this.halfB.texture, [0, 1]);
     // --- resolve
     M.resolve = quadMat(Fn(() => {
-      const p = uv().toVar(), c = texture(col, p).level(0).toVar(), a = A(p).toVar(), d = depthOf(a).toVar(), h = texture(this.half.texture, p).level(0).toVar(), n = nrmOf(a).toVar(), id = a.z.toVar();
+      const p = uv().toVar(), c = texture(col, p).level(0).toVar(), a = A(p).toVar(), d = depthOf(a).toVar(), h = texture(this.half.texture, p).level(0).toVar(), n = nrmOf(a).toVar(), id = a.z.toVar(); c.rgb.divAssign(float(1).sub(max(c.r, max(c.g, c.b)).mul(u.exposure)).max(1 / 65));
       const isC = smoothstep(.55, .7, id).toVar(), rgb = c.rgb.toVar(), clear = max(d.sub(U.fogStart), 0).mul(U.fogDen).negate().exp().toVar(), sky = step(2000, d);
       const occ = mix(float(1), h.a, mix(float(1), float(.5), isC).mul(clear)); rgb.mulAssign(mix(mix(U.shadeTint, vec3(.5), .3).mul(.34), vec3(1), occ.mul(occ.mul(.3).add(.7))));
       const w = px.mul(clamp(float(1.5).sub(d.mul(.012)), .8, 1.5)); const L = A(p.sub(vec2(w.x, 0))).toVar(), R = A(p.add(vec2(w.x, 0))).toVar(), T = A(p.sub(vec2(0, w.y))).toVar(), B = A(p.add(vec2(0, w.y))).toVar();
@@ -142,7 +142,7 @@ export class Pipeline {
     })());
     M.finalA = M.final(false); M.finalB = M.final(true);
     // --- to the screen: enlarge along the edges, sharpen, and a breath of grain
-    M.easu = quadMat(easu(this.ldr.texture, U.res)); const show = (src: any) => quadMat(Fn(() => { const s = rcas(src, u.out, u.sharp.mul(float(1).sub(u.impact)).mul(float(1).sub(u.fade))).rgb; return vec4(s.add(hash12(screenCoordinate.xy.add(fract(U.realTime).mul(171))).sub(.5).mul(u.grain.mul(float(1).sub(u.fade)))), 1); })()); M.showA = show(this.ldr.texture); M.showB = show(this.up.texture);
+    M.smooth = quadMat(smooth(this.ldr.texture, px)); M.easu = quadMat(easu(this.aa.texture, U.res)); const show = (src: any) => quadMat(Fn(() => { const s = rcas(src, u.out, u.sharp.mul(float(1).sub(u.impact)).mul(float(1).sub(u.fade))).rgb; return vec4(s.add(hash12(screenCoordinate.xy.add(fract(U.realTime).mul(171))).sub(.5).mul(u.grain.mul(float(1).sub(u.fade)))), 1); })()); M.showA = show(this.aa.texture); M.showB = show(this.up.texture);
     this.blank.material = quadMat(vec4(0, 0, 0, 0));
   }
   private blank = new (THREE.QuadMesh as any)();
@@ -150,7 +150,7 @@ export class Pipeline {
   resize(w: number, h: number, dpr: number) {
     const os = Math.min(dpr, Math.sqrt(this.q.out / (w * h))), OW = Math.max(8, Math.round(w * os)), OH = Math.max(8, Math.round(h * os)); const s = Math.min(os, Math.sqrt(this.q.px / (w * h)) * this.scale); let W = Math.max(8, Math.round(w * s)), H = Math.max(8, Math.round(h * s)); if (W > OW * .93) { W = OW; H = OH; } if (W === this.W && H === this.H && OW === this.OW && OH === this.OH) return;
     if (OW !== this.OW || OH !== this.OH) { this.OW = OW; this.OH = OH; this.r.setPixelRatio(1); this.r.setSize(OW, OH, false); (this.u.out as any).value.set(OW, OH); } this.W = W; this.H = H; if (W !== OW) this.up.setSize(OW, OH);
-    this.main.setSize(W, H); this.hdr.setSize(W, H); this.ldr.setSize(W, H); const hw = Math.ceil(W * this.q.half), hh = Math.ceil(H * this.q.half); this.half.setSize(hw, hh); this.halfB.setSize(hw, hh); this.dist.setSize(W >> 1, H >> 1); this.dof.setSize(W >> 1, H >> 1); const lw = Math.max(8, W >> 3), lh = Math.max(8, H >> 3); this.le.setSize(lw, lh); this.leB.setSize(lw, lh); (this.u.leSize as any).value.set(lw, lh);
+    this.main.setSize(W, H); this.hdr.setSize(W, H); this.ldr.setSize(W, H); this.aa.setSize(W, H); const hw = Math.ceil(W * this.q.half), hh = Math.ceil(H * this.q.half); this.half.setSize(hw, hh); this.halfB.setSize(hw, hh); this.dist.setSize(W >> 1, H >> 1); this.dof.setSize(W >> 1, H >> 1); const lw = Math.max(8, W >> 3), lh = Math.max(8, H >> 3); this.le.setSize(lw, lh); this.leB.setSize(lw, lh); (this.u.leSize as any).value.set(lw, lh);
     let a = W, b = H; this.chain.forEach((c, i) => { this.mats.down[i].t.value.set(1 / a, 1 / b); a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); c.setSize(a, b); if (i) this.mats.up[i - 1].t.value.set(1 / a, 1 / b); });
     (U.res as any).value.set(W, H); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
   }
@@ -158,7 +158,9 @@ export class Pipeline {
     c.updateMatrixWorld(); (U.camPos as any).value.setFromMatrixPosition(c.matrixWorld); c.getWorldDirection((U.camFwd as any).value); (U.view as any).value.copy(c.matrixWorldInverse); (U.viewInv as any).value.copy(c.matrixWorld); const t = Math.tan(c.fov * Math.PI / 360) / c.zoom; (U.projInfo as any).value.set(t * c.aspect, t, 0, 0);
   }
   private draw(m: any, t: THREE.RenderTarget | null) { this.r.setRenderTarget(t); this.quad.material = m; this.quad.render(this.r); }
-  mrtNode = mrt({ output, aux: gbuf(normalView, 0, positionView.z.negate()) });
+  /** Each sample of a pixel is squeezed as the screen would show it before they are averaged, and opened again after: a lamp's edge then has steps in between instead of stairs. */
+  private squash = vec4(output.rgb.div(max(output.r, max(output.g, output.b)).mul(this.u.exposure).max(0).min(64).add(1)), output.a);
+  mrtNode = mrt({ output: this.squash, aux: gbuf(normalView, 0, positionView.z.negate()) });
   render(focus: THREE.Vector3) {
     const r = this.r, M = this.mats, u = this.u as any; this.syncCamera(); r.autoClear = true; for (const f of this.preFrame) f(); u.ao.value = this.lite.ao ? 1 : 0; u.airOn.value = this.lite.rays ? 1 : 0;
     this.scene.updateMatrixWorld(); this.shadow.render(r, this.scene, focus, (U.camPos as any).value); if (this.mirror) this.mirror.render(this);
@@ -168,7 +170,7 @@ export class Pipeline {
     r.setClearColor(0x000000, 0); r.setRenderTarget(this.dist); if (this.distort.children.some(c => c.visible)) { r.render(this.distort, this.cam); this.hadDist = true; } else if (this.hadDist) { this.blank.render(r); this.hadDist = false; } r.setClearColor(0x000000, 1);
     for (let i = 0; i < this.chain.length; i++) this.draw(M.down[i], this.chain[i]); r.autoClear = false; for (let i = this.chain.length - 1; i > 0; i--) this.draw(M.up[i - 1], this.chain[i - 1]); r.autoClear = true;
     this.draw(M.le0, this.le); this.draw(M.leX, this.leB); this.draw(M.leY, this.le); this.dofOn = u.dof.value > .01; if (this.dofOn) this.draw(M.dof, this.dof); this.draw(this.dofOn ? M.finalB : M.finalA, this.ldr);
-    if (this.W !== this.OW) { this.draw(M.easu, this.up); this.draw(M.showB, null); } else this.draw(M.showA, null);
+    this.draw(M.smooth, this.aa); if (this.W !== this.OW) { this.draw(M.easu, this.up); this.draw(M.showB, null); } else this.draw(M.showA, null);
   }
   private hadDist = true;
 }

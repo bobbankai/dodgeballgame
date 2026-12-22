@@ -1,6 +1,27 @@
-// A sharp enlargement, after AMD FidelityFX Super Resolution 1 (MIT licence): first a resample whose kernel turns to
-// follow the edge it is on, then sharpening that stops where it would ring.
-import { Fn, uv, vec2, vec3, vec4, float, ivec2, int, floor, fract, abs, min, max, clamp, saturate, sqrt, select, textureLoad, If } from './tsl';
+// Edges, smoothed and enlarged. First the stairs are taken out of near-level and near-upright lines (after T. Lottes'
+// FXAA); then a sharp enlargement, after AMD FidelityFX Super Resolution 1 (MIT licence): a resample whose kernel turns to
+// follow the edge it is on, and sharpening that stops where it would ring.
+import { Fn, uv, vec2, vec3, vec4, float, ivec2, int, floor, abs, min, max, clamp, saturate, sqrt, select, texture, textureLoad, If, smoothstep, dot } from './tsl';
+/** Walks along an edge both ways to find where the stair begins and ends, and slides the look-up to where a true line would lie. */
+export const smooth = (tex: any, px: any, steps = [1, 1.5, 2, 2, 4, 8]) => Fn(() => {
+  const p = uv().toVar(), at = (q: any) => texture(tex, q).level(0), Y = (q: any) => dot(at(q).rgb, vec3(.299, .587, .114)), off = (x: number, y: number) => p.add(vec2(x, y).mul(px));
+  const c = at(p).toVar(), m = dot(c.rgb, vec3(.299, .587, .114)).toVar(), n = Y(off(0, -1)).toVar(), s = Y(off(0, 1)).toVar(), w = Y(off(-1, 0)).toVar(), e = Y(off(1, 0)).toVar();
+  const hi = max(max(max(n, s), max(w, e)), m).toVar(), range = hi.sub(min(min(min(n, s), min(w, e)), m)).toVar(), out = c.rgb.toVar();
+  If(range.greaterThan(max(hi.mul(.13), .045)), () => {
+    const nw = Y(off(-1, -1)).toVar(), ne = Y(off(1, -1)).toVar(), sw = Y(off(-1, 1)).toVar(), se = Y(off(1, 1)).toVar();
+    const flat = abs(nw.add(sw).sub(w.mul(2))).add(abs(n.add(s).sub(m.mul(2))).mul(2)).add(abs(ne.add(se).sub(e.mul(2)))), tall = abs(nw.add(ne).sub(n.mul(2))).add(abs(w.add(e).sub(m.mul(2))).mul(2)).add(abs(sw.add(se).sub(s.mul(2)))), H = flat.greaterThanEqual(tall).toVar();
+    const a = select(H, n, w).toVar(), b = select(H, s, e).toVar(), ga = abs(a.sub(m)).toVar(), gb = abs(b.sub(m)).toVar(), first = ga.greaterThanEqual(gb).toVar(), step1 = select(H, px.y, px.x).mul(select(first, -1, 1)).toVar(), g = max(ga, gb).mul(.25).toVar(), mid = select(first, a, b).add(m).mul(.5).toVar();
+    const o = select(H, vec2(0, step1.mul(.5)), vec2(step1.mul(.5), 0)), along = select(H, vec2(px.x, 0), vec2(0, px.y)).toVar(), P = p.add(o).toVar(), N = p.add(o).toVar(), eP = float(0).toVar(), eN = float(0).toVar(), dP = float(0).toVar(), dN = float(0).toVar();
+    for (const k of steps) { // both ends at once; an end that has been found stays where it is
+      const goP = abs(eP).lessThan(g).toVar(), goN = abs(eN).lessThan(g).toVar();
+      If(goP.or(goN), () => { P.assign(select(goP, P.add(along.mul(k)), P)); N.assign(select(goN, N.sub(along.mul(k)), N)); dP.assign(select(goP, dP.add(k), dP)); dN.assign(select(goN, dN.add(k), dN)); eP.assign(select(goP, Y(P).sub(mid), eP)); eN.assign(select(goN, Y(N).sub(mid), eN)); });
+    }
+    const near = dP.lessThan(dN), end = select(near, eP, eN), right = end.lessThan(0).notEqual(m.sub(mid).lessThan(0)), slide = select(right, float(.5).sub(min(dP, dN).div(dP.add(dN))), 0);
+    const all = n.add(s).add(w).add(e).mul(2).add(nw).add(ne).add(sw).add(se).div(12), lone = smoothstep(0, 1, saturate(abs(all.sub(m)).div(range))), k = max(slide, lone.mul(lone).mul(.42)); // a lone bright or dark pixel is eased too
+    out.assign(at(p.add(select(H, vec2(0, step1.mul(k)), vec2(step1.mul(k), 0)))).rgb);
+  });
+  return vec4(out, 1);
+})();
 const luma = (s: any) => s.r.mul(.5).add(s.g).add(s.b.mul(.5));
 /** `size` is the size of the small picture in pixels. */
 export const easu = (tex: any, size: any) => Fn(() => {
@@ -29,4 +50,3 @@ export const rcas = (tex: any, size: any, k: any) => Fn(() => {
   const lo = min(mn, e).div(max(mx.mul(4), 1e-4)), up = float(1).sub(max(mx, e)).div(min(mn.mul(4).sub(4), -1e-4)), lobe3 = max(lo.negate(), up), lobe = max(float(-.1875), min(max(lobe3.x, max(lobe3.y, lobe3.z)), 0)).mul(k).toVar();
   return b.add(d).add(f).add(h).mul(lobe).add(e).div(lobe.mul(4).add(1));
 })();
-void fract; void If;
