@@ -1,7 +1,7 @@
 // Characters: anime cel shading. Two drawn tones with a coloured edge between them, clean faces, a hair light band
 // that follows the eye, stepped lamp light, and an ink shell whose width stays steady on screen.
 import * as THREE from 'three/webgpu';
-import { Fn, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, faceDirection, frontFacing } from './tsl';
+import { Fn, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, exp, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, faceDirection, frontFacing } from './tsl';
 import { U } from './env'; import { ambient, lampLight, airAt } from './lit'; import { SunShadow } from './shadow'; import { nz, brush } from './noise';
 export const ID = { env: 0, foliage: .25, water: .5, face: .75, body: 1 };
 const eq = (r: any, k: number) => float(1).sub(step(.5, abs(r.sub(k))));
@@ -49,6 +49,8 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, sun: SunSh
     const refl = smoothstep(-.1, .5, N.reflect(V.negate()).y); void refl; col.addAssign(metal.mul(mix(U.ambBot, U.skyMid, smoothstep(-.2, .35, V.negate().reflect(N).y))).mul(base).mul(U.ambPow).mul(.9));
     // --- eyes and lines keep their drawing
     const flat = base.mul(max(dot(amb, vec3(.333)).mul(.9).add(dot(sunE, vec3(.333)).mul(mix(float(.35), float(.75), shE))).add(U.fillPow.mul(.6)).add(dot(lamp.rgb, vec3(.2))), .12)); col.assign(mix(col, flat, max(eye, line.mul(.7))));
+    // --- a face in full sun stays a drawing: brightness is folded over, never burnt out
+    const pk = max(col.r, max(col.g, col.b)).add(1e-4).toVar(); col.mulAssign(mix(pk, float(.72).add(float(.5).mul(float(1).sub(exp(pk.sub(.72).mul(-1.5))))), step(.72, pk)).div(pk));
     col.addAssign(glowR.mul(u.emis).mul(u.emisPow).mul(base.r.add(.2)));
     // --- states: charged, struck, dissolving, ghostly
     const fr = pow(float(1).sub(saturate(dot(N, V))), 2.4).toVar(); const zap = nz(P.xy.mul(1.7).add(vec2(U.time.mul(1.9), U.time.mul(-2.7)))).b; const zz = smoothstep(.8, .93, zap.add(fr.mul(.12)));

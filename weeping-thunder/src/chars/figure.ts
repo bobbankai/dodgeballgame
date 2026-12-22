@@ -63,4 +63,4 @@ export function equip(f: Figure) {
     case 'oni': { const c = club(cu); c.scale.setScalar(1.75); f.hold('R', c); break; }
   } return f;
 }
-export function sheathed(f: Figure, on: boolean) { const s = f.held.R, h = f.held.saya; if (!s || !h) return; if (on) { h.add(s); s.position.set(0, 0, -.058); s.rotation.set(0, 0, 0); } else { f.R.add(s); s.position.set(0, 0, 0); s.rotation.set(0, 0, 0); } f.held.R = s; }
+export function sheathed(f: Figure, on: boolean) { const s = f.held.R, h = f.held.saya; if (!s || !h || s.userData.open) return; if (on) { h.add(s); s.position.set(0, 0, -.058); s.rotation.set(0, 0, 0); } else { f.R.add(s); s.position.set(0, 0, 0); s.rotation.set(0, 0, 0); } f.held.R = s; }
