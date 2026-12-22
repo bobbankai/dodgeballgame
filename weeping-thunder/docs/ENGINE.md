@@ -23,12 +23,17 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
   way round looks grey. An `ao` attribute on a piece given to `Shape.add` darkens its folds.
 - **Light** (`lit.ts`): one model for everything. Lamps are baked per vertex; the nearest few are live. Flashes pass a knee, so
   a bolt never bleaches snow or cloth.
+- **Occlusion** reads the normal in the g-buffer. `gbuf(vec2(0), ...)` means "faces the eye": right for hair, sparks and
+  blades, wrong for anything flat, which then darkens itself by half towards the bottom of the picture. Water gives its true
+  upward normal. Foliage takes only part of it (`pipeline.ts`), because blades shade each other everywhere.
+- **Water** (`water.ts`): the sun or moon on it is a path of small flecks from fine ripples, never one big spot.
 - **Grass** (`grass.ts`): single blades near the eye, tufts beyond. It bends under whoever stands in it; `g.beds` lists discs
   where it lies flat because somebody lies there.
 - **Mirror** (`mirror.ts`, `mirrored` and `rainRipple` in `paint.ts`): drawn every other frame, so it is looked up with the
   matrix it was drawn with (`mirrorTex.mat`), never by screen position; otherwise reflections swim when the eye turns.
 - **Things in the way**: `inSight()` dithers whatever stands between the eye and the hero. Giants use `cu.big`; roofs,
-  awnings, banners and lanterns (chunk group `over`) use `paintMaterial(true)`.
+  awnings, banners and lanterns (chunk group `over`) use `paintMaterial(true)`. A foe who steps between the eye and the
+  hero falls back to its ink outlines (`cu.way`, set in `lens()`), and he is seen through it.
 - Surface shaders end in `sane()`: one NaN pixel otherwise blooms into a coloured blot.
 
 ### Quality and speed
@@ -62,6 +67,9 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
 - A mistake in one script or helper is logged as `slip:` and that one thing starts over. The picture never stops.
 - A clip carries its stance: a standing clip played on someone who kneels stands them up out of the frame. To change only what
   the arms do, keep the kneeling clip and lay the other over it: `st.play(who, 'kneel_both'); st.over(who, 'hold_bell')`.
+- On an upright or narrow screen `cam.narrow()` turns and widens a staged shot until the people it is about are in it, whoever
+  speaks first (`cam.star`, set by `st.say`). Close-ups of things are left alone. Frame for a wide screen; check with
+  `heads.cjs w=390 h=690`.
 - A camera beside a tree or post sees the edge of its shadow as a ruled line across the field: stand off that line.
 - `Flow.watch()` restarts the part if the screen stays dark for 14 s with nothing loading, spoken or pressable.
 
@@ -77,6 +85,9 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
   a finisher use `foot`, not `pos.y`. The camera draws back as whoever is locked rises.
 - The camera (`game/camera.ts`) keeps to the open side of a corner (`room`, `clear`, `squeeze`) and stops at roofs: `place.ts`
   turns the `over` chunks into a height map (`inRoof`, `low`).
+- `cam.passing`: big things rushing by in a line (the train). The eye and what it aims at stay on the hero's side of them, and
+  what they hit is thrown towards the eye. The aim leans towards the locked foe only as far as the ground under the hero
+  stays in the picture (`lead`), and drops to him when he lies there.
 - Handing the eye back from a staged shot, `cam.set(null, .9)` swings it *round* the hero with a level horizon. Blending
   positions and rotations directly went through his head and over the sky. If he was not in the last shot, it cuts.
 - `lens()` in `game.ts` hides whoever is pressed against the camera. It measures to the line from root to head, so it is
@@ -91,6 +102,11 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
 Clips are poses given by intent and solved with IK (`tools/anim/solve.py`, `clips.py`). At run time `anim/body.ts` adds weight:
 lean, trailing hips, feet that stay put and find stairs. Blends are inertial. `anim/springs.ts` moves hair and cloth; it is
 independent of frame rate, banks with turns, and each chain has a cone it cannot leave.
+
+Whoever lands must be given a pose for lying there: a clip that ends in the air leaves them bent backwards on their feet. Foes
+go `air`, `down` (`fallC`), `rise` (`riseC`); a cut while they lie there lifts them again. A broken guard is `breakC` to the knees,
+then `weepC` round and round, and `breakC` again from `upT` to stand up. A clip that leaves the feet off the ground, or places
+them itself, belongs in `OFF_FEET` (`chars/figure.ts`). Look at every new move from the side: `tools/check/side.cjs`.
 
 ## Making things
 
@@ -135,6 +151,7 @@ and WebGPU for the last look.
 | `tools/check/line.cjs out=v/a ch=3 beat=6 ids=c60` | Photographs chosen story lines. `around=mio` shows a face from sixteen sides, to pick an angle |
 | `tools/check/heads.cjs out=v/h ch=4` | Every spoken line of a chapter: a head cut off by the frame, a face covered by anything at all (the frame is drawn with and without the head and compared), feet that hover or sink. `w=1024 h=768` for a tablet. Run it after touching a scene |
 | `tools/check/hidden.cjs out=v/h ch=2` | The same measurement in fights: how much of the hero can be seen, twice a second |
+| `tools/check/side.cjs out=v/s who=husk what=fall` | Films a body from the side: thrown and getting up (`fall`), guard broken (`break`), or any clip by name |
 | `tools/check/ui.cjs out=v/ui` | Measures every on-screen piece at five phone sizes and lists overlaps |
 | `tools/check/phone.cjs out=v/ph` | The real page in real time: touch, sound, hiding, turning |
 | `tools/check/reach.cjs` | Can every goal be walked to? |

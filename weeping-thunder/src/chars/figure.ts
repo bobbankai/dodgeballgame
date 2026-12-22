@@ -37,7 +37,7 @@ const FACES: Record<string, Record<string, number>> = {
   neutral: {}, calm: { BRW_Sorrow: .18, MTH_Up: .1 }, sad: { BRW_Sorrow: 1, EYE_Sorrow: .55, MTH_Sorrow: .75 }, soft: { BRW_Sorrow: .45, MTH_Fun: .45, EYE_Joy: .12 }, smile: { BRW_Fun: .5, MTH_Fun: .8, EYE_Joy: .3 }, joy: { BRW_Joy: 1, EYE_Joy: 1, MTH_Joy: .9 }, cry: { BRW_Sorrow: 1, EYE_Close: .72, MTH_Sorrow: .8, MTH_E: .25 }, tearsmile: { BRW_Sorrow: 1, EYE_Joy: .8, MTH_Fun: .8 }, angry: { BRW_Angry: 1, EYE_Angry: .6, MTH_Angry: .5 }, shout: { BRW_Angry: 1, EYE_Angry: .5, MTH_A: .85 }, scream: { BRW_Sorrow: .9, EYE_Close: .8, MTH_A: 1 }, pain: { BRW_Angry: .7, BRW_Sorrow: .3, EYE_Close: .62, MTH_E: .6 }, shock: { BRW_Surprised: 1, EYE_Surprised: .8, MTH_O: .35 }, resolve: { BRW_Angry: .55, MTH_Down: .15 }, closed: { EYE_Close: 1, BRW_Sorrow: .15 }, sleep: { EYE_Close: 1 }, smirk: { BRW_Angry: .4, MTH_Fun: .6 },
 };
 const FING = ['Index', 'Middle', 'Ring', 'Little'], qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), va = new THREE.Vector3(), vb = new THREE.Vector3(), AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
-const OFF_FEET = /^(sit|lie|kneel|fall|die|rise|carried|hug|jump|roll|dive$|a\d|air|float|down_k|knock|getup|hurt|cower|weep|ground|crouch|s_float|s_kneel|h_die|h_launch)/;
+const OFF_FEET = /^(sit|lie|kneel|fall|die|rise|carried|hug|jump|roll|dive$|a\d|air|float|down_k|fallen|knock|getup|hurt|cower|weep|ground|crouch|s_float|s_kneel|h_die|h_launch|h_fallen|h_rise|h_broken|h_weep|n_broken|n_weep)/;
 const SKID = /^(k_stop|k_pivot|dash|air_dash|s_glide)/;
 export class Figure {
   private wasClip = '?';

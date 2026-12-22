@@ -9,12 +9,15 @@ export type CharUniforms = ReturnType<typeof charUniforms>;
 /** Each figure carries its own state; the materials read it from the object being drawn, so every copy shares one shader. */
 export function charUniforms() {
   const v = <T,>(value: T) => ({ value });
-  return { flash: v(new THREE.Vector4(1, 1, 1, 0)), dissolve: v(0), disCol: v(new THREE.Color(0x66aaff)), glow: v(new THREE.Vector4(.4, .7, 1, 0)), tint: v(new THREE.Color(1, 1, 1)), ink: v(new THREE.Color(0x120a1c)), inkW: v(1), shade: v(0), emis: v(new THREE.Color(0x66bbff)), emisPow: v(1), ghost: v(0), fade: v(1), lining: v(new THREE.Color(0x888888)), /** 1 for giants: they open where they would hide the hero, and a blow only lights their edges */ big: v(0) };
+  return { flash: v(new THREE.Vector4(1, 1, 1, 0)), dissolve: v(0), disCol: v(new THREE.Color(0x66aaff)), glow: v(new THREE.Vector4(.4, .7, 1, 0)), tint: v(new THREE.Color(1, 1, 1)), ink: v(new THREE.Color(0x120a1c)), inkW: v(1), shade: v(0), emis: v(new THREE.Color(0x66bbff)), emisPow: v(1), ghost: v(0), fade: v(1), lining: v(new THREE.Color(0x888888)), /** 1 for giants: they open where they would hide the hero, and a blow only lights their edges */ big: v(0), /** 0..1, for anybody else who has stepped between the eye and the hero: only their outlines stay */ way: v(0) };
 }
 const DEFU = charUniforms();
 const u: any = Object.fromEntries(Object.entries(DEFU).map(([k, d]: any) => [k, uniform(typeof d.value === 'object' ? d.value.clone() : d.value).onObjectUpdate(({ object }: any, self: any) => { const cu = object.userData.cu || DEFU, x = cu[k].value; if (typeof x === 'object') self.value.copy(x); else self.value = x; })]));
-/** While playing, whoever is pressed against the lens is not drawn, and a giant opens like torn ink where he would hide the hero. */
-const giveWay = () => max(inSight(positionWorld, 1.15, .7).mul(u.big), smoothstep(1.25, .7, length(positionWorld.sub(cameraPosition))).mul(u.fade.greaterThan(.99).select(float(1), float(0)))).mul(U.sight.w);
+/** While playing, whoever is pressed against the lens is not drawn, a giant opens like torn ink where he would hide the hero, and anybody else who steps in front of them falls back to outlines. */
+const atLens = () => smoothstep(1.25, .7, length(positionWorld.sub(cameraPosition))).mul(u.fade.greaterThan(.99).select(float(1), float(0))).mul(U.sight.w);
+const giveWay = () => max(max(inSight(positionWorld, 1.15, .7).mul(u.big), u.way).mul(U.sight.w), atLens());
+/** The outlines: like a drawing not yet painted, so that it is still clear who stands there. */
+const outlines = () => abs(dot(normalize(normalView), normalize(positionView))).lessThan(.38).and(u.way.greaterThan(.01)).and(max(u.dissolve, atLens()).lessThan(.02));
 /** Inner layers of clothing sit a little further along the view ray: same place on screen, always behind what covers them. */
 const layered = (p: any, vc: any) => { const c = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz; const d = normalize(p.sub(c)); return p.add(d.mul(float(1).sub(vc.a).mul(.08).add(saturate(dot(normalize(normalLocal), d)).mul(.014)))); }; // the far wall of a thin fold is also set back a little, so it never shows through the near one
 export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Texture | null, sun: SunShadow, isFace: boolean) {
@@ -22,7 +25,7 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: TH
   const vc = attribute('color', 'vec4'), t = texture(map, uv());
   const disN = nz(positionWorld.xy.mul(.9).add(positionWorld.z.mul(.7))).r.mul(.7).add(nz(positionWorld.zy.mul(3.1)).g.mul(.3));
   const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
-  m.maskNode = t.a.greaterThan(.42).and(disN.greaterThan(max(u.dissolve, giveWay()).mul(1.12).sub(.06))).and(u.fade.greaterThan(dith.mul(.98).add(.01)));
+  m.maskNode = t.a.greaterThan(.42).and(disN.greaterThan(max(u.dissolve, giveWay()).mul(1.12).sub(.06)).or(outlines())).and(u.fade.greaterThan(dith.mul(.98).add(.01)));
   m.positionNode = layered(positionLocal, vc);
   m.colorNode = Fn(() => {
     const reg = round(vc.r.mul(12.75)).toVar(), P = positionWorld.toVar(), V = normalize(cameraPosition.sub(P)).toVar(), Nw = normalize(normalWorld).toVar(), inner = frontFacing.select(float(0), step(0, dot(Nw, V))).toVar(); // a sliver of folded cloth seen edge-on is not its lining: shade it like the outside, or folds grow dotted lines

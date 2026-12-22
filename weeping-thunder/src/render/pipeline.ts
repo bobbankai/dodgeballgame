@@ -49,7 +49,7 @@ export class Pipeline {
           const k = (i + .5) / nAO, an = r0.mul(6.2832).add(i * 2.39996), o = vec2(cos(an).mul(PI2.y).div(PI2.x), sin(an)).mul(rs.mul(Math.pow(k, .8) * .95 + .05)); const uv2 = p.add(o); const v = this.viewPos(uv2, depthOf(A(uv2))).sub(P); const vv = dot(v, v);
           occ.addAssign(max(0, dot(v, n).sub(d.mul(.003).add(.01))).div(vv.add(.02)).mul(smoothstep(R * R, 0, vv)).mul(R));
         }
-        occ.assign(saturate(occ.mul(1.55 / nAO)).mul(smoothstep(80, 34, d)).mul(u.ao));
+        occ.assign(saturate(occ.mul(1.55 / nAO)).mul(smoothstep(80, 34, d)).mul(u.ao).mul(step(.1, abs(a.z.sub(ID.foliage))).mul(.42).add(.58))); // grass and leaves shade each other everywhere: in full they would go murky close by
       }
       const wd = (U.viewInv as any).mul(vec4(this.viewPos(p, 1), 0)).xyz.toVar(), vis = float(0).toVar(), air = vec3(0).toVar(), dist = min(length(wd).mul(d), 60).toVar(), rd = normalize(wd).toVar();
       if (steps) {
