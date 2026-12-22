@@ -42,8 +42,9 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
 ### Quality and speed
 
 `QUALITY` in `pipeline.ts` has four tiers. Phones start on `medium`. `render/governor.ts` then steps the size of the picture,
-mirror, far shadow, air and grass up or down: a phone that runs easily climbs to nearly twice the pixels within a minute, and asks
-again more rarely after each step that proved too much. It never goes below .45 million pixels, and a phone once put on `low`
+mirror, far shadow, air and grass up or down: a desktop that runs easily climbs to nearly twice the pixels, a phone by 40 % (each step
+costs 60 MB, and phones close a page that takes too much; two climbs that were the last thing a page did end the climbing for good).
+After a step that proved too much it asks more rarely. It never goes below .45 million pixels, and a phone once put on `low`
 starts on `medium` again after 40 easy seconds. **Every step down is a trial, kept only if frames really came faster**: a
 phone in Low Power Mode, or a page inside another page, is held to 30 frames a second whatever is drawn, and reading that as
 "too slow" once cut the picture to half its size. Meshes that never move and are far away go on `STILL_LAYER`, so the wide

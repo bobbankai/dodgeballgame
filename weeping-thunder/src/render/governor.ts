@@ -16,18 +16,19 @@ const LADDER: Step[] = [
 ];
 export const FULL = 2, LAST = LADDER.length - 1;
 const LOOK = .9, GOAL = 1 / 60, KEY = 'weeping-pace-2';
-export const pace = (): { q: string; at: number } | null => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
+export const pace = (): { q: string; at: number; /** Climbs that were not seen to end well. */ n?: number } | null => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
 export class Governor {
   at = FULL; on = true; /** Seconds per frame lately. */ mean = GOAL; /** Seconds of our own work per frame. */ work = 0;
   /** The rate something outside the game holds us to, once that has been found out. */
   cap = 0;
   private t = 0; private n = 0; private sum = 0; private busy = 0; private rest = 2.5; private trial: { from: number; was: number; steps: number } | null = null; private calm = 0; private wait = 7; private climbed = 0; private capFor = 0; private again = 60; private leaner = 0;
-  /** `careful`: a phone, which gets warm: it waits longer before it asks for more. */
-  constructor(private p: Pipeline, private use: (s: Step) => void, public q: string, careful = false) { if (careful) { this.wait = 14; this.back = 3; } const o = pace(); if (o && o.q === q) this.at = o.at > FULL ? Math.min(o.at - 1, LAST) : o.at < FULL ? o.at + 1 : FULL; this.set(this.at); }
-  private back = 2.2; private good = 0; private easy = false;
+  /** `careful`: a phone. It gets warm, so it waits longer before it asks for more; and its system closes a page that takes too much
+   *  memory (a step up is 60 MB), so it climbs one step only, and never again once two climbs running were the last thing the page did. */
+  constructor(private p: Pipeline, private use: (s: Step) => void, public q: string, careful = false) { const o = pace(); this.tries = o?.n || 0; if (careful) { this.wait = 14; this.back = 3; this.top = this.tries > 1 ? FULL : 1; } if (o && o.q === q) this.at = o.at > FULL ? Math.min(o.at - 1, LAST) : o.at < FULL ? o.at + 1 : FULL; this.set(this.at); }
+  private back = 2.2; private good = 0; private easy = false; private tries = 0;
   get step() { return LADDER[this.at]; }
   private set(i: number) { this.at = Math.max(0, Math.min(LAST, i)); this.use(LADDER[this.at]); if (this.at > FULL) this.easy = false; this.keep(); }
-  private keep() { try { localStorage.setItem(KEY, JSON.stringify(this.easy ? { q: 'medium', at: FULL + 2 } : { q: this.q, at: this.at })); } catch { /* private window */ } }
+  private keep() { try { localStorage.setItem(KEY, JSON.stringify({ ...(this.easy ? { q: 'medium', at: FULL + 2 } : { q: this.q, at: this.at }), n: this.tries })); } catch { /* private window */ } }
   /** Look away for a while: something is loading. */
   pause(s = 2) { this.rest = Math.max(this.rest, s); if (this.trial) { this.set(this.trial.from); this.trial = null; } this.clear(); }
   private clear() { this.t = this.n = this.sum = this.busy = 0; }
@@ -47,14 +48,16 @@ export class Governor {
       this.set(T.from); this.trial = null; this.cap = Math.min(I, T.was); this.capFor = this.again; this.again = Math.min(600, this.again * 2); this.calm = 0; return; // no use: something else sets the pace, so have the picture back
     }
     if (slow) {
-      this.calm = this.good = 0; if (this.climbed > 0) { this.climbed = 0; this.wait = Math.min(240, this.wait * this.back); this.set(this.at + 1); return; } // one step too far
+      this.calm = this.good = 0; if (this.climbed > 0) { this.climbed = 0; this.proved(); this.wait = Math.min(240, this.wait * this.back); this.set(this.at + 1); return; } // one step too far
       if (this.work > I * .8) { if (this.leaner < 2) { this.leaner++; this.thrift(this.leaner); } return; } // our own sums take the time: fewer pixels would not help
       if (this.at < LAST) { if (this.at < FULL) this.wait = Math.min(240, this.wait * 1.6); this.trial = this.down(this.at, I, 1); } return;
     }
     // One slow evening must not leave a phone with the plain picture for good: if this one runs easily, it starts a tier higher next time.
     if (this.q === 'low' && !this.easy && this.at <= FULL && !this.cap && (this.good += LOOK) > 40) { this.easy = true; this.keep(); }
-    this.climbed = Math.max(0, this.climbed - LOOK); this.calm += LOOK; if (this.calm > this.wait && this.at > this.top && !this.cap) { this.calm = 0; this.climbed = 5; this.set(this.at - 1); }
+    if (this.climbed > 0 && (this.climbed -= LOOK) <= 0) this.proved(); this.calm += LOOK; if (this.calm > this.wait && this.at > this.top && !this.cap) { this.calm = 0; this.climbed = 5; if (this.at <= FULL) this.tries++; this.set(this.at - 1); }
   }
+  /** The page is still here after a climb. */
+  private proved() { if (this.top < FULL && this.tries) { this.tries = 0; this.keep(); } }
   /** How high it may climb. */
   top = 0; thrift: (n: number) => void = () => {};
   private down(from: number, was: number, steps: number) { this.set(this.at + 1); return { from, was, steps }; }
