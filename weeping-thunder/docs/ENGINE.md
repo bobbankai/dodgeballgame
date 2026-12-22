@@ -60,6 +60,9 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
 - Something done every frame of a scene goes through `stage.every(f)` and ends with `g.untick(f)`; `stage.clear()` ends the rest.
 - `Flow.tidy()` puts right everything a scene may have left lying about; both leaving and restarting use it.
 - A mistake in one script or helper is logged as `slip:` and that one thing starts over. The picture never stops.
+- A clip carries its stance: a standing clip played on someone who kneels stands them up out of the frame. To change only what
+  the arms do, keep the kneeling clip and lay the other over it: `st.play(who, 'kneel_both'); st.over(who, 'hold_bell')`.
+- A camera beside a tree or post sees the edge of its shadow as a ruled line across the field: stand off that line.
 - `Flow.watch()` restarts the part if the screen stays dark for 14 s with nothing loading, spoken or pressable.
 
 ## Fights
@@ -130,6 +133,8 @@ and WebGPU for the last look.
 | `tools/check/monkey.cjs ch=1 seed=7` | Plays at random, pausing, skipping, leaving and restarting at bad moments; reports errors, hangs, dark screens, leftovers |
 | `tools/check/view.cjs out=v/a scenes=street,stage` | Photographs places as a phone shows them, with brightness numbers |
 | `tools/check/line.cjs out=v/a ch=3 beat=6 ids=c60` | Photographs chosen story lines. `around=mio` shows a face from sixteen sides, to pick an angle |
+| `tools/check/heads.cjs out=v/h ch=4` | Every spoken line of a chapter: a head cut off by the frame, a face covered by anything at all (the frame is drawn with and without the head and compared), feet that hover or sink. `w=1024 h=768` for a tablet. Run it after touching a scene |
+| `tools/check/hidden.cjs out=v/h ch=2` | The same measurement in fights: how much of the hero can be seen, twice a second |
 | `tools/check/ui.cjs out=v/ui` | Measures every on-screen piece at five phone sizes and lists overlaps |
 | `tools/check/phone.cjs out=v/ph` | The real page in real time: touch, sound, hiding, turning |
 | `tools/check/reach.cjs` | Can every goal be walked to? |
@@ -147,4 +152,6 @@ The site is built by `.github/workflows/weeping-thunder-pages.yml`, only when `w
 at the root and this game in `/weeping-thunder/`. The `github-pages` environment accepts only branches its owner has listed
 (Settings, Environments, github-pages, Deployment branches and tags). A run from any other branch fails within seconds with
 "not allowed to deploy to github-pages": nothing is waiting for approval then, the owner has to add the branch first. That is
-the owner's decision; do not work around it. Raise the number in `RELEASE` when a version is finished and the branch is listed.
+the owner's decision; do not work around it. Raise the number in `RELEASE` when a version is finished and the branch is listed. The
+file does not exist until the first release: create it (`1`) once the branch is listed. Merging into the default branch is not
+another way: every push there runs `pages.yml`, which puts that branch's own game on the front page in place of Vowbreaker.
