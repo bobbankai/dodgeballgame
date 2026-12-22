@@ -1,6 +1,6 @@
 // Two sun cascades that follow the action: a sharp one around the fight, a wide one for the place.
 import * as THREE from 'three/webgpu';
-import { Fn, common, vec2, vec3, vec4, float, texture, normalWorld, min, max, abs, mix, smoothstep, sqrt, floor, select, dot } from './tsl';
+import { Fn, If, common, vec2, vec3, vec4, float, texture, normalWorld, min, max, abs, mix, smoothstep, sqrt, floor, dot } from './tsl';
 import { nz } from './noise';
 import { U } from './env';
 /** What throws a shadow; and, of that, what never moves. */
@@ -43,10 +43,9 @@ export class SunShadow {
   }
   /** One hardware-filtered tap per cascade; used by the air. */
   tap = Fn(([p]: any) => {
-    const a = (this.near.m as any).mul(vec4(p, 1)).xyz, b = (this.far.m as any).mul(vec4(p, 1)).xyz;
-    const ia = max(abs(a.x.sub(.5)), abs(a.y.sub(.5))), ib = max(abs(b.x.sub(.5)), abs(b.y.sub(.5)));
-    const sa = texture(this.near.depth, a.xy).level(0).compare(a.z.sub(.0006)), sb = texture(this.far.depth, b.xy).level(0).compare(b.z.sub(.001));
-    return select(ia.lessThan(.49), sa, select(ib.lessThan(.49), sb, float(1)));
+    const a = (this.near.m as any).mul(vec4(p, 1)).xyz.toVar(), v = float(1).toVar();
+    If(max(abs(a.x.sub(.5)), abs(a.y.sub(.5))).lessThan(.49), () => { v.assign(texture(this.near.depth, a.xy).level(0).compare(a.z.sub(.0006))); }).Else(() => { const b = (this.far.m as any).mul(vec4(p, 1)).xyz.toVar(); If(max(abs(b.x.sub(.5)), abs(b.y.sub(.5))).lessThan(.49), () => { v.assign(texture(this.far.depth, b.xy).level(0).compare(b.z.sub(.001))); }); });
+    return v;
   });
   /** A tent of 3, 5 or 7 texels from 4, 9 or 16 filtered looks (after Castano, The Witness). Edges come out smooth and hold still. */
   private tent(depth: any, res: number, q: any, z: any, n: number) {
@@ -56,15 +55,23 @@ export class SunShadow {
     for (let i = 0; i < at.length; i++) for (let j = 0; j < at.length; j++) S.addAssign(texture(depth, o.add(vec2(D[i].x, D[j].y).div(res))).level(0).compare(z).mul(W[i].x).mul(W[j].y));
     return S.div(sum);
   }
-  /** Sun visibility at a surface. */
-  at(p: any, n: any) {
+  /** Sun visibility at a surface. `lit`: whether the sun can reach it at all; where it cannot, nothing is looked up and the answer is 0. Each point asks one map, and both only where the sharp one hands over to the wide one. */
+  at(p: any, n: any, lit: any = null) {
     const taps = this.taps;
     return Fn(() => {
-      const nl = dot(n, U.sunDir), slant = sqrt(max(float(1).sub(nl.mul(nl)), .02)).toVar(); // step off the surface by exactly what the kernel could dip under it
-      const pa = (this.near.m as any).mul(vec4(p.add(n.mul((this.near.texel as any).mul(slant.mul(3.7).add(.4)).add(.004))), 1)).xyz.toVar(), pb = (this.far.m as any).mul(vec4(p.add(n.mul((this.far.texel as any).mul(slant.mul(2.8).add(.3)).add(.01))), 1)).xyz.toVar();
-      const ia = max(abs(pa.x.sub(.5)), abs(pa.y.sub(.5))), ib = max(abs(pb.x.sub(.5)), abs(pb.y.sub(.5)));
-      const A = this.tent(this.near.depth, this.near.res, pa.xy, pa.z.sub(.0004), taps), B = mix(this.tent(this.far.depth, this.far.res, pb.xy, pb.z.sub(.0011), 4), 1, smoothstep(.44, .495, ib));
-      const cloud = smoothstep(.36, .60, nz(p.xz.mul(.0085).add(vec2(U.time.mul(.0032), U.time.mul(.0013)))).r); return mix(float(1), mix(A, B, smoothstep(.43, .49, ia)), this.amount).mul(mix(float(1), cloud, U.cloudSh));
+      const v = float(lit ? 0 : 1).toVar(), look = () => {
+        const nl = dot(n, U.sunDir), slant = sqrt(max(float(1).sub(nl.mul(nl)), .02)).toVar(); // step off the surface by exactly what the kernel could dip under it
+        const pa = (this.near.m as any).mul(vec4(p.add(n.mul((this.near.texel as any).mul(slant.mul(3.7).add(.4)).add(.004))), 1)).xyz.toVar(), ia = max(abs(pa.x.sub(.5)), abs(pa.y.sub(.5))).toVar(), A = float(1).toVar(), B = float(1).toVar();
+        If(ia.lessThan(.49), () => { A.assign(this.tent(this.near.depth, this.near.res, pa.xy, pa.z.sub(.0004), taps)); });
+        If(ia.greaterThan(.43), () => {
+          const pb = (this.far.m as any).mul(vec4(p.add(n.mul((this.far.texel as any).mul(slant.mul(2.8).add(.3)).add(.01))), 1)).xyz.toVar(), ib = max(abs(pb.x.sub(.5)), abs(pb.y.sub(.5))).toVar();
+          If(ib.lessThan(.495), () => { B.assign(mix(this.tent(this.far.depth, this.far.res, pb.xy, pb.z.sub(.0011), 4), 1, smoothstep(.44, .495, ib))); });
+        });
+        v.assign(mix(float(1), mix(A, B, smoothstep(.43, .49, ia)), this.amount));
+      };
+      if (lit) If(lit, look); else look();
+      If(U.cloudSh.greaterThan(0), () => { const cloud = smoothstep(.36, .60, nz(p.xz.mul(.0085).add(vec2(U.time.mul(.0032), U.time.mul(.0013)))).r); v.mulAssign(mix(float(1), cloud, U.cloudSh)); });
+      return v;
     })();
   }
 }

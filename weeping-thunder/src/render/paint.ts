@@ -2,8 +2,8 @@
 // crevice + gloss), tinted per vertex, with occlusion and lantern light traced offline; moss, snow, damp and puddles are
 // decided here from the shape itself.
 import * as THREE from 'three/webgpu';
-import { screenCoordinate, Fn, vec2, vec3, vec4, float, int, common, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, cameraPosition, normalize, dot, cross, mix, smoothstep, saturate, max, min, abs, round, pow, exp2, mrt, sin, dFdx, dFdy, fwidth, length, reflect, modelWorldMatrix, sign, sqrt, log2, screenUV, step, floor, fract, inverseSqrt, select } from './tsl';
-import { U } from './env'; import { ambient, lampLight, lampShape, throughAir, tilt, inSight } from './lit'; import { handOver } from './keep'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky'; import { grabImage } from '../core/net';
+import { screenCoordinate, Fn, If, vec2, vec3, vec4, float, int, common, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, cameraPosition, normalize, dot, cross, mix, smoothstep, saturate, max, min, abs, round, pow, exp2, mrt, sin, dFdx, dFdy, fwidth, length, reflect, modelWorldMatrix, sign, sqrt, log2, screenUV, step, floor, fract, inverseSqrt, select } from './tsl';
+import { U } from './env'; import { ambient, lampLight, lampShape, throughAir, tilt, inSight } from './lit'; import { handOver } from './keep'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, within, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky'; import { grabImage } from '../core/net';
 export const LAYERS = ['planks', 'beam', 'bark', 'ceramic', 'plaster', 'rock', 'masonry', 'paving', 'dirt', 'grass', 'moss', 'thatch', 'metal', 'snow', 'litter', 'gravel', 'kawara', 'tatami', 'barrel', 'cloth'];
 const LI = (n: string) => LAYERS.indexOf(n), COLS = 5;
 /** An attribute with something packed in its fourth number. three shares attributes by name, so without a name of its own `normal` as xyz anywhere in the shader would cut the w off everywhere. */
@@ -34,21 +34,29 @@ export const windAt = (P: any, s: any) => { const w = U.wind, g = nz(P.xz.mul(.0
 const drops = (p: any, t: any) => { const q = p.mul(2.6), i = floor(q), f = fract(q).sub(.5), h = hash12(i), a = fract(t.mul(h.mul(.5).add(.9)).add(h.mul(7))), c = vec2(hash12(i.add(3.1)), hash12(i.add(9.7))).sub(.5).mul(.5), d = f.sub(c), r = length(d); const w = sin(r.sub(a.mul(.42)).mul(62)).mul(smoothstep(.09, 0, abs(r.sub(a.mul(.42))))).mul(float(1).sub(a)); return d.div(r.add(.01)).mul(w); };
 const rings2 = (p: any) => drops(p, U.time).add(drops(p.mul(1.37).add(.43), U.time.add(.5)));
 /** Slopes of the rings in xy. Further off they are drawn larger, and give way before they are finer than the picture (z: how much is left). */
-export const rainRipple = (p: any) => { const a = dFdx(p), b = dFdy(p), f = sqrt(max(dot(a, a), dot(b, b))).toVar(), big = smoothstep(.006, .014, f), k = smoothstep(.034, .016, f).toVar(); return vec3(mix(rings2(p), rings2(p.mul(.42)).mul(.8), big).mul(k), k).mul(U.rain); };
+export const rainRipple = (p: any, where: any = null) => Fn(() => {
+  const a = dFdx(p), b = dFdy(p), f = sqrt(max(dot(a, a), dot(b, b))).toVar(), k = smoothstep(.034, .016, f).toVar(), sum = vec2(0).toVar(), some = k.greaterThan(0).and(U.rain.greaterThan(0));
+  If(where ? some.and(where) : some, () => { const big = smoothstep(.006, .014, f).toVar(); If(big.lessThan(1), () => { sum.addAssign(rings2(p).mul(big.oneMinus())); }); If(big.greaterThan(0), () => { sum.addAssign(rings2(p.mul(.42)).mul(.8).mul(big)); }); });
+  return vec3(sum.mul(k), k).mul(U.rain);
+})();
 /** The mirrored world as a point of the surface shows it. The mirror's picture may be a frame or two old, so the point is looked up
  *  where that picture has it; otherwise reflections swim whenever the eye turns. Rough water smears it, mostly downwards; where ripples bend it faster than
  *  there are pixels to show it, the smaller copies answer, so it never breaks into specks. */
-export const mirrored = (P: any, bend: any, smear: any, sky: any, much: any) => {
-  const c = mirrorTex.mat.mul(vec4(P.x, U.waterY.mul(2).sub(P.y), P.z, 1)).toVar(), at = c.xy.div(c.w).mul(vec2(.5, -.5)).add(.5), p = at.add(vec2(bend.x.negate(), bend.y)).toVar(), a = dFdx(p).mul(mirrorTex.size), b = dFdy(p).mul(mirrorTex.size), lod = log2(max(max(dot(a, a), dot(b, b)), 1e-4)).mul(.5).add(.35).max(smear.mul(3.2)).clamp(0, 5).toVar(), o = vec2(0, smear.mul(.030));
-  const out = max(abs(p.x.sub(.5)), abs(p.y.sub(.5))).sub(.5); // past the edge of that picture only the sky is known
-  return mix(sky, mirrorTex.node(p, lod).mul(.44).add(mirrorTex.node(p.add(o), lod.add(.5)).mul(.28)).add(mirrorTex.node(p.sub(o), lod.add(.5)).mul(.28)), smoothstep(.06, 0, out).mul(mirrorTex.on).mul(much));
-};
+export const mirrored = (P: any, bend: any, smear: any, sky: any, much: any) => Fn(() => {
+  const seen = vec3(sky).toVar(), sm = float(smear).toVar(), mu = float(much).toVar();
+  If(mirrorTex.on.greaterThan(0), () => {
+    const c = mirrorTex.mat.mul(vec4(P.x, U.waterY.mul(2).sub(P.y), P.z, 1)).toVar(), at = c.xy.div(c.w).mul(vec2(.5, -.5)).add(.5), p = at.add(vec2(bend.x.negate(), bend.y)).toVar(), a = dFdx(p).mul(mirrorTex.size), b = dFdy(p).mul(mirrorTex.size), lod = log2(max(max(dot(a, a), dot(b, b)), 1e-4)).mul(.5).add(.35).max(sm.mul(3.2)).clamp(0, 5).toVar();
+    const out = max(abs(p.x.sub(.5)), abs(p.y.sub(.5))).sub(.5), k = smoothstep(.06, 0, out).mul(mirrorTex.on).mul(mu).toVar(); // past the edge of that picture only the sky is known
+    If(k.greaterThan(0), () => { const o = vec2(0, sm.mul(.030)); seen.assign(mix(seen, mirrorTex.node(p, lod).mul(.44).add(mirrorTex.node(p.add(o), lod.add(.5)).mul(.28)).add(mirrorTex.node(p.sub(o), lod.add(.5)).mul(.28)), k)); });
+  });
+  return seen;
+})();
 /** What a wet or still surface gives back. */
 export const reflection = (P: any, N: any, V: any, rough: any, smear: any = float(.25)) => { const R = reflect(V.negate(), N), s = skyColor(normalize(vec3(R.x, max(R.y, .02), R.z))); return mirrorTex.node ? mirrored(P, N.xz.mul(rough), smear, s, smoothstep(.55, .1, abs(P.y.sub(U.waterY)))) : s; };
 /** Shared last step: light a painted surface. `cav` runs from crevice (-1) to worn edge (+1). */
 function light(o: { base: any; N: any; N0: any; P: any; V: any; ao: any; cav: any; baked: any; gloss: any }) {
   const { N, N0, P, V, cav } = o, gloss = saturate(o.gloss).toVar(), dark = max(cav.negate(), 0).toVar(), edge = max(cav, 0).toVar(); const base = o.base.mul(edge.mul(.30).add(1)).toVar();
-  const ao = o.ao.mul(float(1).sub(dark.mul(.45))).toVar(), nl = dot(N, U.sunDir).toVar(), sh = smoothstep(.12, .88, sun.at(P, N0)).toVar();
+  const ao = o.ao.mul(float(1).sub(dark.mul(.45))).toVar(), nl = dot(N, U.sunDir).toVar(), sh = smoothstep(.12, .88, sun.at(P, N0, nl.greaterThan(-.03))).toVar();
   // light keeps climbing as a face turns to the sun, so carving shows on the bright side too
   const lit = mix(saturate(nl.mul(1.12)), smoothstep(-.03, .46, nl), .42).mul(sh).toVar(), sunE = U.sunCol.mul(U.sunPow).toVar();
   const lum = dot(base, vec3(.3, .59, .11)), rich = mix(vec3(lum), base, 1.10).max(0).toVar();
@@ -78,12 +86,14 @@ export function paintMaterial(hung = false) {
     const base = lin(cA.rgb).mul(mix(s.rgb.mul(2), vec3(1), lamp.mul(.7))).toVar(); base.mulAssign(dab.b.sub(.5).mul(.16).add(1)); base.mulAssign(mix(vec3(.86, .90, 1.08), vec3(1.12, 1.03, .88), big.r));
     base.mulAssign(mix(vec3(.70, .66, .70), vec3(1), smoothstep(.2, .75, cA.a.add(big.g.sub(.5).mul(.3))))); // grime where things meet
     // moss starts in the joints and where things meet, and spreads from there in patches
-    const mp = nz(P.xz.mul(.17).add(P.y.mul(.11))).r.add(float(.5).sub(s.a).mul(.42)).add(float(1).sub(cA.a).mul(.40)), ms = smoothstep(.58, .92, N0.y.mul(.6).add(N.y.mul(.4))).mul(smoothstep(.50, .68, mp)).mul(U.moss).mul(float(1).sub(lamp)).toVar(); base.assign(mix(base, U.mossCol.mul(pt(P.xz.mul(.42), LI('moss')).rgb.mul(2)), ms.mul(.85)));
-    const sn = smoothstep(.42, .60, N0.y.add(s.a.sub(.5).mul(.30)).add(big.g.sub(.5).mul(.55))).mul(U.snow).mul(smoothstep(.12, .45, cA.a)).toVar(); base.assign(mix(base, SNOW.mul(pt(P.xz.mul(.2), LI('snow')).rgb.mul(2)), sn)); N.assign(normalize(mix(N, N0, sn.mul(.7)))); cav.mulAssign(float(1).sub(max(sn, ms.mul(.6)).mul(.8)));
+    const ms = float(0).toVar(), sn = float(0).toVar(); // a place without moss or snow does not ask for them
+    If(U.moss.greaterThan(0), () => { const mp = nz(P.xz.mul(.17).add(P.y.mul(.11))).r.add(float(.5).sub(s.a).mul(.42)).add(float(1).sub(cA.a).mul(.40)); ms.assign(smoothstep(.58, .92, N0.y.mul(.6).add(N.y.mul(.4))).mul(smoothstep(.50, .68, mp)).mul(U.moss).mul(float(1).sub(lamp))); base.assign(mix(base, U.mossCol.mul(pt(P.xz.mul(.42), LI('moss')).rgb.mul(2)), ms.mul(.85))); });
+    If(U.snow.greaterThan(0), () => { sn.assign(smoothstep(.42, .60, N0.y.add(s.a.sub(.5).mul(.30)).add(big.g.sub(.5).mul(.55))).mul(U.snow).mul(smoothstep(.12, .45, cA.a))); base.assign(mix(base, SNOW.mul(pt(P.xz.mul(.2), LI('snow')).rgb.mul(2)), sn)); N.assign(normalize(mix(N, N0, sn.mul(.7)))); });
+    cav.mulAssign(float(1).sub(max(sn, ms.mul(.6)).mul(.8)));
     const wet = U.wet.mul(float(1).sub(sn)).mul(smoothstep(-.3, .6, N0.y).mul(.55).add(.45)).toVar(); base.mulAssign(mix(1, .70, wet)); const gloss = mix(r.w, float(.74).sub(s.a.mul(.22)), wet.mul(.85)).mul(float(1).sub(sn.mul(.6))).mul(float(1).sub(ms.mul(.6))).toVar();
     const L = light({ base, N, N0, P, V, ao: cA.a, cav, baked: lA.rgb.mul(lA.rgb).mul(2), gloss }), col = L.col;
     const fr = pow(float(1).sub(saturate(dot(N, V))), 4).mul(.9).add(.05); col.addAssign(reflection(P, N, V, float(.05)).mul(fr).mul(L.gloss).mul(L.occ).mul(.62));
-    col.addAssign(lin(cA.rgb).mul(vec3(1, .86, .68)).mul(pow(vec3(1, .90, .78), glow.mul(1.2))).mul(glow.mul(glow)).mul(s.r.mul(1.1).add(.45)).mul(nz(vec2(P.x.add(P.z), P.y).mul(.21)).g.mul(1.5).add(.42)).mul(2.15).mul(pow(saturate(dot(N0, V)).mul(.55).add(.45), 1.4)));
+    If(glow.greaterThan(0), () => { const gq = vec2(P.x.add(P.z), P.y).mul(.21); col.addAssign(lin(cA.rgb).mul(vec3(1, .86, .68)).mul(pow(vec3(1, .90, .78), glow.mul(1.2))).mul(glow.mul(glow)).mul(s.r.mul(1.1).add(.45)).mul(within(nz(gq), gq).g.mul(1.5).add(.42)).mul(2.15).mul(pow(saturate(dot(N0, V)).mul(.55).add(.45), 1.4))); });
     return vec4(sane(throughAir(col, P)), 1);
   })();
   m.mrtNode = auxOf(ID.env); return m;
@@ -113,16 +123,18 @@ export function groundMaterial(g: Ground) {
     const P = positionWorld.toVar(), N0 = normalize(normalWorld).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), d = length(cameraPosition.sub(P)).toVar(), q0 = P.xz.toVar(), big = nz(q0.mul(.037)).toVar(), wide = nz(q0.mul(.0093).add(.4)).toVar(), br = brush(q0.mul(.27)).toVar(), dab = brush(q0.mul(1.6)).toVar();
     const q = q0.add(nz(q0.mul(.021)).rg.sub(.5).mul(1.4)).toVar(); // a slow drift, so no tile ever quite repeats
     const L0 = LI(g.base || 'dirt'), b0 = pt(q.div(3.1), L0).toVar(); const col0 = vec3(bT.r, bT.g, bT.b).mul(b0.rgb.mul(2)).toVar(), h = b0.a.mul(.8).toVar(), top = b0.a.mul(.55).add(.30).toVar(), lay = float(L0).toVar(), sc = float(3.1).toVar(), of = float(0).toVar(); const ws = [wA.x, wA.y, wA.z, wA.w];
-    g.layers.forEach((l, i) => { const S = g.scales?.[i] ?? 3, s = pt(q.div(S).add(i * .37), LI(l)).toVar(); const w0 = ws[i].add(br.b.sub(.5).mul(.35).mul(ws[i].mul(float(1).sub(ws[i])).mul(4))), hi = s.a.mul(.6).add(w0.mul(1.5)).sub(.25); const k = smoothstep(-.07, .07, hi.sub(top)).mul(smoothstep(.02, .12, w0)).toVar(), on = k.greaterThan(.5); col0.assign(mix(col0, T[i].mul(s.rgb.mul(2)), k)); h.assign(mix(h, s.a, k)); top.assign(max(top, mix(top, hi, k))); lay.assign(select(on, LI(l), lay)); sc.assign(select(on, S, sc)); of.assign(select(on, i * .37, of)); });
+    g.layers.forEach((l, i) => { const S = g.scales?.[i] ?? 3, w0 = ws[i].add(br.b.sub(.5).mul(.35).mul(ws[i].mul(float(1).sub(ws[i])).mul(4))).toVar();
+      If(w0.greaterThan(.02), () => { const lq = q.div(S).add(i * .37), s = within(pt(lq, LI(l)), lq).toVar(), hi = s.a.mul(.6).add(w0.mul(1.5)).sub(.25).toVar(); const k = smoothstep(-.07, .07, hi.sub(top)).mul(smoothstep(.02, .12, w0)).toVar(), on = k.greaterThan(.5).toVar(); col0.assign(mix(col0, T[i].mul(s.rgb.mul(2)), k)); h.assign(mix(h, s.a, k)); top.assign(max(top, mix(top, hi, k))); lay.assign(select(on, LI(l), lay)); sc.assign(select(on, S, sc)); of.assign(select(on, i * .37, of)); }); });
     const r = texture(relief, q.div(sc).add(of)).depth(int(lay)).grad(dFdx(q).div(sc), dFdy(q).div(sc)).toVar(), cav = r.z.mul(2).sub(1).toVar(), t = r.xy.mul(2).sub(1).add(dab.rg.sub(.5).mul(.14)).mul(1.15).toVar();
     const base = col0.mul(lin(cA.rgb).mul(4.67)).toVar(); base.mulAssign(br.b.sub(.5).mul(.16).add(dab.b.sub(.5).mul(.12)).add(1)); base.mulAssign(mix(vec3(.84, .90, 1.10), vec3(1.14, 1.03, .84), big.r).mul(wide.r.mul(.5).add(.75)));
     const N = normalize(vec3(t.x, 0, t.y).add(N0.mul(max(float(1).sub(dot(t, t)), .1).sqrt()))).toVar();
-    const sn = U.snow.mul(smoothstep(.2, .5, big.g.mul(.5).add(.5).add(h.mul(-.35)).add(cA.a.sub(.6)))).mul(float(1).sub(wA.y.mul(.55))).toVar(), sr = rl(q.mul(.23), LI('snow')).toVar(); base.assign(mix(base, SNOW.mul(pt(q.mul(.23), LI('snow')).rgb.mul(2)), sn)); const st = sr.xy.mul(2).sub(1).mul(1.7); N.assign(normalize(mix(N, vec3(st.x, 1, st.y).add(N0.sub(vec3(0, 1, 0))), sn))); cav.mulAssign(float(1).sub(sn.mul(.8)));
-    const wet = U.wet.mul(float(1).sub(sn)).toVar(); const pud = smoothstep(.62, .40, h.add(big.g.sub(.5).mul(.7)).add(nz(q0.mul(.013)).r.sub(.5).mul(.9))).mul(smoothstep(.96, .995, N0.y)).mul(U.puddle).mul(float(1).sub(sn)).toVar(); base.mulAssign(mix(1, .66, wet)); base.assign(mix(base, base.mul(.55), pud)); cav.mulAssign(pud.oneMinus());
-    const rp = rainRipple(q0).toVar(); N.assign(normalize(mix(N, normalize(vec3(rp.x.mul(.32), 1, rp.y.mul(.32))), pud)));
-    const gloss = max(mix(r.w, float(.70).sub(h.mul(.25)), wet.mul(.8)).mul(sn.oneMinus()).add(sr.w.mul(sn).mul(.8)), pud.mul(.94)).toVar(); const L = light({ base, N, N0, P, V, ao: cA.a, cav, baked: lA.rgb.mul(lA.rgb).mul(2), gloss }), col = L.col;
+    const sn = float(0).toVar(), snG = float(0).toVar();
+    If(U.snow.greaterThan(0), () => { sn.assign(U.snow.mul(smoothstep(.2, .5, big.g.mul(.5).add(.5).add(h.mul(-.35)).add(cA.a.sub(.6)))).mul(float(1).sub(wA.y.mul(.55)))); const sr = rl(q.mul(.23), LI('snow')).toVar(); snG.assign(sr.w.mul(sn).mul(.8)); base.assign(mix(base, SNOW.mul(pt(q.mul(.23), LI('snow')).rgb.mul(2)), sn)); const st = sr.xy.mul(2).sub(1).mul(1.7); N.assign(normalize(mix(N, vec3(st.x, 1, st.y).add(N0.sub(vec3(0, 1, 0))), sn))); cav.mulAssign(float(1).sub(sn.mul(.8))); });
+    const wet = U.wet.mul(float(1).sub(sn)).toVar(); const pud = float(0).toVar(); If(U.puddle.greaterThan(0), () => { pud.assign(smoothstep(.62, .40, h.add(big.g.sub(.5).mul(.7)).add(nz(q0.mul(.013)).r.sub(.5).mul(.9))).mul(smoothstep(.96, .995, N0.y)).mul(U.puddle).mul(float(1).sub(sn))); }); base.mulAssign(mix(1, .66, wet)); base.assign(mix(base, base.mul(.55), pud)); cav.mulAssign(pud.oneMinus());
+    const rp = rainRipple(q0, pud.greaterThan(0)).toVar(); N.assign(normalize(mix(N, normalize(vec3(rp.x.mul(.32), 1, rp.y.mul(.32))), pud)));
+    const gloss = max(mix(r.w, float(.70).sub(h.mul(.25)), wet.mul(.8)).mul(sn.oneMinus()).add(snG), pud.mul(.94)).toVar(); const L = light({ base, N, N0, P, V, ao: cA.a, cav, baked: lA.rgb.mul(lA.rgb).mul(2), gloss }), col = L.col;
     // fresh snow glitters: single crystals that flash as the eye moves past them
-    const cr = hash12(floor(q0.mul(74))), tw = fract(cr.mul(19.7).add(dot(V, vec3(7.1, 4.3, 5.9)))); col.addAssign(U.sunCol.mul(U.sunPow).mul(.6).add(L.bk).add(.12).mul(smoothstep(.93, 1, tw).mul(step(.86, cr)).mul(smoothstep(11, 3, d)).mul(sn).mul(2.4)));
+    If(sn.greaterThan(0), () => { const cr = hash12(floor(q0.mul(74))), tw = fract(cr.mul(19.7).add(dot(V, vec3(7.1, 4.3, 5.9)))); col.addAssign(U.sunCol.mul(U.sunPow).mul(.6).add(L.bk).add(.12).mul(smoothstep(.93, 1, tw).mul(step(.86, cr)).mul(smoothstep(11, 3, d)).mul(sn).mul(2.4))); });
     const fr = pow(float(1).sub(saturate(dot(N, V))), 4).mul(.86).add(.05); col.assign(mix(col, reflection(P, N, V, float(.10), mix(float(.8), U.rain.sub(rp.z).mul(.26).add(.10), pud)), fr.mul(max(pud.mul(.95), L.gloss.mul(.34).mul(L.occ))))); return vec4(sane(throughAir(col, P)), 1);
   })();
   m.mrtNode = auxOf(ID.env); return m;

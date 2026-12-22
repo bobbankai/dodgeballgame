@@ -2,8 +2,8 @@
 // that follows the eye, stepped lamp light, and an ink shell whose width stays steady on screen. Cloth, hair and lacquer
 // carry painted relief, so folds, seams and strands turn with the light instead of being fixed in the picture.
 import * as THREE from 'three/webgpu';
-import { Fn, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, exp, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, frontFacing, fwidth } from './tsl';
-import { U } from './env'; import { ambient, lampLight, throughAir, tilt, inSight } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush } from './noise'; import { ID, gbuf } from './gbuf';
+import { Fn, If, bool, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, exp, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, frontFacing, fwidth } from './tsl';
+import { U } from './env'; import { ambient, lampLight, throughAir, tilt, inSight } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush, within } from './noise'; import { ID, gbuf } from './gbuf';
 const eq = (r: any, k: number) => float(1).sub(step(.5, abs(r.sub(k))));
 export type CharUniforms = ReturnType<typeof charUniforms>;
 /** Each figure carries its own state; the materials read it from the object being drawn, so every copy shares one shader. */
@@ -23,9 +23,10 @@ const layered = (p: any, vc: any) => { const c = modelWorldMatrixInverse.mul(vec
 export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Texture | null, sun: SunShadow, isFace: boolean) {
   const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.DoubleSide; m.name = isFace ? 'char-face' : 'char-body';
   const vc = attribute('color', 'vec4'), t = texture(map, uv());
-  const disN = nz(positionWorld.xy.mul(.9).add(positionWorld.z.mul(.7))).r.mul(.7).add(nz(positionWorld.zy.mul(3.1)).g.mul(.3));
+  const d1 = positionWorld.xy.mul(.9).add(positionWorld.z.mul(.7)), d2 = positionWorld.zy.mul(3.1), disN = within(nz(d1), d1).r.mul(.7).add(within(nz(d2), d2).g.mul(.3));
+  const whole = Fn(() => { const gone = max(u.dissolve, giveWay()).toVar(), on = bool(true).toVar(); If(gone.greaterThan(0), () => { on.assign(disN.greaterThan(gone.mul(1.12).sub(.06)).or(outlines())); }); return on; })(); // almost nobody is dissolving
   const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
-  m.maskNode = t.a.greaterThan(.42).and(disN.greaterThan(max(u.dissolve, giveWay()).mul(1.12).sub(.06)).or(outlines())).and(u.fade.greaterThan(dith.mul(.98).add(.01)));
+  m.maskNode = t.a.greaterThan(.42).and(whole).and(u.fade.greaterThan(dith.mul(.98).add(.01)));
   m.positionNode = layered(positionLocal, vc);
   m.colorNode = Fn(() => {
     const reg = round(vc.r.mul(12.75)).toVar(), P = positionWorld.toVar(), V = normalize(cameraPosition.sub(P)).toVar(), Nw = normalize(normalWorld).toVar(), inner = frontFacing.select(float(0), step(0, dot(Nw, V))).toVar(); // a sliver of folded cloth seen edge-on is not its lining: shade it like the outside, or folds grow dotted lines
@@ -34,9 +35,10 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: TH
     const cloth = eq(reg, 6), back = inner.mul(smoothstep(.08, .30, dot(Nw, V))).toVar(); const base = mix(t.rgb, u.lining.mul(t.a.mul(.6).add(.4)).mul(mix(float(.62), float(1), smoothstep(.35, .85, dot(Nw, V)))), cloth.mul(back).mul(.9)).mul(u.tint).toVar(), mk = texture(mask, uv()).toVar(); const gloss = rl.z.mul(cloth.mul(back).oneMinus()).toVar(); base.assign(mix(mix(vec3(.016, .018, .028), vec3(1), base), base, max(eye, line))); // even black cloth keeps its drawing
     // --- the drawn edge between light and shade
     const h0 = dot(N0, L).mul(.5).add(.5).toVar(), h1 = dot(N, L).mul(.5).add(.5).toVar(), fold = h1.sub(h0).toVar(), half = mix(h0, h1, .72).sub(float(1).sub(vc.b).mul(.42)).toVar();
-    const plain = max(max(face, eye), max(line, mouth)).toVar(); const sh = sun.at(P.add(L.mul(plain.mul(.42))), N0).toVar(); // hair does not cut a face to pieces: its shadow is drawn later, in one shape
+    const plain = max(max(face, eye), max(line, mouth)).toVar(), soft = max(mix(relief ? float(.045) : float(.022), float(.05), skin), fwidth(h0).mul(.8)).toVar(); // on the side drawn dark anyway, only eyes and lines still ask whether the sun is there
+    const sh = sun.at(P.add(L.mul(plain.mul(.42))), N0, half.greaterThan(float(.5).sub(soft)).or(max(eye, line).greaterThan(0))).toVar(); // hair does not cut a face to pieces: its shadow is drawn later, in one shape
     sh.assign(mix(sh, 1, max(eye, max(line, mouth)).mul(.6)));
-    const shE = smoothstep(.32, .62, sh), soft = max(mix(relief ? float(.045) : float(.022), float(.05), skin), fwidth(h0).mul(.8));
+    const shE = smoothstep(.32, .62, sh).toVar();
     const lit = smoothstep(float(.5).sub(soft), float(.5).add(soft), half).mul(shE).toVar(), deep = smoothstep(.2, .27, half.add(N.y.mul(.06))).toVar();
     // --- colour of the two tones: shade shifts hue instead of going grey
     const amb = ambient(N).toVar(), sunE = U.sunCol.mul(U.sunPow).toVar(), lum = dot(base, vec3(.3, .59, .11));
@@ -51,8 +53,8 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: TH
     // --- hair band, metal, leather
     const ring = pow(saturate(dot(N, normalize(V.add(vec3(0, .55, 0)).add(L.mul(.3))))), 9);
     col.addAssign(hair.mul(mk.r).mul(smoothstep(.25, .75, ring)).mul(mix(vec3(1), base.mul(3).add(.25), .45)).mul(sunE.mul(lit.mul(.8).add(.1)).add(amb.mul(.4)).add(lamp.rgb.mul(.5))).mul(.5));
-    const H = normalize(L.add(V)), nh = saturate(dot(N, H)); const gl = smoothstep(.35, .75, pow(nh, 90).mul(brush(uv().mul(5)).b.mul(.7).add(.6))).mul(metal).mul(.55).add(smoothstep(.4, .7, pow(nh, 22)).mul(leather).mul(.22));
-    col.addAssign(sunE.mul(gl).mul(lit).mul(mix(vec3(1), base.mul(3), .6)));
+    const H = normalize(L.add(V)), nh = saturate(dot(N, H)); const bq = uv().mul(5), gl = smoothstep(.35, .75, pow(nh, 90).mul(within(brush(bq), bq).b.mul(.7).add(.6))).mul(metal).mul(.55).add(smoothstep(.4, .7, pow(nh, 22)).mul(leather).mul(.22));
+    If(max(metal, leather).greaterThan(0), () => { col.addAssign(sunE.mul(gl).mul(lit).mul(mix(vec3(1), base.mul(3), .6))); });
     col.addAssign(sunE.mul(lit).add(amb.mul(.5)).mul(smoothstep(.30, .62, pow(nh, 14)).mul(.34).add(pow(nh, 60).mul(.5))).mul(gloss).mul(mix(vec3(1), base.mul(2.4).add(.2), .6))); // oilcloth, silk thread, lacquer
     col.addAssign(metal.mul(mix(U.ambBot, U.skyMid, smoothstep(-.2, .35, V.negate().reflect(N).y))).mul(base).mul(U.ambPow).mul(.9));
     // --- eyes and lines keep their drawing
@@ -61,13 +63,12 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: TH
     const pk = max(col.r, max(col.g, col.b)).add(1e-4).toVar(); col.mulAssign(mix(pk, float(.72).add(float(.5).mul(float(1).sub(exp(pk.sub(.72).mul(-1.5))))), step(.72, pk)).div(pk));
     col.addAssign(glowR.mul(u.emis).mul(u.emisPow).mul(base.r.add(.2)));
     // --- a paper lantern is lit by the flame inside it: gold where the paper bulges toward the eye, deep red at its rim, dark along its wires
-    { const sq = saturate(dot(N0, V)), G = mix(vc.b.mul(mix(float(.30), float(1), sq.mul(sq))), vc.b.mul(.45).add(.75), inner).mul(nz(positionLocal.xy.mul(2.3).add(positionLocal.z.mul(1.1))).r.mul(.34).add(.83)).toVar(); const hot = smoothstep(.42, .98, G); col.assign(mix(col, col.mul(.42).add(mix(base, vec3(1, .60, .20).mul(base.r.mul(.95).add(.05)), hot.mul(.62)).mul(u.emis).mul(u.emisPow).mul(G).mul(1.75)), paper)); }
+    If(paper.greaterThan(0), () => { const pq = positionLocal.xy.mul(2.3).add(positionLocal.z.mul(1.1)), sq = saturate(dot(N0, V)), G = mix(vc.b.mul(mix(float(.30), float(1), sq.mul(sq))), vc.b.mul(.45).add(.75), inner).mul(within(nz(pq), pq).r.mul(.34).add(.83)).toVar(); const hot = smoothstep(.42, .98, G); col.assign(mix(col, col.mul(.42).add(mix(base, vec3(1, .60, .20).mul(base.r.mul(.95).add(.05)), hot.mul(.62)).mul(u.emis).mul(u.emisPow).mul(G).mul(1.75)), paper)); });
     // --- states: charged, struck, dissolving, ghostly
-    const fr = pow(float(1).sub(saturate(dot(N, V))), 2.4).toVar(); const zap = nz(P.xy.mul(1.7).add(vec2(U.time.mul(1.9), U.time.mul(-2.7)))).b; const zz = smoothstep(.8, .93, zap.add(fr.mul(.12)));
-    col.addAssign(u.glow.rgb.mul(u.glow.a).mul(fr.mul(1.6).add(zz.mul(2.2))));
+    const fr = pow(float(1).sub(saturate(dot(N, V))), 2.4).toVar(); If(u.glow.a.greaterThan(0), () => { const zap = nz(P.xy.mul(1.7).add(vec2(U.time.mul(1.9), U.time.mul(-2.7)))).b, zz = smoothstep(.8, .93, zap.add(fr.mul(.12))); col.addAssign(u.glow.rgb.mul(u.glow.a).mul(fr.mul(1.6).add(zz.mul(2.2)))); });
     col.assign(mix(col, vec3(.012, .01, .022).add(fr.mul(U.rimCol).mul(.14)), u.shade.mul(float(1).sub(max(glowR, paper)))));
     col.assign(mix(col, u.flash.rgb.mul(fr.mul(.8).add(1)), u.flash.a.mul(mix(float(1), fr.mul(1.1).add(.05).min(.8), u.big))));
-    const dE = float(1).sub(smoothstep(0, .09, disN.sub(u.dissolve.mul(1.12).sub(.06)))).mul(step(.001, u.dissolve)); col.addAssign(u.disCol.mul(dE).mul(5));
+    If(u.dissolve.greaterThan(0), () => { const dE = float(1).sub(smoothstep(0, .09, disN.sub(u.dissolve.mul(1.12).sub(.06)))).mul(step(.001, u.dissolve)); col.addAssign(u.disCol.mul(dE).mul(5)); });
     col.assign(mix(col, u.emis.mul(fr.mul(1.8).add(.25)).add(base.mul(.35)), u.ghost));
     return vec4(sane(throughAir(col, P)), 1);
   })();

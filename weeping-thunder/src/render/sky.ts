@@ -1,7 +1,7 @@
 // The sky: a painted gradient, stars, sun or black sun, a deck of broken cloud overhead and heaped clouds round the
 // horizon. The clouds were marched offline and hold how they look lit from six sides; the sun of the moment mixes them.
 import * as THREE from 'three/webgpu';
-import { Fn, vec2, vec3, vec4, float, positionWorld, cameraPosition, normalize, dot, mix, smoothstep, saturate, max, pow, mrt, abs, floor, fract, sin, common, atan, texture, step, length, asin } from './tsl';
+import { Fn, If, vec2, vec3, vec4, float, positionWorld, cameraPosition, normalize, dot, mix, smoothstep, saturate, max, pow, mrt, abs, floor, fract, sin, common, atan, texture, step, length, asin } from './tsl';
 import { U } from './env'; import { sane, nz, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { grabImage } from '../core/net'; import { handOver } from './keep'; import { BEHIND } from './lean';
 export const eclipse = common(0), tower = common(0);
 const T: Record<string, any> = {}; let ready = false;
@@ -40,14 +40,14 @@ export function makeSky() {
   m.colorNode = Fn(() => {
     const rd = normalize(positionWorld.sub(cameraPosition)).toVar(), c = skyColor(rd).toVar(), s = dot(rd, U.sunDir).toVar();
     // stars: two layers of cells, the bright ones breathing
-    const g = rd.xz.div(abs(rd.y).add(.55)).mul(62).toVar(), id = floor(g), h = hash12(id).toVar(), f = fract(g).sub(.5).sub(vec2(hash12(id.add(7.1)), hash12(id.add(3.7))).sub(.5).mul(.6));
+    If(U.stars.greaterThan(0), () => { const g = rd.xz.div(abs(rd.y).add(.55)).mul(62).toVar(), id = floor(g), h = hash12(id).toVar(), f = fract(g).sub(.5).sub(vec2(hash12(id.add(7.1)), hash12(id.add(3.7))).sub(.5).mul(.6));
     const st = smoothstep(.085, .0, f.length()).mul(smoothstep(.72, 1, h)).mul(sin(U.time.mul(h.mul(3).add(.6)).add(h.mul(90))).mul(.35).add(.75)); const milk = pow(nz(rd.xz.mul(.35).add(rd.y.mul(.2))).r, 2.2).mul(smoothstep(.5, .0, abs(rd.x.mul(.6).add(rd.z.mul(.5)).add(rd.y.mul(-.15)))));
-    c.addAssign(U.stars.mul(smoothstep(-.02, .25, rd.y)).mul(st.mul(1.5).mul(mix(vec3(.7, .85, 1), vec3(1, .85, .7), fract(h.mul(17)))).add(milk.mul(vec3(.20, .22, .42)))));
+    c.addAssign(U.stars.mul(smoothstep(-.02, .25, rd.y)).mul(st.mul(1.5).mul(mix(vec3(.7, .85, 1), vec3(1, .85, .7), fract(h.mul(17)))).add(milk.mul(vec3(.20, .22, .42))))); });
     const cl = cloudAt(rd).toVar(), open = float(1).sub(cl.a).toVar(); c.assign(mix(c, cl.rgb, cl.a));
     const disc = smoothstep(.99945, .99972, s); c.addAssign(U.sunCol.mul(U.sunPow).mul(disc.mul(3).add(smoothstep(.985, 1, s).mul(.35))).mul(float(1).sub(eclipse)).mul(open.mul(open)));
     // black sun: a hole in the sky with a torn corona
-    const an = rd.sub(U.sunDir), r = an.length().toVar(); const tear = nz(vec2(an.x.div(r.add(.001)), an.y.div(r.add(.001))).mul(.35).add(U.time.mul(.01))).r;
-    const cor = pow(saturate(float(1).sub(r.sub(.095).div(tear.mul(.32).add(.05)))), 2.2).mul(smoothstep(.092, .094, r)); c.addAssign(eclipse.mul(cor).mul(U.skyGlow).mul(2.4)); c.assign(mix(c, vec3(.004, 0, .01), eclipse.mul(smoothstep(.0975, .0935, r))));
+    If(eclipse.greaterThan(0), () => { const an = rd.sub(U.sunDir), r = an.length().toVar(); const tear = nz(vec2(an.x.div(r.add(.001)), an.y.div(r.add(.001))).mul(.35).add(U.time.mul(.01))).r;
+    const cor = pow(saturate(float(1).sub(r.sub(.095).div(tear.mul(.32).add(.05)))), 2.2).mul(smoothstep(.092, .094, r)); c.addAssign(eclipse.mul(cor).mul(U.skyGlow).mul(2.4)); c.assign(mix(c, vec3(.004, 0, .01), eclipse.mul(smoothstep(.0975, .0935, r)))); });
     c.addAssign(U.flashCol.mul(U.flash).mul(cl.a.mul(.5).add(.12)));
     return vec4(sane(c), 1);
   })();

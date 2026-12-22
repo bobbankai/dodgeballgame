@@ -2,8 +2,8 @@
 // resolve (occlusion, worn edges, ink, hair shadow, rim light) -> effects over it -> bloom -> focus -> local exposure ->
 // finish (tone, grade, impact frames) at the working size -> sharp enlargement to the real size of the screen.
 import * as THREE from 'three/webgpu';
-import { Fn, vec2, vec3, vec4, float, uniform, common, texture, uv, sign, mix, smoothstep, saturate, max, min, abs, dot, normalize, length, pow, exp, exp2, step, screenCoordinate, cos, sin, sqrt, Loop, int, floor, fract, select, mrt, output, atan, clamp, log2, normalView, positionView } from './tsl';
-import { U, lights } from './env'; import { SunShadow } from './shadow'; import { sane, ign, nz, hash12, brush } from './noise'; import { ID, gbuf, depthOf } from './gbuf'; import { easu, rcas, smooth } from './upscale'; import { BRIEF } from './lean';
+import { Fn, If, vec2, vec3, vec4, float, uniform, common, texture, uv, sign, mix, smoothstep, saturate, max, min, abs, dot, normalize, length, pow, exp, exp2, step, screenCoordinate, cos, sin, sqrt, Loop, int, floor, fract, select, mrt, output, atan, clamp, log2, normalView, positionView } from './tsl';
+import { U, lights } from './env'; import { SunShadow } from './shadow'; import { sane, ign, nz, hash12, brush } from './noise'; import { ID, gbuf, depthOf } from './gbuf'; import { easu, rcas, smooth } from './upscale'; import { BRIEF, branching } from './lean';
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 type Q = { px: number; out: number; msaa: number; near: number; far: number; taps: number; ao: number; steps: number; bloom: number; grass: number; lights: number; half: number; mirror: number; tex: number; fx: number };
 /** px: pixels drawn. out: pixels shown, reached by sharp upscaling. tex: size of the painted surfaces. */
@@ -29,7 +29,7 @@ export class Pipeline {
   };
   private quad = new (THREE.QuadMesh as any)(); private mats: any = {}; private dofOn = false; mirror: { render(p: Pipeline): void } | null = null; preFrame: (() => void)[] = [];
   constructor(public r: THREE.WebGPURenderer, public scene: THREE.Scene, public cam: THREE.PerspectiveCamera, public quality: Quality) {
-    this.q = QUALITY[quality]; lights.max = this.q.lights; this.shadow = new SunShadow(this.q);
+    branching(r); this.q = QUALITY[quality]; lights.max = this.q.lights; this.shadow = new SunShadow(this.q);
     this.main = new THREE.RenderTarget(4, 4, { count: 2, type: HF, samples: this.q.msaa, ...BRIEF, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter } as any); this.main.textures[0].name = 'output'; this.main.textures[1].name = 'aux'; this.main.textures[1].minFilter = this.main.textures[1].magFilter = THREE.NearestFilter;
     scene.matrixWorldAutoUpdate = false; /* `settle` does it, once a frame */ for (let i = 0; i < this.q.bloom; i++) this.chain.push(rt()); this.build();
   }
@@ -59,8 +59,8 @@ export class Pipeline {
       }
       // lamps glow in the damp: light integrated along the ray in closed form
       Loop({ start: int(0), end: int(U.lightN), type: 'int', condition: '<' }, ({ i }: any) => {
-        const lp = (U.lightPos as any).element(i), lc = (U.lightCol as any).element(i), q = lp.xyz.sub(U.camPos), b = dot(q, rd), h2 = max(dot(q, q).sub(b.mul(b)), .0025), h = sqrt(h2);
-        const I = atan(dist.sub(b).div(h)).sub(atan(b.negate().div(h))).div(h); air.addAssign(lc.rgb.mul(max(I, 0)).mul(.0075).mul(pow(saturate(float(1).sub(h.div(lp.w))), 1.5)).mul(U.fogDen.mul(18).add(.2).min(1)));
+        const lp = (U.lightPos as any).element(i), lc = (U.lightCol as any).element(i), q = lp.xyz.sub(U.camPos), b = dot(q, rd), h2 = max(dot(q, q).sub(b.mul(b)), .0025).toVar();
+        If(h2.lessThan(lp.w.mul(lp.w)), () => { const h = sqrt(h2).toVar(), I = atan(dist.sub(b).div(h)).sub(atan(b.negate().div(h))).div(h); air.addAssign(lc.rgb.mul(max(I, 0)).mul(.0075).mul(pow(saturate(float(1).sub(h.div(lp.w))), 1.5)).mul(U.fogDen.mul(18).add(.2).min(1))); }); // a ray that passes a lamp out of its reach takes nothing from it
       });
       return vec4(air, float(1).sub(occ));
     })()); M.half = [half(Q.ao, Q.steps), half(Q.ao, 0), half(Math.max(4, Q.ao >> 1), 0)];
@@ -87,11 +87,11 @@ export class Pipeline {
       rgb.mulAssign(mix(vec3(1), mix(U.shadeTint, vec3(.2), .5).mul(.34), saturate(e.mul(u.ink))));
       const sv = normalize((U.view as any).mul(vec4(U.sunDir, 0)).xyz).toVar(), asp = vec2(PI2.y.div(PI2.x), 1);
       // the fringe throws a small clean shadow on the face, as it is drawn
-      const face = smoothstep(.05, .02, abs(id.sub(ID.face))).toVar(); const hs = A(p.add(vec2(sv.x, sv.y.abs().add(.25).negate()).mul(float(.022).div(d).div(PI2.y).mul(.5)).mul(asp))).toVar();
-      rgb.mulAssign(mix(vec3(1), vec3(.80, .60, .62), face.mul(smoothstep(.9, .97, hs.z)).mul(smoothstep(.004, .012, d.sub(depthOf(hs)))).mul(smoothstep(-.35, .15, sv.z))));
+      const face = smoothstep(.05, .02, abs(id.sub(ID.face))).toVar(); If(face.greaterThan(0), () => { const hs = A(p.add(vec2(sv.x, sv.y.abs().add(.25).negate()).mul(float(.022).div(d).div(PI2.y).mul(.5)).mul(asp))).toVar();
+        rgb.mulAssign(mix(vec3(1), vec3(.80, .60, .62), face.mul(smoothstep(.9, .97, hs.z)).mul(smoothstep(.004, .012, d.sub(depthOf(hs)))).mul(smoothstep(-.35, .15, sv.z)))); });
       // rim: where a figure ends against something further off, light catches the edge
-      const rw = clamp(float(.017).div(d).div(PI2.y).mul(.5), .0012, .011); const rd2 = normalize(n.xy.add(sv.xy.mul(.35)).add(1e-4)); const far = depthOf(A(p.add(vec2(rd2.x, rd2.y.negate()).mul(asp).mul(rw)))); const rim = smoothstep(.12, .3, far.sub(d)).mul(isC).mul(smoothstep(.25, .75, length(n.xy))).mul(smoothstep(-.35, .7, dot(normalize(n.xy.add(1e-4)), normalize(sv.xy.add(1e-4))))).mul(sv.z.negate().mul(.5).add(.5).mul(.7).add(.3));
-      const lum = dot(rgb, LUM); rgb.addAssign(U.rimCol.mul(U.rimPow).mul(rim).mul(clear).mul(rgb.div(lum.add(.05)).mul(.45).add(.24)).mul(mix(float(1), float(.5), face)));
+      If(isC.greaterThan(0), () => { const rw = clamp(float(.017).div(d).div(PI2.y).mul(.5), .0012, .011); const rd2 = normalize(n.xy.add(sv.xy.mul(.35)).add(1e-4)); const far = depthOf(A(p.add(vec2(rd2.x, rd2.y.negate()).mul(asp).mul(rw)))); const rim = smoothstep(.12, .3, far.sub(d)).mul(isC).mul(smoothstep(.25, .75, length(n.xy))).mul(smoothstep(-.35, .7, dot(normalize(n.xy.add(1e-4)), normalize(sv.xy.add(1e-4))))).mul(sv.z.negate().mul(.5).add(.5).mul(.7).add(.3));
+        const lum = dot(rgb, LUM); rgb.addAssign(U.rimCol.mul(U.rimPow).mul(rim).mul(clear).mul(rgb.div(lum.add(.05)).mul(.45).add(.24)).mul(mix(float(1), float(.5), face))); });
       rgb.addAssign(h.rgb); return vec4(sane(rgb), 1);
     })());
     // --- bloom: only what is brighter than the picture can show
@@ -151,8 +151,9 @@ export class Pipeline {
       const al = dot(vec2(uv().x.sub(.5).mul(asp), float(.5).sub(uv().y)), vec2((u.cut as any).y.negate(), (u.cut as any).x)).toVar(), wd2 = u.cutW.mul(nz(vec2(al.mul(.55), 3.1)).r.mul(1.1).add(.45)).mul(smoothstep(1.05, .25, abs(al).div(asp.max(1)))).toVar(), dry = mix(float(1), smoothstep(.30, .52, nz(vec2(al.mul(.22), side.div(wd2).mul(.16))).g.add(smoothstep(.5, -.3, al).mul(.35))), smoothstep(.006, .012, u.cutW));
       s.assign(mix(s, u.cutC, saturate(smoothstep(wd2, wd2.mul(.45), abs(side)).mul(dry).add(exp(abs(side).mul(-46)).mul(.45).mul(float(1).sub(K.x)))).mul(u.cutA))); }
       s.assign(mix(s, u.fadeCol, u.fade)); s.addAssign(hash12(screenCoordinate.xy.add(fract(U.realTime).mul(171))).sub(.5).div(255));
-      const dbg = texture(aux, uv()).level(0), D = u.debug; return vec4(select(D.greaterThan(3.5), vec3(exp2(around(uv()))), select(D.greaterThan(2.5), vec3(depthOf(dbg).div(30)), select(D.greaterThan(1.5), vec3(texture(this.half.texture, uv()).a), select(D.greaterThan(.5), dbg.xyz.mul(.5).add(.5), s)))), 1);
+      return vec4(s, 1);
     })());
+    /** for looking inside: 1 how surfaces turn, 2 occlusion, 3 depth, 4 local brightness */ M.peek = quadMat(Fn(() => { const a = texture(aux, uv()).level(0), D = u.debug; return vec4(select(D.greaterThan(3.5), vec3(exp2(around(uv()))), select(D.greaterThan(2.5), vec3(depthOf(a).div(30)), select(D.greaterThan(1.5), vec3(texture(this.half.texture, uv()).a), a.xyz.mul(.5).add(.5)))), 1); })());
     M.last = [M.final(false, false), M.final(true, false), M.final(false, true), M.final(true, true)];
     // --- to the screen: enlarge along the edges, sharpen, and a breath of grain
     M.smooth = quadMat(smooth(this.ldr.texture, px)); M.easu = quadMat(easu(this.aa.texture, U.res)); const show = (src: any) => quadMat(Fn(() => { const s = rcas(src, u.out, u.sharp.mul(float(1).sub(u.impact)).mul(float(1).sub(u.fade))).rgb; return vec4(s.add(hash12(screenCoordinate.xy.add(fract(U.realTime).mul(171))).sub(.5).mul(u.grain.mul(float(1).sub(u.fade)))), 1); })()); M.showA = show(this.aa.texture); M.showB = show(this.up.texture);
@@ -179,7 +180,7 @@ export class Pipeline {
     this.draw(M.half[this.air], this.half); this.draw(M.blurX, this.halfB); this.draw(M.blurY, this.half); this.draw(M.resolve, this.hdr);
     r.autoClear = false; if (this.fx.children.length) { r.setRenderTarget(this.hdr); r.render(this.fx, this.cam); } r.autoClear = true;
     for (let i = 0; i < this.chain.length; i++) this.draw(M.down[i], this.chain[i]); r.autoClear = false; for (let i = this.chain.length - 1; i > 0; i--) this.draw(M.up[i - 1], this.chain[i - 1]); r.autoClear = true;
-    this.draw(M.le0, this.le); this.draw(M.leX, this.leB); this.draw(M.leY, this.le); this.dofOn = u.dof.value > .01; if (this.dofOn) this.draw(M.dof, this.dof); const loud = u.debug.value > 0 || u.ca.value > 0 || u.radial.value > 0 || u.lines.value > 0 || u.impact.value > 0 || u.warp.value > 0 || u.cutA.value > 0 || u.cut.value.w !== 0 || u.wave.value.w !== 0 || u.page.value.x > 0; if (this.fresh) { this.fresh = false; for (const m of M.last) this.draw(m, this.ldr); this.draw(M.dof, this.dof); } this.draw(M.last[(this.dofOn ? 1 : 0) + (loud ? 2 : 0)], this.ldr);
+    this.draw(M.le0, this.le); this.draw(M.leX, this.leB); this.draw(M.leY, this.le); this.dofOn = u.dof.value > .01; if (this.dofOn) this.draw(M.dof, this.dof); const loud = u.ca.value > 0 || u.radial.value > 0 || u.lines.value > 0 || u.impact.value > 0 || u.warp.value > 0 || u.cutA.value > 0 || u.cut.value.w !== 0 || u.wave.value.w !== 0 || u.page.value.x > 0; if (this.fresh) { this.fresh = false; for (const m of M.last) this.draw(m, this.ldr); this.draw(M.dof, this.dof); } this.draw(u.debug.value > 0 ? M.peek : M.last[(this.dofOn ? 1 : 0) + (loud ? 2 : 0)], this.ldr);
     this.draw(M.smooth, this.aa); if (this.W !== this.OW) { this.draw(M.easu, this.up); this.draw(M.showB, null); } else this.draw(M.showA, null);
   }
   /** Set: all versions of the last shader are made ready with the next picture (`Game.ready`). A blow must not wait for its shader. */ fresh = false;

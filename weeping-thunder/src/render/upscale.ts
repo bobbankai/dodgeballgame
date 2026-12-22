@@ -1,7 +1,7 @@
 // Edges, smoothed and enlarged. First the stairs are taken out of near-level and near-upright lines (after T. Lottes'
 // FXAA); then a sharp enlargement, after AMD FidelityFX Super Resolution 1 (MIT licence): a resample whose kernel turns to
 // follow the edge it is on, and sharpening that stops where it would ring.
-import { Fn, uv, vec2, vec3, vec4, float, ivec2, int, floor, abs, min, max, clamp, saturate, sqrt, select, texture, textureLoad, If, smoothstep, dot } from './tsl';
+import { Fn, any, mix, uv, vec2, vec3, vec4, float, ivec2, int, floor, abs, min, max, clamp, saturate, sqrt, select, texture, textureLoad, If, smoothstep, dot } from './tsl';
 /** Walks along an edge both ways to find where the stair begins and ends, and slides the look-up to where a true line would lie. */
 export const smooth = (tex: any, px: any, steps = [1, 1.5, 2, 2, 4, 8]) => Fn(() => {
   const p = uv().toVar(), at = (q: any) => texture(tex, q).level(0), Y = (q: any) => dot(at(q).rgb, vec3(.299, .587, .114)), off = (x: number, y: number) => p.add(vec2(x, y).mul(px));
@@ -27,7 +27,10 @@ const luma = (s: any) => s.r.mul(.5).add(s.g).add(s.b.mul(.5));
 export const easu = (tex: any, size: any) => Fn(() => {
   const pp = uv().mul(size).sub(.5).toVar(), fp = floor(pp).toVar(), f = pp.sub(fp).toVar(), hi = ivec2(size).sub(1), at = ivec2(int(fp.x), int(fp.y));
   const tap = (x: number, y: number) => textureLoad(tex, clamp(at.add(ivec2(x, y)), ivec2(0, 0), hi)).rgb.toVar();
-  const b = tap(0, -1), c = tap(1, -1), e = tap(-1, 0), F = tap(0, 0), g = tap(1, 0), h = tap(2, 0), i = tap(-1, 1), j = tap(0, 1), k = tap(1, 1), l = tap(2, 1), n = tap(0, 2), o = tap(1, 2);
+  const F = tap(0, 0), g = tap(1, 0), j = tap(0, 1), k = tap(1, 1), low = min(min(F, g), min(j, k)).toVar(), top = max(max(F, g), max(j, k)).toVar(), out = mix(mix(F, g, f.x), mix(j, k, f.x), f.y).toVar();
+  // The answer always lies between these four. Where they are the same but for the grain, as in sky, mist and shade, there is no edge to follow.
+  If(any(top.sub(low).greaterThan(vec3(2.5 / 255))), () => {
+  const b = tap(0, -1), c = tap(1, -1), e = tap(-1, 0), h = tap(2, 0), i = tap(-1, 1), l = tap(2, 1), n = tap(0, 2), o = tap(1, 2);
   const [bL, cL, eL, fL, gL, hL, iL, jL, kL, lL, nL, oL] = [b, c, e, F, g, h, i, j, k, l, n, o].map(s => luma(s).toVar());
   const dir = vec2(0).toVar(), len = float(0).toVar();
   const edge = (w: any, A: any, B: any, C: any, D: any, E: any) => {
@@ -41,7 +44,8 @@ export const easu = (tex: any, size: any) => Fn(() => {
   for (const [s, x, y] of [[b, 0, -1], [c, 1, -1], [e, -1, 0], [F, 0, 0], [g, 1, 0], [h, 2, 0], [i, -1, 1], [j, 0, 1], [k, 1, 1], [l, 2, 1], [n, 0, 2], [o, 1, 2]] as [any, number, number][]) {
     const q = vec2(x, y).sub(f), w0 = vec2(q.x.mul(dir.x).add(q.y.mul(dir.y)), q.y.mul(dir.x).sub(q.x.mul(dir.y))).mul(l2), r2 = min(w0.x.mul(w0.x).add(w0.y.mul(w0.y)), clp), wB = r2.mul(.4).sub(1), wA = r2.mul(lob).sub(1), w = wB.mul(wB).mul(25 / 16).sub(9 / 16).mul(wA.mul(wA)).toVar(); aC.addAssign(s.mul(w)); aW.addAssign(w);
   }
-  return vec4(clamp(aC.div(aW), min(min(F, g), min(j, k)), max(max(F, g), max(j, k))), 1);
+  out.assign(clamp(aC.div(aW), low, top)); });
+  return vec4(out, 1);
 })();
 /** Sharpened colour at this pixel; `k` 0..1. */
 export const rcas = (tex: any, size: any, k: any) => Fn(() => {

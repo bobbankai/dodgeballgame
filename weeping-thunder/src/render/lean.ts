@@ -15,5 +15,10 @@ export const SCREEN = { antialias: false, depth: false, stencil: false, alpha: f
 export const BRIEF = { resolveDepthBuffer: false, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false, storeMultisampledStencilBuffer: false };
 /** Dear things that lie behind are drawn last: what is hidden then is never worked out. The dome of the sky has to stand behind all there is (the sea reaches out 700 m). */
 export const BEHIND = { ground: 8, sky: 10, dome: 860 };
+/** WebGPU allows the ordinary shadow look-up only where every pixel goes the same way. Shadow maps have no smaller copies to choose from, so the one that never asks gives the same answer anywhere. */
+export function branching(r: THREE.WebGPURenderer) {
+  const B = r.backend as any; if (!B.isWebGPUBackend || B.branching) return; B.branching = true; const make = B.createNodeBuilder.bind(B);
+  B.createNodeBuilder = (o: any, q: any) => { const b = make(o, q), was = b.generateTextureCompare; b.generateTextureCompare = function (...a: any[]) { return was.apply(this, a).replace('textureSampleCompare(', 'textureSampleCompareLevel('); }; return b; };
+}
 /** It will never be moved again. */
 export const still = (o: THREE.Object3D) => { o.updateMatrix(); o.matrixAutoUpdate = false; };

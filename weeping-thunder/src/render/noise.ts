@@ -1,6 +1,6 @@
 // Tiling noise made once at start-up: R value fbm, G fine value noise, B ridged, A cells; plus a brush-stroke map.
 import * as THREE from 'three/webgpu';
-import { texture, vec2, vec3, Fn, fract, dot, float, sin, floor, mix, select } from './tsl';
+import { texture, dFdx, dFdy, vec2, vec3, Fn, fract, dot, float, sin, floor, mix, select } from './tsl';
 /** Anisotropic filtering is slow in the software renderer used by tests, so tests go without. */
 export const ANISO = (n: number) => typeof location !== 'undefined' && /[?&]test\b/.test(location.search) ? 1 : n;
 function rng(s: number) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -38,6 +38,9 @@ function makeBrush() {
 }
 export const noiseTex = make(), brushTex = makeBrush();
 export const nz = (p: any) => texture(noiseTex, p);
+/** A look-up inside a branch that only some pixels take. Beside the branch's edge the chip may pick a wrong size of the picture, so it is for things that begin at nothing there.
+ *  Firefox refuses such a look-up unless it is told how the point runs across the screen; that is slower, so only Firefox is told. */
+export const within = (t: any, p: any) => typeof navigator !== 'undefined' && /Firefox/.test(navigator.userAgent) ? t.grad(dFdx(p), dFdy(p)) : t;
 export const brush = (p: any) => texture(brushTex, p);
 export const hash12 = Fn(([p]: any) => { const q = fract(vec3(p.x, p.y, p.x).mul(.1031)).toVar(); q.addAssign(dot(q, q.yzx.add(33.33))); return fract(q.x.add(q.y).mul(q.z)); });
 export const ign = Fn(([p]: any) => fract(float(52.9829189).mul(fract(dot(p, vec2(.06711056, .00583715))))));

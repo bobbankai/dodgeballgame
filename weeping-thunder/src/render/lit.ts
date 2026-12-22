@@ -1,5 +1,5 @@
 // The one lighting model. Characters, places, grass and water all call it, so they sit in the same light.
-import { Fn, vec2, vec3, vec4, float, dot, normalize, mix, smoothstep, clamp, saturate, max, min, pow, Loop, int, length, cross, dFdx, dFdy, sign, inverseSqrt, select, cameraPosition } from './tsl';
+import { Fn, If, vec2, vec3, vec4, float, dot, normalize, mix, smoothstep, clamp, saturate, max, min, pow, Loop, int, length, cross, dFdx, dFdy, sign, inverseSqrt, select, cameraPosition } from './tsl';
 import { U } from './env';
 /** Light from the whole sky and back off the ground; the side toward the sun gets more, so shaded walls still have form. */
 export const ambient = (n: any) => mix(U.ambBot, U.ambTop, smoothstep(-.85, .9, n.y)).mul(U.ambPow).mul(dot(n.xz, (U.sunDir as any).xz).mul(.34).add(1));
@@ -10,9 +10,12 @@ const lightning = (N: any) => U.flashCol.mul(U.flash).mul(smoothstep(-.1, .25, d
 export const lampLight = (P: any, N: any, V: any, band: any, wrap: any, gloss: any, specPow: any, skipBaked = false) => Fn(() => {
   const dif = vec3(0).toVar(), spc = vec3(0).toVar();
   each((lp, lc) => {
-    const d = lp.xyz.sub(P).toVar(), d2 = dot(d, d).toVar(), l = d.div(d2.sqrt().max(1e-3)).toVar(); const a = lightAtt(d2, lp.w).toVar(), nl = dot(N, l).add(wrap).div(float(1).add(wrap)).toVar();
-    const k = mix(saturate(nl), smoothstep(.12, .34, nl), band); dif.addAssign(lc.rgb.mul(skipBaked ? a.mul(k).mul(float(1).sub(lc.w)) : a.mul(k)));
-    const h = saturate(dot(N, normalize(l.add(V)))); spc.addAssign(lc.rgb.mul(a.mul(gloss).mul(pow(h, specPow)).mul(saturate(nl.mul(4)))));
+    const d = lp.xyz.sub(P).toVar(), d2 = dot(d, d).toVar(), near = d2.lessThan(lp.w.mul(lp.w)); // past its reach a lamp adds exactly nothing, and most lamps are
+    If(skipBaked ? near.and(lc.w.lessThan(1)) : near, () => {
+      const l = d.div(d2.sqrt().max(1e-3)).toVar(), a = lightAtt(d2, lp.w).toVar(), nl = dot(N, l).add(wrap).div(float(1).add(wrap)).toVar();
+      const k = mix(saturate(nl), smoothstep(.12, .34, nl), band); dif.addAssign(lc.rgb.mul(skipBaked ? a.mul(k).mul(float(1).sub(lc.w)) : a.mul(k))); if (skipBaked) return; // leaves and grass do not shine
+      const h = saturate(dot(N, normalize(l.add(V)))); spc.addAssign(lc.rgb.mul(a.mul(gloss).mul(pow(h, specPow)).mul(saturate(nl.mul(4)))));
+    });
   });
   dif.addAssign(lightning(N)); return vec4(dif, max(spc.x, max(spc.y, spc.z))).toVar();
 })();
@@ -21,8 +24,11 @@ export const lampLight = (P: any, N: any, V: any, band: any, wrap: any, gloss: a
 export const lampShape = (P: any, N: any, N0: any, V: any, sp: any) => {
   const a1 = float(.012).toVar(), a0 = float(.012).toVar(), dyn = vec3(0).toVar(), spc = vec3(0).toVar();
   each((lp, lc) => {
-    const d = lp.xyz.sub(P).toVar(), d2 = dot(d, d).toVar(), l = d.div(d2.sqrt().max(1e-3)).toVar(), a = lightAtt(d2, lp.w).toVar(), n1 = saturate(dot(N, l).mul(.86).add(.14)).toVar(), w = max(lc.r, max(lc.g, lc.b)).mul(a).toVar();
-    a1.addAssign(w.mul(n1)); a0.addAssign(w.mul(saturate(dot(N0, l).mul(.86).add(.14)))); dyn.addAssign(lc.rgb.mul(a.mul(n1).mul(float(1).sub(lc.w)))); spc.addAssign(lc.rgb.mul(a.mul(pow(saturate(dot(N, normalize(l.add(V)))), sp)).mul(saturate(n1.mul(3)))));
+    const d = lp.xyz.sub(P).toVar(), d2 = dot(d, d).toVar();
+    If(d2.lessThan(lp.w.mul(lp.w)), () => {
+      const l = d.div(d2.sqrt().max(1e-3)).toVar(), a = lightAtt(d2, lp.w).toVar(), n1 = saturate(dot(N, l).mul(.86).add(.14)).toVar(), w = max(lc.r, max(lc.g, lc.b)).mul(a).toVar();
+      a1.addAssign(w.mul(n1)); a0.addAssign(w.mul(saturate(dot(N0, l).mul(.86).add(.14)))); dyn.addAssign(lc.rgb.mul(a.mul(n1).mul(float(1).sub(lc.w)))); spc.addAssign(lc.rgb.mul(a.mul(pow(saturate(dot(N, normalize(l.add(V)))), sp)).mul(saturate(n1.mul(3)))));
+    });
   });
   dyn.addAssign(lightning(N)); return { dyn, spc, shape: clamp(a1.div(a0), .35, 1.8) };
 };
