@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, uniform, texture, positionWorld, positionView, cameraPosition, normalize, dot, mix, smoothstep, saturate, pow, mrt, screenUV, length, abs, reflect, max, sin } from './tsl';
-import { U } from './env'; import { sane, nz, brush } from './noise'; import { ID } from './toon'; import { mirrorTex, rainRipple } from './paint'; import { skyColor } from './sky'; import { lampLight } from './lit'; import { SunShadow } from './shadow';
+import { U } from './env'; import { sane, nz, brush } from './noise'; import { ID, gbuf } from './gbuf'; import { mirrorTex, rainRipple } from './paint'; import { skyColor } from './sky'; import { lampLight, throughAir } from './lit'; import { SunShadow } from './shadow';
 export type WaterOpt = { deep: number; shallow: number; calm?: number; foam?: number; clear?: number };
 /** Rings from feet and blades: xyz = centre and age, w = strength. */
 export const ringU = (() => { const a = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 9, 0)); return a; })();
@@ -17,8 +17,8 @@ export function waterMaterial(o: WaterOpt, hTex: THREE.Texture | null, ext: any,
     const lamp = lampLight(P, N, V, float(0), float(.6), float(1), float(120)); body.addAssign(vec3(S.r, S.g, S.b).mul(lamp.rgb).mul(.5));
     const fr = pow(float(1).sub(saturate(dot(N, V))), 3.4).mul(.92).add(.06).toVar(); const col = mix(body, mir, fr).toVar(); col.addAssign(lamp.rgb.add(.001).normalize().mul(lamp.a).mul(.7)); const H = normalize(U.sunDir.add(V)); col.addAssign(U.sunCol.mul(U.sunPow).mul(sh).mul(smoothstep(.55, .9, pow(saturate(dot(N, H)), 220))).mul(1.6));
     const fo = smoothstep(.16, .02, dep.add(nz(q.mul(.6).add(t.mul(.02))).g.sub(.5).mul(.16)).add(sin(t.mul(.9).add(q.x.mul(.3))).mul(.03))).mul(o.foam ?? .5); col.assign(mix(col, E.mul(.75), fo.mul(smoothstep(-.02, .01, dep)))); void max;
-    return vec4(sane(col), 1);
+    return vec4(sane(throughAir(col, P)), 1);
   })();
-  m.mrtNode = mrt({ aux: vec4(0, 0, ID.water, positionView.z.negate()) }); return m;
+  m.mrtNode = mrt({ aux: gbuf(vec2(0), ID.water, positionView.z.negate()) }); return m;
 }
 void uniform;

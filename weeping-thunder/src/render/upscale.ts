@@ -1,0 +1,32 @@
+// A sharp enlargement, after AMD FidelityFX Super Resolution 1 (MIT licence): first a resample whose kernel turns to
+// follow the edge it is on, then sharpening that stops where it would ring.
+import { Fn, uv, vec2, vec3, vec4, float, ivec2, int, floor, fract, abs, min, max, clamp, saturate, sqrt, select, textureLoad, If } from './tsl';
+const luma = (s: any) => s.r.mul(.5).add(s.g).add(s.b.mul(.5));
+/** `size` is the size of the small picture in pixels. */
+export const easu = (tex: any, size: any) => Fn(() => {
+  const pp = uv().mul(size).sub(.5).toVar(), fp = floor(pp).toVar(), f = pp.sub(fp).toVar(), hi = ivec2(size).sub(1), at = ivec2(int(fp.x), int(fp.y));
+  const tap = (x: number, y: number) => textureLoad(tex, clamp(at.add(ivec2(x, y)), ivec2(0, 0), hi)).rgb.toVar();
+  const b = tap(0, -1), c = tap(1, -1), e = tap(-1, 0), F = tap(0, 0), g = tap(1, 0), h = tap(2, 0), i = tap(-1, 1), j = tap(0, 1), k = tap(1, 1), l = tap(2, 1), n = tap(0, 2), o = tap(1, 2);
+  const [bL, cL, eL, fL, gL, hL, iL, jL, kL, lL, nL, oL] = [b, c, e, F, g, h, i, j, k, l, n, o].map(s => luma(s).toVar());
+  const dir = vec2(0).toVar(), len = float(0).toVar();
+  const edge = (w: any, A: any, B: any, C: any, D: any, E: any) => {
+    const lx = max(abs(D.sub(C)), abs(C.sub(B))), dx = D.sub(B), sx = saturate(abs(dx).div(max(lx, 1 / 65536))), ly = max(abs(E.sub(C)), abs(C.sub(A))), dy = E.sub(A), sy = saturate(abs(dy).div(max(ly, 1 / 65536)));
+    dir.addAssign(vec2(dx, dy).mul(w)); len.addAssign(sx.mul(sx).add(sy.mul(sy)).mul(w));
+  };
+  const u = f.x.oneMinus(), v = f.y.oneMinus(); edge(u.mul(v), bL, eL, fL, gL, jL); edge(f.x.mul(v), cL, fL, gL, hL, kL); edge(u.mul(f.y), fL, iL, jL, kL, nL); edge(f.x.mul(f.y), gL, jL, kL, lL, oL);
+  const d2 = dir.x.mul(dir.x).add(dir.y.mul(dir.y)).toVar(), flat = d2.lessThan(1 / 32768); dir.assign(select(flat, vec2(1, 0), dir.div(sqrt(max(d2, 1 / 32768))))); len.assign(len.mul(.5)); len.mulAssign(len);
+  const stretch = float(1).div(max(abs(dir.x), abs(dir.y))), l2 = vec2(stretch.sub(1).mul(len).add(1), len.mul(-.5).add(1)).toVar(), lob = len.mul(.25 - .04 - .5).add(.5).toVar(), clp = float(1).div(lob).toVar();
+  const aC = vec3(0).toVar(), aW = float(0).toVar();
+  for (const [s, x, y] of [[b, 0, -1], [c, 1, -1], [e, -1, 0], [F, 0, 0], [g, 1, 0], [h, 2, 0], [i, -1, 1], [j, 0, 1], [k, 1, 1], [l, 2, 1], [n, 0, 2], [o, 1, 2]] as [any, number, number][]) {
+    const q = vec2(x, y).sub(f), w0 = vec2(q.x.mul(dir.x).add(q.y.mul(dir.y)), q.y.mul(dir.x).sub(q.x.mul(dir.y))).mul(l2), r2 = min(w0.x.mul(w0.x).add(w0.y.mul(w0.y)), clp), wB = r2.mul(.4).sub(1), wA = r2.mul(lob).sub(1), w = wB.mul(wB).mul(25 / 16).sub(9 / 16).mul(wA.mul(wA)).toVar(); aC.addAssign(s.mul(w)); aW.addAssign(w);
+  }
+  return vec4(clamp(aC.div(aW), min(min(F, g), min(j, k)), max(max(F, g), max(j, k))), 1);
+})();
+/** Sharpened colour at this pixel; `k` 0..1. */
+export const rcas = (tex: any, size: any, k: any) => Fn(() => {
+  const q = floor(uv().mul(size)), at = ivec2(int(q.x), int(q.y)), hi = ivec2(size).sub(1), tap = (x: number, y: number) => textureLoad(tex, clamp(at.add(ivec2(x, y)), ivec2(0, 0), hi)).rgb.toVar();
+  const e = tap(0, 0), b = tap(0, -1), d = tap(-1, 0), f = tap(1, 0), h = tap(0, 1); const mn = min(min(b, d), min(f, h)).toVar(), mx = max(max(b, d), max(f, h)).toVar();
+  const lo = min(mn, e).div(max(mx.mul(4), 1e-4)), up = float(1).sub(max(mx, e)).div(min(mn.mul(4).sub(4), -1e-4)), lobe3 = max(lo.negate(), up), lobe = max(float(-.1875), min(max(lobe3.x, max(lobe3.y, lobe3.z)), 0)).mul(k).toVar();
+  return b.add(d).add(f).add(h).mul(lobe).add(e).div(lobe.mul(4).add(1));
+})();
+void fract; void If;

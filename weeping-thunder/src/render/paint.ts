@@ -1,80 +1,95 @@
-// Places: painted surfaces, ground, leaves. One texture array of paint layers, tinted per vertex, with occlusion and
-// lantern light traced offline; edge wear, moss, snow, damp and puddles are decided here from the shape itself.
+// Places: painted surfaces, ground, leaves. Two texture arrays hold twenty hand-painted layers (colour + height, relief +
+// crevice + gloss), tinted per vertex, with occlusion and lantern light traced offline; moss, snow, damp and puddles are
+// decided here from the shape itself.
 import * as THREE from 'three/webgpu';
-import { Fn, vec2, vec3, vec4, float, int, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, cameraPosition, cameraViewMatrix, normalize, dot, cross, mix, smoothstep, saturate, max, min, abs, round, pow, mrt, sin, dFdx, dFdy, fwidth, length, reflect, modelWorldMatrix, sign, log2, screenUV, frontFacing, step, varying, faceDirection, floor, fract, sqrt } from './tsl';
-import { U } from './env'; import { ambient, lampLight } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, ANISO } from './noise'; import { ID } from './toon'; import { skyColor } from './sky';
-export const LAYERS = ['planks', 'beam', 'bark', 'ceramic', 'plaster', 'rock', 'masonry', 'paving', 'dirt', 'grass', 'moss', 'thatch', 'metal', 'snow', 'litter', 'gravel', 'kawara', 'tatami'];
-const LI = (n: string) => LAYERS.indexOf(n);
+import { Fn, vec2, vec3, vec4, float, int, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, cameraPosition, normalize, dot, cross, mix, smoothstep, saturate, max, min, abs, round, pow, exp2, mrt, sin, dFdx, dFdy, fwidth, length, reflect, modelWorldMatrix, sign, log2, screenUV, step, floor, fract, inverseSqrt, select } from './tsl';
+import { U } from './env'; import { ambient, lampLight, lampShape, throughAir } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky';
+export const LAYERS = ['planks', 'beam', 'bark', 'ceramic', 'plaster', 'rock', 'masonry', 'paving', 'dirt', 'grass', 'moss', 'thatch', 'metal', 'snow', 'litter', 'gravel', 'kawara', 'tatami', 'barrel', 'cloth'];
+const LI = (n: string) => LAYERS.indexOf(n), COLS = 5;
 export const lin = (c: any) => c.mul(c).mul(c.mul(.305306).add(.682171)).add(c.mul(.012523));
-let paint: THREE.DataArrayTexture, leaves: THREE.Texture, leavesA: THREE.Texture, sun: SunShadow; export const mirrorTex = { node: null as any, on: uniform(0) };
-async function bitmap(url: string) { return createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
+let paint: THREE.DataArrayTexture, relief: THREE.DataArrayTexture, leaves: THREE.Texture, sun: SunShadow; export const mirrorTex = { node: null as any, on: uniform(0) };
+async function bitmap(url: string) { const r = await fetch('./' + url); if (!r.ok) throw new Error(url + ' ' + r.status); return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
+const array = (d: Uint8Array, s: number, n: number) => { const t = new THREE.DataArrayTexture(d as any, s, s, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ANISO(8); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; return t; };
 export async function paintInit(s: SunShadow, size = 512) {
-  sun = s; if (paint) return; const [a, h, l, la] = await Promise.all(['env/paint.webp', 'env/paint_h.webp', 'env/leaves.webp', 'env/leaves_a.webp'].map(f => bitmap('./' + f)));
-  const n = LAYERS.length, c = document.createElement('canvas'); c.width = size; c.height = size; const x = c.getContext('2d', { willReadFrequently: true })!, d = new Uint8Array(size * size * 4 * n);
-  for (let i = 0; i < n; i++) { x.drawImage(a, 0, i * 512, 512, 512, 0, 0, size, size); const p = x.getImageData(0, 0, size, size).data; x.drawImage(h, 0, i * 512, 512, 512, 0, 0, size, size); const q = x.getImageData(0, 0, size, size).data, o = i * size * size * 4; for (let k = 0; k < p.length; k += 4) { d[o + k] = p[k]; d[o + k + 1] = p[k + 1]; d[o + k + 2] = p[k + 2]; d[o + k + 3] = q[k]; } }
-  const t = paint = new THREE.DataArrayTexture(d, size, size, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ANISO(8); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true;
-  const lc = document.createElement('canvas'); lc.width = l.width; lc.height = l.height; const lx = lc.getContext('2d', { willReadFrequently: true })!; lx.drawImage(l, 0, 0); const L = lx.getImageData(0, 0, l.width, l.height); lx.drawImage(la, 0, 0); const A = lx.getImageData(0, 0, l.width, l.height).data; for (let k = 0; k < A.length; k += 4) L.data[k + 3] = A[k];
-  const T = leaves = new THREE.DataTexture(new Uint8Array(L.data.buffer), l.width, l.height, THREE.RGBAFormat); T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = ANISO(4); T.needsUpdate = true; leavesA = T; void leavesA;
+  sun = s; if (paint) return; const dir = size > 512 ? 'hi' : 'lo', n = LAYERS.length, B = size * size * 4;
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d', { willReadFrequently: true })!; const A = new Uint8Array(B * n), R = new Uint8Array(B * n);
+  // one sheet at a time, so a phone never holds them all decoded at once
+  const read = async (url: string, fn: (i: number, p: Uint8ClampedArray) => void) => { const b = await bitmap(url), w = b.width / COLS; for (let i = 0; i < n; i++) { x.drawImage(b, (i % COLS) * w, Math.floor(i / COLS) * w, w, w, 0, 0, size, size); fn(i * B, x.getImageData(0, 0, size, size).data); } b.close(); };
+  await read(`env/${dir}/paint.webp`, (o, p) => { for (let k = 0; k < B; k += 4) { A[o + k] = p[k]; A[o + k + 1] = p[k + 1]; A[o + k + 2] = p[k + 2]; } });
+  await read(`env/${dir}/relief.jpg`, (o, p) => { for (let k = 0; k < B; k += 4) { R[o + k] = p[k]; R[o + k + 1] = p[k + 1]; R[o + k + 2] = p[k + 2]; } });
+  await read('env/lo/form.jpg', (o, p) => { for (let k = 0; k < B; k += 4) { A[o + k + 3] = p[k]; R[o + k + 3] = p[k + 1]; } });
+  paint = array(A, size, n); relief = array(R, size, n);
+  const [l, la] = await Promise.all(['env/leaves.webp', 'env/leaves_a.webp'].map(bitmap)); const lc = document.createElement('canvas'); lc.width = l.width; lc.height = l.height; const lx = lc.getContext('2d', { willReadFrequently: true })!; lx.drawImage(l, 0, 0); const L = lx.getImageData(0, 0, l.width, l.height); lx.drawImage(la, 0, 0); const M = lx.getImageData(0, 0, l.width, l.height).data; for (let k = 0; k < M.length; k += 4) L.data[k + 3] = M[k]; l.close(); la.close();
+  const T = leaves = new THREE.DataTexture(new Uint8Array(L.data.buffer), l.width || lc.width, l.height || lc.height, THREE.RGBAFormat); T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = ANISO(4); T.needsUpdate = true;
 }
+/** Colour (times two) and height. */
 export const pt = (p: any, layer: any) => texture(paint, p).depth(int(layer));
+/** Tilt xy, crevice..edge, gloss. */
+export const rl = (p: any, layer: any) => texture(relief, p).depth(int(layer));
 export const leafTex = () => leaves;
 /** Wind as it crosses the land: long gusts with a shiver on top. */
 export const windAt = (P: any, s: any) => { const w = U.wind, g = nz(P.xz.mul(.021).sub(vec2(w.x, w.y).mul(U.time.mul(.075).mul(w.z.mul(.5).add(.5))))).r; const k = smoothstep(.3, .8, g).mul(1.25).add(.12); const sh = sin(U.time.mul(5.3).add(P.x.mul(1.9)).add(P.y.mul(2.3)).add(P.z.mul(1.7))).mul(.10).add(sin(U.time.mul(2.1).add(P.x.mul(.6)).add(P.z.mul(.8))).mul(.16)); const f = k.add(sh).mul(w.z).mul(s); return vec3(w.x.mul(f), f.abs().mul(-.22), w.y.mul(f)); };
-const bump = (N: any, P: any, h: any, k: any) => { const px = dFdx(P.mul(256)), py = dFdy(P.mul(256)), r1 = cross(py, N), r2 = cross(N, px), det = dot(px, r1); const g = sign(det).mul(dFdx(h).mul(r1).add(dFdy(h).mul(r2))).mul(k.mul(256)); const ad = abs(det).add(1e-3); return normalize(ad.mul(N).sub(g.mul(min(1, ad.mul(.62).div(length(g).add(1e-6)))))); };
+/** Turn a surface normal by a painted tilt, using how position and texture run across the screen. */
+const tilt = (N: any, P: any, q: any, t: any) => { const p1 = dFdx(P.mul(64)), p2 = dFdy(P.mul(64)), u1 = dFdx(q.mul(64)), u2 = dFdy(q.mul(64)), a = cross(p2, N).toVar(), b = cross(N, p1).toVar(), s = sign(dot(p1, a)); const T = a.mul(u1.x).add(b.mul(u2.x)).mul(s).toVar(), B = a.mul(u1.y).add(b.mul(u2.y)).mul(s).toVar(), k = inverseSqrt(max(max(dot(T, T), dot(B, B)), 1e-12)); return normalize(T.mul(t.x.mul(k)).add(B.mul(t.y.mul(k))).add(N.mul(max(float(1).sub(dot(t, t)), .05).sqrt()))); };
 /** Rings where drops land. */
 const drops = (p: any, t: any) => { const q = p.mul(2.6), i = floor(q), f = fract(q).sub(.5), h = hash12(i), a = fract(t.mul(h.mul(.5).add(.9)).add(h.mul(7))), c = vec2(hash12(i.add(3.1)), hash12(i.add(9.7))).sub(.5).mul(.5), d = f.sub(c), r = length(d); const w = sin(r.sub(a.mul(.42)).mul(62)).mul(smoothstep(.09, 0, abs(r.sub(a.mul(.42))))).mul(float(1).sub(a)); return d.div(r.add(.01)).mul(w); };
 export const rainRipple = (p: any) => drops(p, U.time).add(drops(p.mul(1.37).add(.43), U.time.add(.5)));
 /** What a wet or still surface gives back. */
 export const reflection = (P: any, N: any, V: any, rough: any) => { const R = reflect(V.negate(), N); const s = skyColor(normalize(vec3(R.x, max(R.y, .02), R.z))); if (!mirrorTex.node) return s; const suv = vec2(screenUV.x, screenUV.y).add(vec2(N.x, N.z).mul(rough)); const near = smoothstep(.55, .1, abs(P.y.sub(U.waterY))).mul(mirrorTex.on); const m = mirrorTex.node(vec2(suv.x.oneMinus(), suv.y)); return mix(s, m, near); };
-/** Shared last step: light a painted surface. */
-function light(o: { base: any; N: any; N0: any; P: any; V: any; ao: any; baked: any; wet: any; gloss: any; pud?: any }) {
-  const { base, N, N0, P, V, ao } = o, baked = o.baked.mul(U.lampK); const br = brush(P.xz.add(P.y.mul(vec2(.7, .4))).mul(.31)).b.sub(.5).toVar(); const nl = dot(N, U.sunDir).toVar();
-  const sh = sun.at(P, N0).toVar(); sh.assign(smoothstep(.18, .82, sh.add(br.mul(.28).mul(sh.mul(float(1).sub(sh)).mul(4))))); const lit = smoothstep(-.04, .42, nl.add(br.mul(.16))).mul(sh).toVar();
-  const occ = pow(ao, 1.35).toVar(), amb = ambient(N).mul(mix(U.shadeTint.mul(.32), vec3(1), occ)).toVar(); const sunE = U.sunCol.mul(U.sunPow);
-  const lum = dot(base, vec3(.3, .59, .11)), rich = mix(vec3(lum), base, 1.18).max(0);
-  const col = rich.mul(amb).mul(mix(U.shadeTint, vec3(1), lit.mul(.6).add(.32))).add(base.mul(sunE).mul(lit).mul(mix(float(.55), float(1), occ))).toVar();
-  col.addAssign(base.mul(sunE).mul(vec3(1, .45, .2)).mul(lit.mul(float(1).sub(lit)).mul(.22)));
-  col.addAssign(base.mul(U.fogSun).mul(U.sunPow).mul(saturate(N.y.negate().mul(.5).add(.5))).mul(occ).mul(.05));
-  const lamp = lampLight(P, N, V, float(0), float(.15), o.gloss, float(46), true).toVar(); col.addAssign(rich.mul(baked.add(lamp.rgb))); col.addAssign(lamp.rgb.add(baked.mul(.25)).add(.02).normalize().mul(lamp.a).mul(.8));
-  const H = normalize(U.sunDir.add(V)); col.addAssign(sunE.mul(pow(saturate(dot(N, H)), 60)).mul(o.gloss).mul(lit).mul(.55));
-  return col;
+/** Shared last step: light a painted surface. `cav` runs from crevice (-1) to worn edge (+1). */
+function light(o: { base: any; N: any; N0: any; P: any; V: any; ao: any; cav: any; baked: any; gloss: any }) {
+  const { N, N0, P, V, cav } = o, gloss = saturate(o.gloss).toVar(), dark = max(cav.negate(), 0).toVar(), edge = max(cav, 0).toVar(); const base = o.base.mul(edge.mul(.30).add(1)).toVar();
+  const ao = o.ao.mul(float(1).sub(dark.mul(.45))).toVar(), nl = dot(N, U.sunDir).toVar(), sh = smoothstep(.12, .88, sun.at(P, N0)).toVar();
+  // light keeps climbing as a face turns to the sun, so carving shows on the bright side too
+  const lit = mix(saturate(nl.mul(1.12)), smoothstep(-.03, .46, nl), .42).mul(sh).toVar(), sunE = U.sunCol.mul(U.sunPow).toVar();
+  const lum = dot(base, vec3(.3, .59, .11)), rich = mix(vec3(lum), base, 1.16).max(0).toVar();
+  const occ = pow(ao, 1.15).toVar(), amb = ambient(N).mul(mix(U.shadeN.mul(.26), vec3(1), occ)).toVar();
+  const col = rich.mul(amb).mul(mix(mix(vec3(1), U.shadeN, .42), vec3(1), lit)).add(base.mul(sunE).mul(lit).mul(occ.mul(.35).add(.65))).toVar();
+  col.addAssign(base.mul(sunE).mul(vec3(1, .42, .18)).mul(sh.mul(float(1).sub(sh))).mul(saturate(nl)).mul(.9)); // the warm seam where shadow ends
+  col.addAssign(base.mul(U.fogSun).mul(U.sunPow).mul(saturate(N.y.negate().mul(.5).add(.5))).mul(occ).mul(.06));
+  const sp = exp2(gloss.mul(7).add(2.5)).toVar(), L = lampShape(P, N, N0, V, sp), bk = o.baked.mul(U.lampK).mul(L.shape).toVar(); bk.divAssign(max(bk.r, max(bk.g, bk.b)).mul(.30).add(1)); // near a lamp the eye closes a little
+  col.addAssign(rich.mul(bk.add(L.dyn)).mul(occ.mul(.4).add(.6)));
+  const g2 = gloss.mul(gloss).toVar(), nh = saturate(dot(N, normalize(U.sunDir.add(V)))); col.addAssign(sunE.mul(pow(nh, sp)).mul(sh).mul(saturate(nl.mul(3))).mul(g2.mul(1.5).add(.012))); col.addAssign(L.spc.mul(g2.mul(1.3).add(.01)).mul(occ));
+  // bright worn edges catch whatever light there is
+  col.addAssign(rich.add(.03).mul(edge).mul(amb.mul(.5).add(sunE.mul(sh).mul(.22)).add(bk.mul(.4))).mul(.5));
+  return { col, occ, gloss, bk };
 }
-const auxOf = (id: number, n: any = normalView) => mrt({ aux: vec4(n.xy, id, positionView.z.negate()) });
+const auxOf = (id: number, n: any = normalView) => mrt({ aux: gbuf(n, id, positionView.z.negate()) });
+const SNOW = vec3(.82, .87, .95);
 export function paintMaterial() {
   const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'paint'; const nA = attribute('normal', 'vec4'), pA = attribute('position', 'vec4'), cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4');
   const R = modelWorldMatrix.mul(vec4(1, 0, 0, 0)).x; m.positionNode = positionLocal.add(windAt(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, pA.w.mul(pA.w).mul(.55)).div(R));
   m.colorNode = Fn(() => {
-    const P = positionWorld.toVar(), N0 = normalize(normalWorld).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), layer = round(nA.w.mul(127)).toVar(), d = length(cameraPosition.sub(P)).toVar();
-    const s = pt(uv(), layer).toVar(), big = nz(P.xz.mul(.043).add(P.y.mul(.031))).toVar(), br = brush(P.xz.add(vec2(P.y.mul(.8), P.y.mul(.53))).mul(.42)).toVar();
-    const base = lin(cA.rgb).mul(s.rgb.mul(2)).toVar(); base.mulAssign(br.b.sub(.5).mul(.20).add(1)); base.assign(mix(base, base.mul(mix(vec3(.80, .86, 1.12), vec3(1.14, 1.02, .82), big.r)), .7));
-    const N = bump(N0, P, s.a, mix(float(.022), float(0), smoothstep(9, 26, d))).toVar();
-    // worn edges: where the surface turns quickly, paint is gone and the light catches
-    const cur = length(fwidth(N0)).div(length(fwidth(P)).max(1e-5)); const wear = smoothstep(9, 46, cur).mul(smoothstep(.36, .62, nz(P.xz.add(P.y).mul(1.1)).g)).mul(smoothstep(22, 6, d)).toVar(); base.assign(mix(base, base.mul(1.55).add(.018), wear.mul(.75)));
-    // grime where things meet the ground or each other
-    base.mulAssign(mix(vec3(.62, .58, .60), vec3(1), smoothstep(.25, .8, cA.a.add(big.g.sub(.5).mul(.3)))));
-    const up = N.y.add(s.a.sub(.5).mul(.5)).add(big.g.sub(.5).mul(.9)); const glow = lA.w.toVar(); const ms = smoothstep(.62, .95, up).mul(U.moss).mul(step(glow, .05)).toVar(); base.assign(mix(base, U.mossCol.mul(pt(P.xz.mul(.42), LI('moss')).rgb.mul(2)).mul(br.b.mul(.5).add(.75)), ms.mul(.85)));
-    const sn = smoothstep(.42, .62, N0.y.add(s.a.sub(.5).mul(.22)).add(big.g.sub(.5).mul(.55))).mul(U.snow).mul(smoothstep(.12, .45, cA.a)).toVar(); base.assign(mix(base, vec3(.80, .86, .95).mul(pt(P.xz.mul(.2), LI('snow')).r.mul(.5).add(.75)), sn)); N.assign(normalize(mix(N, N0, sn.mul(.8))));
-    const wetK = U.wet.mul(float(1).sub(sn)).mul(smoothstep(-.3, .6, N0.y).mul(.6).add(.4)).toVar(); base.mulAssign(mix(1, .62, wetK));
-    const isM = smoothstep(.5, 0, abs(layer.sub(LI('metal')))); const gloss = max(wetK.mul(s.a.oneMinus().mul(.5).add(.45)), isM.mul(.5)).toVar(); const bk = lA.rgb.mul(lA.rgb).mul(2.0);
-    const col = light({ base, N, N0, P, V, ao: cA.a, baked: bk, wet: wetK, gloss }).toVar();
-    const fr = pow(float(1).sub(saturate(dot(N, V))), 4).mul(.8).add(.04); col.addAssign(reflection(P, N, V, float(.05)).mul(fr).mul(gloss).mul(cA.a).mul(.55));
-    const g2 = glow.mul(glow); col.addAssign(lin(cA.rgb).mul(vec3(1, .86, .68)).mul(g2).mul(s.r.mul(.7).add(.65)).mul(3.4).mul(pow(saturate(dot(N0, V)).mul(.55).add(.45), 1.4)));
-    return vec4(sane(col), 1);
+    const P = positionWorld.toVar(), N0 = normalize(normalWorld).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), layer = round(nA.w.mul(127)).toVar(), q = uv();
+    const s = pt(q, layer).toVar(), r = rl(q, layer).toVar(), big = nz(P.xz.mul(.043).add(P.y.mul(.031))).toVar(), dab = brush(q.mul(3.7)).toVar(), glow = lA.w.toVar(), lamp = smoothstep(.02, .2, glow).toVar();
+    // paper and lit glass keep only a whisper of the wall's relief
+    const t = r.xy.mul(2).sub(1).add(dab.rg.sub(.5).mul(.16)).mul(mix(float(1), float(.25), lamp)).toVar(), cav = r.z.mul(2).sub(1).mul(mix(float(1), float(.2), lamp)).toVar(), N = tilt(N0, P, q, t).toVar();
+    const base = lin(cA.rgb).mul(mix(s.rgb.mul(2), vec3(1), lamp.mul(.7))).toVar(); base.mulAssign(dab.b.sub(.5).mul(.16).add(1)); base.mulAssign(mix(vec3(.86, .90, 1.08), vec3(1.12, 1.03, .88), big.r));
+    base.mulAssign(mix(vec3(.70, .66, .70), vec3(1), smoothstep(.2, .75, cA.a.add(big.g.sub(.5).mul(.3))))); // grime where things meet
+    const up = N0.y.mul(.6).add(N.y.mul(.4)).add(s.a.sub(.5).mul(.5)).add(big.g.sub(.5).mul(.9)); const ms = smoothstep(.66, .98, up).mul(U.moss).mul(float(1).sub(lamp)).toVar(); base.assign(mix(base, U.mossCol.mul(pt(P.xz.mul(.42), LI('moss')).rgb.mul(2)), ms.mul(.85)));
+    const sn = smoothstep(.42, .60, N0.y.add(s.a.sub(.5).mul(.30)).add(big.g.sub(.5).mul(.55))).mul(U.snow).mul(smoothstep(.12, .45, cA.a)).toVar(); base.assign(mix(base, SNOW.mul(pt(P.xz.mul(.2), LI('snow')).rgb.mul(2)), sn)); N.assign(normalize(mix(N, N0, sn.mul(.7)))); cav.mulAssign(float(1).sub(max(sn, ms.mul(.6)).mul(.8)));
+    const wet = U.wet.mul(float(1).sub(sn)).mul(smoothstep(-.3, .6, N0.y).mul(.55).add(.45)).toVar(); base.mulAssign(mix(1, .70, wet)); const gloss = mix(r.w, float(.74).sub(s.a.mul(.22)), wet.mul(.85)).mul(float(1).sub(sn.mul(.6))).mul(float(1).sub(ms.mul(.6))).toVar();
+    const L = light({ base, N, N0, P, V, ao: cA.a, cav, baked: lA.rgb.mul(lA.rgb).mul(2), gloss }), col = L.col;
+    const fr = pow(float(1).sub(saturate(dot(N, V))), 4).mul(.9).add(.05); col.addAssign(reflection(P, N, V, float(.05)).mul(fr).mul(L.gloss).mul(L.occ).mul(.62));
+    col.addAssign(lin(cA.rgb).mul(vec3(1, .86, .68)).mul(glow.mul(glow)).mul(s.r.mul(.7).add(.65)).mul(3.1).mul(pow(saturate(dot(N0, V)).mul(.55).add(.45), 1.4)));
+    return vec4(sane(throughAir(col, P)), 1);
   })();
   m.mrtNode = auxOf(ID.env); return m;
 }
 export function leafMaterial() {
-  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'leaf'; m.side = THREE.DoubleSide; const pA = attribute('position', 'vec4'), cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4');
+  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'leaf'; m.side = THREE.DoubleSide; m.alphaToCoverage = true; const pA = attribute('position', 'vec4'), cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4');
   const wp = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, R = modelWorldMatrix.mul(vec4(1, 0, 0, 0)).x; const flut = sin(U.time.mul(7).add(wp.x.mul(7)).add(wp.y.mul(9)).add(wp.z.mul(8))).mul(.022).mul(pA.w).mul(U.wind.z.add(.3)); m.positionNode = positionLocal.add(windAt(wp, pA.w.mul(.42)).add(vec3(flut, flut.mul(.6), flut.negate())).div(R));
-  const t = texture(leaves, uv()), lod = max(0, log2(length(fwidth(uv().mul(vec2(2048, 1024)))).max(1e-4))); m.maskNode = t.a.mul(lod.mul(.22).add(1)).greaterThan(.46);
+  const t = texture(leaves, uv()), lod = max(0, log2(length(fwidth(uv().mul(vec2(2048, 1536)))).max(1e-4))), a = t.a.mul(lod.mul(.2).add(1)); m.maskNode = a.greaterThan(.30);
   m.colorNode = Fn(() => {
-    const P = positionWorld.toVar(), N = normalize(attribute('normal', 'vec4').xyz).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), L = U.sunDir; const cell = floor(uv().x.mul(4)).add(floor(uv().y.mul(2)).mul(4)), own = max(smoothstep(.5, 0, abs(cell.sub(2))), max(smoothstep(.5, 0, abs(cell.sub(5))), smoothstep(.5, 0, abs(cell.sub(6))))); const base = lin(cA.rgb).mul(mix(vec3(1), lin(t.rgb).mul(mix(1.7, .92, own)), .92)).toVar(); const br = brush(P.xz.add(P.y).mul(.23)).b.sub(.5);
-    base.mulAssign(br.mul(.3).add(1)); const sh = sun.at(P, N).toVar(); const nl = dot(N, L).mul(.5).add(.5); const lit = smoothstep(.40, .68, nl.add(br.mul(.14))).mul(smoothstep(.25, .75, sh)).toVar(); const ao = cA.a.toVar();
-    const sn = U.snow.mul(smoothstep(.45, .8, N.y.add(br.mul(.5)))); base.assign(mix(base, vec3(.80, .86, .95), sn.mul(.9)));
-    const amb = ambient(N).mul(mix(U.shadeTint.mul(.35), vec3(1), ao)), sunE = U.sunCol.mul(U.sunPow); const col = base.mul(amb).mul(mix(U.shadeTint, vec3(1), lit.mul(.6).add(.3))).add(base.mul(sunE).mul(lit).mul(ao.mul(.6).add(.4))).toVar();
-    const back = pow(saturate(dot(V, L.negate()).mul(.6).add(.45)), 3).mul(smoothstep(.2, .8, sh)); col.addAssign(base.mul(vec3(1.25, 1.1, .55)).mul(sunE).mul(back).mul(ao).mul(.75));
-    const lamp = lampLight(P, N, V, float(0), float(.7), float(0), float(20), true); col.addAssign(base.mul(lA.rgb.mul(lA.rgb).mul(2.4).mul(U.lampK).add(lamp.rgb)));
-    col.addAssign(skyColor(vec3(0, 1, 0)).mul(U.wet).mul(pow(float(1).sub(saturate(dot(N, V))), 3)).mul(.10)); return vec4(sane(col), 1);
+    const P = positionWorld.toVar(), N = normalize(attribute('normal', 'vec4').xyz).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), L = U.sunDir; const cell = floor(uv().x.mul(4)).add(floor(uv().y.mul(3)).mul(4)), own = [2, 5, 6, 9, 11].map(k => smoothstep(.5, 0, abs(cell.sub(k)))).reduce((a: any, b: any) => max(a, b)); // blossoms and plumes carry their own colour
+    const drawn = lin(t.rgb).toVar(), val = dot(drawn, vec3(.3, .59, .11)).toVar(), base = lin(cA.rgb).mul(mix(vec3(1), drawn.mul(mix(1.8, .95, own)), .94)).toVar(), br = brush(P.xz.add(P.y).mul(.23)).b.sub(.5).toVar(); base.mulAssign(br.mul(.3).add(1));
+    N.assign(normalize(N.add(vec3(br, val.sub(.35).mul(1.1), br.negate()).mul(.42)))); // each painted leaf leans its own way
+    const sh = smoothstep(.2, .8, sun.at(P, N)).toVar(), nl = dot(N, L).mul(.5).add(.5), lit = smoothstep(.36, .82, nl).mul(sh).toVar(), ao = cA.a.toVar(), occ = ao.mul(ao.mul(.35).add(.65)).toVar();
+    const sn = U.snow.mul(smoothstep(.62, .92, N.y.mul(.62).add(val.mul(.55)).add(br.mul(.3)))).toVar(); base.assign(mix(base, SNOW.mul(val.mul(.35).add(.72)), sn.mul(.92)));
+    const amb = ambient(N).mul(mix(U.shadeN.mul(.30), vec3(1), occ)).toVar(), sunE = U.sunCol.mul(U.sunPow).toVar(); const tip = mix(vec3(.90, .98, 1.10), vec3(1.16, 1.06, .74), lit); const col = base.mul(tip).mul(amb.mul(mix(mix(vec3(1), U.shadeN, .30), vec3(1), lit)).add(sunE.mul(lit).mul(occ.mul(.6).add(.4)))).toVar();
+    const back = pow(saturate(dot(V, L.negate()).mul(.6).add(.45)), 3).mul(sh); col.addAssign(base.mul(vec3(1.3, 1.15, .5)).mul(sunE).mul(back).mul(occ).mul(float(.9).sub(own.mul(.62))));
+    const lamp = lampLight(P, N, V, float(0), float(.7), float(0), float(20), true); col.addAssign(base.mul(lA.rgb.mul(lA.rgb).mul(2.4).mul(U.lampK).add(lamp.rgb)).mul(occ.mul(.5).add(.5)));
+    const rim = pow(float(1).sub(saturate(dot(N, V))), 3); col.addAssign(skyColor(vec3(0, 1, 0)).mul(U.wet.mul(.16).add(.03)).mul(rim).mul(ao)); return vec4(sane(throughAir(col, P)), saturate(a.sub(.46).div(max(fwidth(a), .05)).add(.5)));
   })();
   m.mrtNode = auxOf(ID.foliage); return m;
 }
@@ -83,17 +98,19 @@ export type Ground = { layers: string[]; tints: number[]; scales?: number[]; bas
 export function groundMaterial(g: Ground) {
   const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'ground'; const cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4'), wA = attribute('weight', 'vec4'); const T = g.tints.map(c => { const q = new THREE.Color(c); return vec3(q.r, q.g, q.b); }), bT = new THREE.Color(g.baseTint ?? 0x6a5a48);
   m.colorNode = Fn(() => {
-    const P = positionWorld.toVar(), N0 = normalize(normalWorld).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), d = length(cameraPosition.sub(P)).toVar(); const q = P.xz.toVar(), big = nz(q.mul(.037)).toVar(), br = brush(q.mul(.27)).toVar();
-    const b0 = pt(q.div(3.1), LI(g.base || 'dirt')).toVar(); const col0 = vec3(bT.r, bT.g, bT.b).mul(b0.rgb.mul(2)).toVar(), h = b0.a.mul(.8).toVar(), wS = float(.0).toVar(), top = b0.a.mul(.55).add(.30).toVar(); const ws = [wA.x, wA.y, wA.z, wA.w];
-    g.layers.forEach((l, i) => { const sc = g.scales?.[i] ?? 3, s = pt(q.div(sc).add(i * .37), LI(l)).toVar(); const w0 = ws[i].add(br.b.sub(.5).mul(.35).mul(ws[i].mul(float(1).sub(ws[i])).mul(4))), hi = s.a.mul(.6).add(w0.mul(1.5)).sub(.25); const k = smoothstep(-.10, .10, hi.sub(top)).mul(smoothstep(.02, .12, w0)).toVar(); const c = T[i].mul(s.rgb.mul(2)); col0.assign(mix(col0, c, k)); h.assign(mix(h, s.a, k)); top.assign(max(top, mix(top, hi, k))); wS.assign(mix(wS, i === 1 ? 1 : 0, k)); });
-    const base = col0.mul(lin(cA.rgb).mul(4.67)).toVar(); base.mulAssign(br.b.sub(.5).mul(.24).add(1)); base.mulAssign(mix(vec3(.80, .88, 1.12), vec3(1.16, 1.03, .80), big.r));
-    const N = bump(N0, P, h, mix(float(.026), float(0), smoothstep(10, 30, d))).toVar();
-    const sn = U.snow.mul(smoothstep(.2, .5, big.g.mul(.5).add(.5).add(h.mul(-.35)).add(cA.a.sub(.6)))).mul(float(1).sub(wA.y.mul(.55))).toVar(); base.assign(mix(base, vec3(.80, .86, .95).mul(pt(q.mul(.2), LI('snow')).r.mul(.7).add(.65)), sn)); N.assign(normalize(mix(N, N0, sn.mul(.85))));
-    const wetK = U.wet.mul(float(1).sub(sn)).toVar(); const pud = smoothstep(.62, .40, h.add(big.g.sub(.5).mul(.7)).add(nz(q.mul(.013)).r.sub(.5).mul(.9))).mul(smoothstep(.96, .995, N0.y)).mul(U.puddle).mul(float(1).sub(sn)).toVar(); base.mulAssign(mix(1, .56, wetK)); base.assign(mix(base, base.mul(.55), pud));
-    const rp = rainRipple(q).mul(U.rain).mul(smoothstep(16, 5, d)); const Nw = normalize(vec3(rp.x.mul(.32), 1, rp.y.mul(.32))); N.assign(normalize(mix(N, Nw, pud)));
-    const gloss = max(wetK.mul(.5), pud).toVar(); const col = light({ base, N, N0, P, V, ao: cA.a, baked: lA.rgb.mul(lA.rgb).mul(2), wet: wetK, gloss: gloss.mul(.8) }).toVar();
-    const fr = pow(float(1).sub(saturate(dot(N, V))), 4).mul(.86).add(.06); col.assign(mix(col, reflection(P, N, V, float(.10)), fr.mul(max(pud.mul(.95), wetK.mul(.22).mul(cA.a))))); return vec4(sane(col), 1);
+    const P = positionWorld.toVar(), N0 = normalize(normalWorld).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), d = length(cameraPosition.sub(P)).toVar(), q0 = P.xz.toVar(), big = nz(q0.mul(.037)).toVar(), wide = nz(q0.mul(.0093).add(.4)).toVar(), br = brush(q0.mul(.27)).toVar(), dab = brush(q0.mul(1.6)).toVar();
+    const q = q0.add(nz(q0.mul(.021)).rg.sub(.5).mul(1.4)).toVar(); // a slow drift, so no tile ever quite repeats
+    const L0 = LI(g.base || 'dirt'), b0 = pt(q.div(3.1), L0).toVar(); const col0 = vec3(bT.r, bT.g, bT.b).mul(b0.rgb.mul(2)).toVar(), h = b0.a.mul(.8).toVar(), top = b0.a.mul(.55).add(.30).toVar(), lay = float(L0).toVar(), sc = float(3.1).toVar(), of = float(0).toVar(); const ws = [wA.x, wA.y, wA.z, wA.w];
+    g.layers.forEach((l, i) => { const S = g.scales?.[i] ?? 3, s = pt(q.div(S).add(i * .37), LI(l)).toVar(); const w0 = ws[i].add(br.b.sub(.5).mul(.35).mul(ws[i].mul(float(1).sub(ws[i])).mul(4))), hi = s.a.mul(.6).add(w0.mul(1.5)).sub(.25); const k = smoothstep(-.07, .07, hi.sub(top)).mul(smoothstep(.02, .12, w0)).toVar(), on = k.greaterThan(.5); col0.assign(mix(col0, T[i].mul(s.rgb.mul(2)), k)); h.assign(mix(h, s.a, k)); top.assign(max(top, mix(top, hi, k))); lay.assign(select(on, LI(l), lay)); sc.assign(select(on, S, sc)); of.assign(select(on, i * .37, of)); });
+    const r = texture(relief, q.div(sc).add(of)).depth(int(lay)).grad(dFdx(q).div(sc), dFdy(q).div(sc)).toVar(), cav = r.z.mul(2).sub(1).toVar(), t = r.xy.mul(2).sub(1).add(dab.rg.sub(.5).mul(.14)).mul(1.15).toVar();
+    const base = col0.mul(lin(cA.rgb).mul(4.67)).toVar(); base.mulAssign(br.b.sub(.5).mul(.16).add(dab.b.sub(.5).mul(.12)).add(1)); base.mulAssign(mix(vec3(.84, .90, 1.10), vec3(1.14, 1.03, .84), big.r).mul(wide.r.mul(.5).add(.75)));
+    const N = normalize(vec3(t.x, 0, t.y).add(N0.mul(max(float(1).sub(dot(t, t)), .1).sqrt()))).toVar();
+    const sn = U.snow.mul(smoothstep(.2, .5, big.g.mul(.5).add(.5).add(h.mul(-.35)).add(cA.a.sub(.6)))).mul(float(1).sub(wA.y.mul(.55))).toVar(), sr = rl(q.mul(.23), LI('snow')).toVar(); base.assign(mix(base, SNOW.mul(pt(q.mul(.23), LI('snow')).rgb.mul(2)), sn)); const st = sr.xy.mul(2).sub(1); N.assign(normalize(mix(N, vec3(st.x, 1, st.y).add(N0.sub(vec3(0, 1, 0))), sn))); cav.mulAssign(float(1).sub(sn.mul(.8)));
+    const wet = U.wet.mul(float(1).sub(sn)).toVar(); const pud = smoothstep(.62, .40, h.add(big.g.sub(.5).mul(.7)).add(nz(q0.mul(.013)).r.sub(.5).mul(.9))).mul(smoothstep(.96, .995, N0.y)).mul(U.puddle).mul(float(1).sub(sn)).toVar(); base.mulAssign(mix(1, .66, wet)); base.assign(mix(base, base.mul(.55), pud)); cav.mulAssign(pud.oneMinus());
+    const rp = rainRipple(q0).mul(U.rain).mul(smoothstep(16, 5, d)); N.assign(normalize(mix(N, normalize(vec3(rp.x.mul(.32), 1, rp.y.mul(.32))), pud)));
+    const gloss = max(mix(r.w, float(.70).sub(h.mul(.25)), wet.mul(.8)).mul(sn.oneMinus()).add(sr.w.mul(sn).mul(.8)), pud.mul(.94)).toVar(); const L = light({ base, N, N0, P, V, ao: cA.a, cav, baked: lA.rgb.mul(lA.rgb).mul(2), gloss }), col = L.col;
+    const fr = pow(float(1).sub(saturate(dot(N, V))), 4).mul(.86).add(.05); col.assign(mix(col, reflection(P, N, V, float(.10)), fr.mul(max(pud.mul(.95), L.gloss.mul(.34).mul(L.occ))))); return vec4(sane(throughAir(col, P)), 1);
   })();
   m.mrtNode = auxOf(ID.env); return m;
 }
-void positionLocal; void cameraViewMatrix; void min; void frontFacing; void varying; void faceDirection; void sqrt; void uniform;
+void min; void step;

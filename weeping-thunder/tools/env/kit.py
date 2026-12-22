@@ -2,7 +2,7 @@
 nothing is quite straight, nothing is quite the same twice."""
 from geo import *
 WOOD, DARK, RED, STONE, SLATE, PLASTER, PAPER, ROPE, STRAW = 0x7a5236, 0x47301f, 0xb8372a, 0x8b8e96, 0x4b5262, 0xd9cdb6, 0xffdba6, 0xc9a76a, 0xb59a5e
-CELL = dict(broad=0, maple=1, sakura=2, conifer=3, bamboo=4, hydrangea=5, lily=6, tuft=7)
+CELL = dict(broad=0, maple=1, sakura=2, conifer=3, bamboo=4, hydrangea=5, lily=6, tuft=7, fern=8, wild=9, bough=10, susuki=11); ROWS = 3
 
 
 def lamp(g, x, y, z, col=0xffb060, pw=5., rad=9.): g.lights.append((g.world([x, y, z]), col, pw, rad))
@@ -19,7 +19,7 @@ def cards(g, C, N, size, cell, tint, ao=None, sway=.5, up=None, aspect=1., spin=
         a = r.uniform(0, TAU, n) if spin is None else np.broadcast_to(spin, (n,)); X = np.stack([np.cos(a), 0 * a, np.sin(a)], 1); F = np.stack([-np.sin(a), 0 * a, np.cos(a)], 1)
     Y = np.cross(F, X) if up is None else nrm(np.broadcast_to(np.asarray(up, float), (n, 3)) + (r.normal(size=(n, 3)) * .12))
     cs = np.broadcast_to(np.asarray([CELL[cell]] if isinstance(cell, str) else cell), (n,)); q = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) * .5; oy = .5 if base else 0.; h = size[:, None] / 2 * 2
-    P = C[:, None] + X[:, None] * (q[None, :, :1] * h[:, None] * aspect) + Y[:, None] * ((q[None, :, 1:] + oy) * h[:, None]); e = .006; uv = np.stack([(cs[:, None] % 4 + np.clip(q[None, :, 0] + .5, e, 1 - e)) / 4, (cs[:, None] // 4 + 1 - np.clip(q[None, :, 1] + .5, e, 1 - e)) / 2], -1)
+    P = C[:, None] + X[:, None] * (q[None, :, :1] * h[:, None] * aspect) + Y[:, None] * ((q[None, :, 1:] + oy) * h[:, None]); e = .006; uv = np.stack([(cs[:, None] % 4 + np.clip(q[None, :, 0] + .5, e, 1 - e)) / 4, (cs[:, None] // 4 + 1 - np.clip(q[None, :, 1] + .5, e, 1 - e)) / ROWS], -1)
     T = (np.arange(n)[:, None, None] * 4 + np.array([[0, 1, 2], [0, 2, 3]])).reshape(-1, 3); t = rgb(tint) if isinstance(tint, int) else np.asarray(tint, float); t = np.broadcast_to(t, (n, 3)) * (1 + r.uniform(-vary, vary, (n, 1))) * (1 + r.uniform(-vary * .4, vary * .4, (n, 3)))
     A = np.ones(n) if ao is None else np.broadcast_to(ao, (n,)); sw = np.broadcast_to(np.asarray(sway, float), (n,))[:, None] * (np.array([.0, .0, 1, 1]) if base else np.array([.7, .7, 1, 1])); K = g.group; g.group = 'leaf'
     g.add(P.reshape(-1, 3), np.repeat(N, 4, 0), uv.reshape(-1, 2), T, np.repeat(t, 4, 0), 0, sw.reshape(-1), glow, 0., np.repeat(A, 4)); g.group = K
@@ -46,16 +46,26 @@ def tree(g, h=6., cell='broad', tint=0x3f6b2c, tip=0x9cc04a, trunk=0x5b4638, spr
     return ends
 
 
-def cedar(g, h=13., tint=0x1f4038, tip=0x4c7a54, dens=1., low=.28):
-    r = g.r; R = h * .021 + .05; g.tube([[0, -.2, 0], [0, h * .3, 0], [r.normal() * .1, h * .7, r.normal() * .1], [0, h, 0]], [R * 1.5, R, R * .6, .02], 9, 'bark', 0x5a3e33, 4)
-    n = int(20 * dens + h * 1.7 * dens); C, N, U, A, S = [], [], [], [], []
-    for i in range(n):
-        t = i / (n - 1); y = h * (low + (1 - low) * t ** .92); L = (h * .20) * (1 - t) ** .75 + .5
-        for j in range(5 if t < .85 else 3): a = i * 2.1 + j * TAU / 5 + r.uniform(-.4, .4); d = np.array([np.cos(a), -.50 + .75 * t + r.uniform(-.2, .2), np.sin(a)]); C.append([0, y, 0]); N.append(nrm(d + [0, .55, 0])); U.append(d); A.append(np.clip(.45 + .5 * t + r.uniform(-.1, .1), 0, 1)); S.append(L * r.uniform(.7, 1.15))
-    C, U, N, S, A = map(np.array, (C, U, N, S, A)); X = nrm(np.cross(U, [0, 1., 0])); cs = CELL['conifer']; m = len(C); e = .006; P, UV, k = [], [], np.array([[-1, 0], [1, 0], [1, 1], [-1, 1]]) * [.5, 1.]
-    U = nrm(U); P = C[:, None] + X[:, None] * (k[None, :, :1] * S[:, None, None] * .95) + U[:, None] * (k[None, :, 1:] * S[:, None, None]) + np.array([0, 1, 0]) * (-(k[None, :, 1:] ** 2) * S[:, None, None] * .22); uv = np.stack([(cs % 4 + np.clip(k[:, 0] + .5, e, 1 - e)) / 4, (cs // 4 + 1 - np.clip(k[:, 1], e, 1 - e)) / 2], -1); T = (np.arange(m)[:, None, None] * 4 + np.array([[0, 1, 2], [0, 2, 3]])).reshape(-1, 3); w = np.clip(A + r.normal(size=m) * .15, 0, 1)[:, None]; t = rgb(tint) * (1 - w) + rgb(tip) * w; K = g.group; g.group = 'leaf'; g.add(P.reshape(-1, 3), np.repeat(N, 4, 0), np.tile(uv, (m, 1)), T, np.repeat(t, 4, 0) * np.tile([.62, .62, 1, 1], m)[:, None], 0, np.tile([.05, .05, .5, .5], m), 0, 0., np.repeat(A, 4) * np.tile([.6, .6, 1, 1], m)); g.group = K
+def cedar(g, h=13., tint=0x1f4038, tip=0x4c7a54, dens=1., low=.16):
+    """Tiers of drooping boughs. Each is a bent strip with a raised spine, dark by the trunk and light at its fingertips."""
+    r = g.r; R = h * .021 + .06; kx, kz = r.normal(size=2) * h * .012; axis = lambda y: np.array([kx * (y / h) ** 2, y, kz * (y / h) ** 2]); g.tube([[0, -.25, 0], axis(h * .3), axis(h * .7), axis(h * .97)], [R * 1.55, R, R * .55, .02], 9, 'bark', 0x5a3e33, 4)
+    for i in range(4): b = i * TAU / 4 + r.uniform(-.4, .4); g.tube([[0, R * 2.2, 0], [np.cos(b) * R * 1.7, R * .8, np.sin(b) * R * 1.7], [np.cos(b) * R * 3.4, -.15, np.sin(b) * R * 3.4]], [R * .75, R * .5, R * .14], 6, 'bark', 0x5a3e33, 2)
+    fine = dens >= .7; tiers = int((6 + h * .82) * (.60 + .40 * dens)); seg = 4 if fine else 3; O, D, Ln, Dr, Rl, Tt, Cl = [], [], [], [], [], [], []; a0 = r.uniform(0, TAU)
+    for i in range(tiers):
+        t = (i + r.uniform(-.18, .18)) / (tiers - .4); t = min(max(t, 0), .96); L = h * .215 * (1 - t) ** .82 * (1 - .22 * np.exp(-(t / .10) ** 2)) + .50; n = max(4, int((8.6 - 3.8 * t) * (.58 + .42 * dens)))
+        for j in range(n): a = a0 + i * 2.4 + j * TAU / n + r.uniform(-.26, .26); O.append(axis(h * (low + (.97 - low) * t) + r.uniform(-.12, .12) * h / tiers)); D.append([np.cos(a), 0, np.sin(a)]); Ln.append(L * r.uniform(.74, 1.16)); Dr.append((.86 - .44 * t) * r.uniform(.75, 1.25)); Rl.append(r.normal() * .16); Tt.append(t); Cl.append(3 if r.uniform() < .55 else 10)
+    O, D, Ln, Dr, Rl, Tt, Cl = map(np.array, (O, D, Ln, Dr, Rl, Tt, Cl)); m = len(O); u = np.linspace(0, 1, seg + 1); up = np.array([0, 1., 0]); C = O[:, None] + D[:, None] * (Ln[:, None] * u)[..., None] + up * (Ln[:, None] * (.10 * u - Dr[:, None] * u ** 1.25 + .16 * u ** 3.2))[..., None]
+    Tg = nrm(np.gradient(C, axis=1)); X = nrm(np.cross(Tg, up) + 1e-6); X = nrm(X + up * Rl[:, None, None]); Nn = nrm(np.cross(X, Tg)); Nn = np.where(Nn[..., 1:2] < 0, -Nn, Nn); W = Ln[:, None] * .43 * (.72 + .28 * np.sin(np.pi * np.minimum(u * 1.1, 1)))
+    k = np.array([-1., 0, 1.]); P = C[:, :, None] + X[:, :, None] * (W[..., None] * k)[..., None] - Nn[:, :, None] * (W[..., None] * .42 * np.abs(k))[..., None]; e = .008; vx = np.broadcast_to(np.clip(k * .5 + .5, e, 1 - e)[None, None], P.shape[:3]); vy = np.broadcast_to(np.clip(1 - u, e, 1 - e)[None, :, None], P.shape[:3]); cs = Cl[:, None, None]; uv = np.stack([(cs % 4 + vx) / 4, (cs // 4 + vy) / ROWS], -1)
+    N = nrm(D[:, None, None] * .62 + up * (.62 + .25 * Tt)[:, None, None, None] + X[:, :, None] * k[None, None, :, None] * .30 + D[:, None, None] * u[None, :, None, None] * .35); q = np.arange((seg + 1) * 3).reshape(seg + 1, 3); a, b, c, d = q[:-1, :-1].ravel(), q[:-1, 1:].ravel(), q[1:, :-1].ravel(), q[1:, 1:].ravel(); T1 = np.concatenate([np.stack([a, b, c], 1), np.stack([b, d, c], 1)]); T = (np.arange(m)[:, None, None] * q.size + T1).reshape(-1, 3)
+    w = np.clip(u[None, :] ** 1.3 * (.55 + .5 * Tt[:, None]) + r.normal(size=(m, 1)) * .10, 0, 1)[..., None]; t = (rgb(tint) * (1 - w) + rgb(tip) * w) * (1 + r.uniform(-.14, .14, (m, 1, 1))); ao = np.clip((.30 + .70 * u[None, :] ** .8) * (.72 + .28 * Tt[:, None]) + r.normal(size=(m, 1)) * .05, .12, 1); sw = np.broadcast_to(.04 + .55 * u[None, :] ** 1.5, (m, seg + 1)); rep = lambda x: np.repeat(np.broadcast_to(x, (m, seg + 1))[..., None], 3, -1).reshape(-1)
+    K = g.group; g.group = 'leaf'; g.add(P.reshape(-1, 3), N.reshape(-1, 3), uv.reshape(-1, 2), T, np.repeat(t[:, :, None], 3, 2).reshape(-1, 3), 0, rep(sw), 0, 0., rep(ao)); g.group = K
+    cards(g, np.repeat([axis(h * .90)], 2, 0), [0, .8, .3], h * .13 + .5, 'bough', rgb(tint) * .55 + rgb(tip) * .45, .9, .5, [0, 1, 0], aspect=.42, spin=np.array([a0, a0 + np.pi / 2]), base=True)
 
 
+def ferns(g, n=3, size=.75, tint=0x4a7a3a, spread=.5): P = np.stack([g.r.normal(size=n) * spread, np.zeros(n) - .04, g.r.normal(size=n) * spread], 1); cards(g, P, nrm(g.r.normal(size=(n, 3)) * .25 + [0, 1, 0]), size, 'fern', tint, .85, .22, [0, 1, 0], base=True, vary=.16, aspect=1.25)
+def flowers(g, P, size=.42): P = np.asarray(P); n = len(P); cards(g, P, nrm(g.r.normal(size=(n, 3)) * .25 + [0, 1, 0]), size, 'wild', 0xffffff, 1., .45, [0, 1, 0], base=True, vary=.08, aspect=1.15)
+def susuki(g, P, size=1.25): P = np.asarray(P); n = len(P); cards(g, P, nrm(g.r.normal(size=(n, 3)) * .25 + [0, 1, 0]), size, 'susuki', 0xffffff, 1., .75, [0, 1, 0], base=True, vary=.10)
 def bamboo(g, n=9, h=8., rad=1.4, tint=0x5f8a3a, leaf=0x86b04a):
     r = g.r
     for i in range(n):
@@ -126,7 +136,7 @@ def wall(g, L, h=1.6, d=.9, tint=0x868a92, batter=.12, cap=True):
 
 def jizo(g, k=1., bib=0xc0392b, tint=0x9a9da2):
     """A little stone guardian with a red bib and cap."""
-    with g.at(k=k): g.lathe([(0, .10), (.17, .10), (.19, .02), (.19, 0)], n=10, layer='rock', tint=tint); g.lathe([(0, .60), (.09, .59), (.145, .50), (.155, .36), (.17, .12), (.15, .08)], n=12, layer='rock', tint=tint); g.lathe([(0, .90), (.07, .885), (.118, .82), (.125, .74), (.095, .645), (.05, .60)], n=14, layer='rock', tint=tint); g.lathe([(.05, .645), (.125, .58), (.168, .46), (.172, .43)], n=12, layer='ceramic', tint=bib); g.lathe([(0, .925), (.08, .905), (.130, .83), (.133, .79)], n=12, layer='ceramic', tint=bib)
+    with g.at(k=k): g.lathe([(0, .10), (.17, .10), (.19, .02), (.19, 0)], n=10, layer='rock', tint=tint); g.lathe([(0, .60), (.09, .59), (.145, .50), (.155, .36), (.17, .12), (.15, .08)], n=12, layer='rock', tint=tint); g.lathe([(0, .90), (.07, .885), (.118, .82), (.125, .74), (.095, .645), (.05, .60)], n=14, layer='rock', tint=tint); g.lathe([(.05, .645), (.125, .58), (.168, .46), (.172, .43)], n=12, layer='cloth', tint=bib); g.lathe([(0, .925), (.08, .905), (.130, .83), (.133, .79)], n=12, layer='cloth', tint=bib)
 
 
 # ---------------------------------------------------------------- light and small things
@@ -162,12 +172,12 @@ def noren(g, w, h=.7, tint=0x2c3f78, n=3, crest=0xf0ead8):
     with g.mode('over'):
         g.beam([-w / 2 - .1, 0, 0], [w / 2 + .1, 0, 0], .035, tint=DARK)
         for i in range(n):
-            x0, x1 = -w / 2 + w * i / n + .012, -w / 2 + w * (i + 1) / n - .012; u, v = np.meshgrid(np.linspace(x0, x1, 5), np.linspace(0, 1, 5)); z = .035 * np.sin(u * 9 + v * 2 + i) * v + .02; g.grid(np.stack([u, -v * h * (1 + .02 * np.sin(u * 7)), z], -1), None, 'ceramic', tint, two=True, sway=v.ravel() * .55)
-            if crest: a = np.linspace(0, TAU, 17); c = (x0 + x1) / 2; R = min((x1 - x0) * .26, h * .22); P = np.concatenate([[[c, -h * .5, .062]], np.stack([c + np.cos(a) * R, -h * .5 + np.sin(a) * R, 0 * a + .062], 1)]); g.mesh(P, np.array([[0, k, k + 1] for k in range(1, 17)]), None, 'ceramic', crest, sway=.28)
+            x0, x1 = -w / 2 + w * i / n + .012, -w / 2 + w * (i + 1) / n - .012; u, v = np.meshgrid(np.linspace(x0, x1, 5), np.linspace(0, 1, 5)); z = .035 * np.sin(u * 9 + v * 2 + i) * v + .02; g.grid(np.stack([u, -v * h * (1 + .02 * np.sin(u * 7)), z], -1), None, 'cloth', tint, two=True, sway=v.ravel() * .55)
+            if crest: a = np.linspace(0, TAU, 17); c = (x0 + x1) / 2; R = min((x1 - x0) * .26, h * .22); P = np.concatenate([[[c, -h * .5, .062]], np.stack([c + np.cos(a) * R, -h * .5 + np.sin(a) * R, 0 * a + .062], 1)]); g.mesh(P, np.array([[0, k, k + 1] for k in range(1, 17)]), None, 'cloth', crest, sway=.28)
 def nobori(g, h=3.2, tint=0xb8372a, w=.55):
     """Festival banner on a pole."""
     g.tube([[0, 0, 0], [0, h * .5, 0], [.02, h, 0]], .024, 6, 'ceramic', 0xd8cfae, 2)
-    with g.mode('over'): g.beam([0, h - .06, 0], [w, h - .06, 0], .025, tint=DARK); u, v = np.meshgrid(np.linspace(.03, w, 4), np.linspace(0, 1, 10)); g.grid(np.stack([u, h - .08 - v * h * .72, .06 * np.sin(v * 7 + u * 3)], -1), None, 'ceramic', tint, two=True, sway=(u / w * .6 * (.3 + v)).ravel()); [g.box(.26, .20, .01, (w * .52, h - .5 - i * .36, .075), 'plaster', 0xf4ecd8, .004, sway=.4, wob=.02) for i in range(4)]
+    with g.mode('over'): g.beam([0, h - .06, 0], [w, h - .06, 0], .025, tint=DARK); u, v = np.meshgrid(np.linspace(.03, w, 4), np.linspace(0, 1, 10)); g.grid(np.stack([u, h - .08 - v * h * .72, .06 * np.sin(v * 7 + u * 3)], -1), None, 'cloth', tint, two=True, sway=(u / w * .6 * (.3 + v)).ravel()); [g.box(.26, .20, .01, (w * .52, h - .5 - i * .36, .075), 'plaster', 0xf4ecd8, .004, sway=.4, wob=.02) for i in range(4)]
 def fence(g, L, h=1.7, tint=WOOD, roof=True):
     n = max(1, round(L / 1.8)); s = L / n
     for i in range(n + 1): g.box(.12, h, .12, (-L / 2 + i * s, 0, 0), 'beam', DARK, .012)
@@ -195,7 +205,7 @@ def roof(g, w, d, y, H=1.6, over=.65, eave=.7, sag=.30, lift=.10, tint=SLATE, ri
             if ribs:
                 k = int(2 * W / ribs); th = np.linspace(-.15, np.pi + .15, 5); vv = np.linspace(0, 1, m + 1)
                 for i in range(k + 1):
-                    uu = -1 + 2 * i / k; C = S(np.full(m + 1, uu * .995), vv, s); r = .052 if 0 < i < k else .075; V = C[:, None] + np.stack([np.cos(th) * r, np.sin(th) * r, 0 * th], -1)[None]; V[-1, :, 2] += s * .02; g.grid(V, np.stack(np.broadcast_arrays(th[None] * .06, vv[:, None] * sl), -1) / 1., 'ceramic', rgb(tint) * g.r.uniform(.88, 1.12), flip=s > 0); c = C[-1]; a = np.linspace(0, TAU, 9); g.mesh(np.concatenate([[c + [0, .0, s * .03]], c + np.stack([np.cos(a) * r * 1.25, np.sin(a) * r * 1.25, 0 * a + s * .03], 1)]), np.array([[0, j, j + 1] if s > 0 else [0, j + 1, j] for j in range(1, 9)]), None, 'ceramic', rgb(tint) * .85)
+                    uu = -1 + 2 * i / k; C = S(np.full(m + 1, uu * .995), vv, s); r = .052 if 0 < i < k else .075; V = C[:, None] + np.stack([np.cos(th) * r, np.sin(th) * r, 0 * th], -1)[None]; V[-1, :, 2] += s * .02; g.grid(V, np.stack(np.broadcast_arrays(th[None] * .06, vv[:, None] * sl), -1) / SC['barrel'], 'barrel', rgb(tint) * g.r.uniform(.92, 1.10), flip=s > 0); c = C[-1]; a = np.linspace(0, TAU, 9); g.mesh(np.concatenate([[c + [0, .0, s * .03]], c + np.stack([np.cos(a) * r * 1.25, np.sin(a) * r * 1.25, 0 * a + s * .03], 1)]), np.array([[0, j, j + 1] if s > 0 else [0, j + 1, j] for j in range(1, 9)]), None, 'ceramic', rgb(tint) * .85)
             if rafters:
                 for x in np.linspace(-W * .96, W * .96, max(3, int(W * 2 / .5))): a, b = S(np.array(x / W), np.array(.45), s) - [0, thick + .05, 0], S(np.array(x / W), np.array(.975), s) - [0, thick + .05, 0]; g.beam(a, b, .06, .08, tint=wood, bev=.002, seg=9)
         if ridge:
@@ -294,7 +304,7 @@ def stall(g, w=2.6, cloth=(0xc8372c, 0xf2e8d0), goods='mask', col=0xffa858):
     for x in (-w / 2, w / 2): [g.box(.08, 2.3 if z > 0 else 2.6, .08, (x, 0, z), 'beam', WOOD, .01) for z in (-d / 2, d / 2)]
     g.box(w, .06, .7, (0, .86, d / 2 - .3), 'planks', 0xa87c50, .012); g.box(w - .04, .82, .04, (0, .04, d / 2 - .02), 'planks', 0x8a5a3a, .01); n = 8
     with g.mode('over'):
-        for i in range(n): x0, x1 = -w / 2 - .15 + (w + .3) * i / n, -w / 2 - .15 + (w + .3) * (i + 1) / n; V = np.array([[[x0, 2.68, -d / 2 - .1], [x1, 2.68, -d / 2 - .1]], [[x0, 2.45, .1], [x1, 2.45, .1]], [[x0, 2.24, d / 2 + .4], [x1, 2.24, d / 2 + .4]], [[x0, 1.98, d / 2 + .44], [x1, 1.98, d / 2 + .44]], ]); g.grid(V, None, 'ceramic', cloth[i % 2], two=True, sway=np.repeat([0, .02, .06, .3], 2))
+        for i in range(n): x0, x1 = -w / 2 - .15 + (w + .3) * i / n, -w / 2 - .15 + (w + .3) * (i + 1) / n; V = np.array([[[x0, 2.68, -d / 2 - .1], [x1, 2.68, -d / 2 - .1]], [[x0, 2.45, .1], [x1, 2.45, .1]], [[x0, 2.24, d / 2 + .4], [x1, 2.24, d / 2 + .4]], [[x0, 1.98, d / 2 + .44], [x1, 1.98, d / 2 + .44]], ]); g.grid(V, None, 'cloth', cloth[i % 2], two=True, sway=np.repeat([0, .02, .06, .3], 2))
         for x in (-w * .36, w * .36):
             with g.at(x, 2.2, d / 2 + .2): chochin(g, 0, .15, .36, 0xffa860, col, 2.6, 6.5, light=x < 0)
     lamp(g, 0, 1.7, .1, 0xffc078, 2.4, 5); r = g.r
@@ -327,7 +337,7 @@ def grave(g, h=1.3, tint=0x868a92, tilt=0.):
 def sotoba(g, h=1.8): g.box(.12, h, .02, (0, -.1, 0), 'planks', 0xb79a70, .004, rot=rz(g.r.normal() * .06)); [g.box(.05, .03, .004, (0, h * .4 + i * .13, .013), 'metal', 0x2a2420, .001) for i in range(6)]
 def planted_sword(g, tilt=.2, L=1., wrap=0x3a3f52, cloth=None):
     a = g.r.uniform(0, TAU); d = nrm(np.array([np.sin(a) * tilt, 1, np.cos(a) * tilt])); X = nrm(np.cross(d, [0, 0, 1.])); R = np.stack([X, d, np.cross(X, d)], 1); g.box(.035, L * .72, .007, (0, -.08, 0), 'metal', 0xa6acb8, .002, rot=R); g.lathe([(0, .008), (.045, .008), (.045, -.008), (0, -.008)], d * L * .64, 10, 'metal', 0x6a5a3a, rot=R); g.lathe([(0, .27), (.016, .27), (.018, .13), (.016, 0)], d * L * .65, 7, 'thatch', wrap, rot=R, uvk=3)
-    if cloth: t = np.linspace(0, 1, 7); u, v = np.meshgrid([0, 1.], t); c = d * L * .86; ang = g.r.uniform(-.5, .5); D = np.array([np.cos(ang), 0, np.sin(ang)]); g.grid(c + D * (v[..., None] * .55) + np.array([0, 1, 0]) * (-v[..., None] ** 1.5 * .28 - (u[..., None] - .5) * .09 * (1 - .4 * v[..., None])), None, 'ceramic', cloth, two=True, sway=(v * .9).ravel())
+    if cloth: t = np.linspace(0, 1, 7); u, v = np.meshgrid([0, 1.], t); c = d * L * .86; ang = g.r.uniform(-.5, .5); D = np.array([np.cos(ang), 0, np.sin(ang)]); g.grid(c + D * (v[..., None] * .55) + np.array([0, 1, 0]) * (-v[..., None] ** 1.5 * .28 - (u[..., None] - .5) * .09 * (1 - .4 * v[..., None])), None, 'cloth', cloth, two=True, sway=(v * .9).ravel())
 
 
 def pole(g, h=7.2, arms=2, lamp_=True, wood=0x6a5a4c):
@@ -349,6 +359,7 @@ def scatter(n, area, seed=0, keep=None, sep=0.):
     return np.array(out)
 
 
+def level(T, x, z, k=.5, e=.7): return abs(float(T.at(np.array(x + e), np.array(z))) - float(T.at(np.array(x - e), np.array(z)))) + abs(float(T.at(np.array(x), np.array(z + e))) - float(T.at(np.array(x), np.array(z - e)))) < k * 2 * e  # gentle enough for things to stand on
 def smooth(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def seg_d(X, Z, pts):
     """Distance to a polyline and how far along it: roads, rivers, ridges."""
@@ -363,10 +374,10 @@ def kasa(g, r=.62, tint=0xb8372a, h=.0, tilt=0., yaw=0., glow=0., inner=0xd8c8a0
     with g.at(yaw=yaw, pitch=tilt):
         L = r * 1.45; pr = [(0, L), (.03, L - .005), (r * .5, L - r * .13), (r, L - r * .40)]; n = 16
         with g.mode('over'):
-            g.lathe(pr[::-1][::-1], n=n, layer='ceramic', tint=tint, sway=sway, glow=glow, flat=False); g.lathe([(r * .985, L - r * .405), (r * .5, L - r * .15), (.03, L - .03)], n=n, layer='ceramic', tint=inner, sway=sway, glow=glow * .8)
+            g.lathe(pr[::-1][::-1], n=n, layer='cloth', tint=tint, sway=sway, glow=glow, flat=False); g.lathe([(r * .985, L - r * .405), (r * .5, L - r * .15), (.03, L - .03)], n=n, layer='cloth', tint=inner, sway=sway, glow=glow * .8)
             [g.beam([0, L - .04, 0], [np.sin(i * TAU / 8) * r * .98, L - r * .405, np.cos(i * TAU / 8) * r * .98], .012, tint=0x8a6a40, bev=.001, seg=9, sway=sway) for i in range(8)]
             if handle: g.tube([[0, 0, 0], [0, L, 0]], .013, 6, 'beam', 0x6a4a2c, 1, sway=sway)
 def doll(g, y=0.):
     """Teru-teru-bozu, hung by a thread from the origin."""
-    with g.mode('over'): g.tube([[0, y, 0], [0, y - .22, 0]], .004, 4, 'ceramic', 0xd8d0c0, 1, sway=[0, .3]); g.lathe([(0, y - .22), (.05, y - .235), (.072, y - .285), (.055, y - .335), (.022, y - .355), (.05, y - .40), (.085, y - .50), (.10, y - .55)][::1], n=14, layer='ceramic', tint=0xf2ece0, sway=.4, glow=.12, ripple=.0); g.lathe([(.028, y - .345), (.032, y - .355), (.028, y - .365)], n=10, layer='ceramic', tint=0xc0392b, sway=.35)
+    with g.mode('over'): g.tube([[0, y, 0], [0, y - .22, 0]], .004, 4, 'ceramic', 0xd8d0c0, 1, sway=[0, .3]); g.lathe([(0, y - .22), (.05, y - .235), (.072, y - .285), (.055, y - .335), (.022, y - .355), (.05, y - .40), (.085, y - .50), (.10, y - .55)][::1], n=14, layer='cloth', tint=0xf2ece0, sway=.4, glow=.12, ripple=.0); g.lathe([(.028, y - .345), (.032, y - .355), (.028, y - .365)], n=10, layer='ceramic', tint=0xc0392b, sway=.35)
 def doll_post(g, col=0xffc070): g.box(.10, 2.3, .10, (0, 0, 0), 'beam', DARK, .012); g.beam([-.1, 2.15, 0], [.7, 2.22, 0], .06, tint=DARK); g.box(.34, .3, .34, (0, -.06, 0), 'rock', STONE, .04); c = g.at(.55, 2.2, 0); c.__enter__(); doll(g); c.__exit__(); c = g.at(-.0, 1.35, .17); c.__enter__(); chochin(g, 0, .13, .34, 0xffc890, col, 3.4, 7); c.__exit__()

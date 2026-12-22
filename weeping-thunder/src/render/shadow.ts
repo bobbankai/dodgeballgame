@@ -1,7 +1,7 @@
 // Two sun cascades that follow the action: a sharp one around the fight, a wide one for the place.
 import * as THREE from 'three/webgpu';
-import { Fn, uniform, vec2, vec3, vec4, float, texture, normalWorld, min, max, abs, mix, smoothstep, screenCoordinate, cos, sin, sqrt, Loop, int, select } from './tsl';
-import { ign } from './noise';
+import { Fn, uniform, vec2, vec3, vec4, float, texture, normalWorld, min, max, abs, mix, smoothstep, screenCoordinate, cos, sin, sqrt, Loop, int, select, dot } from './tsl';
+import { ign, nz } from './noise';
 import { U } from './env';
 export const SHADOW_LAYER = 1;
 const mat: any = new THREE.NodeMaterial(); mat.isShadowPassMaterial = true; mat.name = 'shadow'; mat.colorNode = vec4(0, 0, 0, 1); mat.fog = false; mat.lights = false;
@@ -52,7 +52,8 @@ export class SunShadow {
     const taps = this.taps;
     return Fn(() => {
       const ph = ign(screenCoordinate.xy).mul(.5).add(.6).toVar(); // a mostly still kernel: the toon ramp turns noise into dots
-      const pa = (this.near.m as any).mul(vec4(p.add(n.mul((this.near.texel as any).mul(1.8).add(.012))), 1)).xyz.toVar(), pb = (this.far.m as any).mul(vec4(p.add(n.mul((this.far.texel as any).mul(2.4).add(.03))), 1)).xyz.toVar();
+      const nl = dot(n, U.sunDir), slant = sqrt(max(float(1).sub(nl.mul(nl)), .02)).toVar(); // step off the surface by exactly what the kernel could dip under it
+      const pa = (this.near.m as any).mul(vec4(p.add(n.mul((this.near.texel as any).mul(slant.mul(3.7).add(.4)).add(.004))), 1)).xyz.toVar(), pb = (this.far.m as any).mul(vec4(p.add(n.mul((this.far.texel as any).mul(slant.mul(2.8).add(.3)).add(.01))), 1)).xyz.toVar();
       const ia = max(abs(pa.x.sub(.5)), abs(pa.y.sub(.5))), ib = max(abs(pb.x.sub(.5)), abs(pb.y.sub(.5)));
       const sa = float(0).toVar(), sb = float(0).toVar();
       for (let i = 0; i < taps; i++) {
@@ -61,7 +62,7 @@ export class SunShadow {
         if (i < Math.max(3, taps >> 1)) sb.addAssign(texture(this.far.depth, pb.xy.add(o.mul(1.7 / this.far.res))).level(0).compare(pb.z.sub(.0011)));
       }
       const A = sa.div(taps), B = mix(sb.div(Math.max(3, taps >> 1)), 1, smoothstep(.44, .495, ib));
-      return mix(float(1), mix(A, B, smoothstep(.43, .49, ia)), this.amount);
+      const cloud = smoothstep(.36, .60, nz(p.xz.mul(.0085).add(vec2(U.time.mul(.0032), U.time.mul(.0013)))).r); return mix(float(1), mix(A, B, smoothstep(.43, .49, ia)), this.amount).mul(mix(float(1), cloud, U.cloudSh));
     })();
   }
 }

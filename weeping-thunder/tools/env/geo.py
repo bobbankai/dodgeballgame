@@ -2,8 +2,8 @@
 Every vertex carries: tint, paint layer, sway, glow; occlusion and lantern light are traced at the end."""
 import json, struct, zlib, os
 import numpy as np
-TAU = np.pi * 2; LY = {n: i for i, n in enumerate(['planks', 'beam', 'bark', 'ceramic', 'plaster', 'rock', 'masonry', 'paving', 'dirt', 'grass', 'moss', 'thatch', 'metal', 'snow', 'litter', 'gravel', 'kawara', 'tatami'])}
-SC = dict(planks=1.6, beam=1.1, bark=1.6, ceramic=2., plaster=2.6, rock=3.2, masonry=2.4, paving=2.6, dirt=3., grass=3., moss=2.4, thatch=1.6, metal=1.6, snow=4., litter=2.4, gravel=2., kawara=1.15, tatami=1.82)
+TAU = np.pi * 2; LY = {n: i for i, n in enumerate(['planks', 'beam', 'bark', 'ceramic', 'plaster', 'rock', 'masonry', 'paving', 'dirt', 'grass', 'moss', 'thatch', 'metal', 'snow', 'litter', 'gravel', 'kawara', 'tatami', 'barrel', 'cloth'])}
+SC = dict(planks=1.6, beam=1.1, bark=1.6, ceramic=2., plaster=2.6, rock=3.2, masonry=2.4, paving=2.6, dirt=3., grass=3., moss=2.4, thatch=1.6, metal=1.6, snow=4., litter=2.4, gravel=2., kawara=1.15, tatami=1.82, barrel=1.15, cloth=.8)
 def rgb(h):
     if isinstance(h, np.ndarray): return h
     return np.array([(h >> 16) & 255, (h >> 8) & 255, h & 255], np.float32) / 255

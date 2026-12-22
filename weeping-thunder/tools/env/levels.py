@@ -28,8 +28,10 @@ def l1():
     with g.at(-2.4, G(-2.4, 8), 8, .3): doll_post(g); mark(g, 'doll0', 1.4, 0, .4)
     for p in scatter(74, (-46, -40, 46, 24), 3, lambda x, z: seg_d(np.array(x), np.array(z), road)[0] > 5.2, 3.1):
         with g.at(p[0], G(*p) - .2, p[1], r.uniform(0, 6)): cedar(g, r.uniform(11, 18), dens=.8 if abs(p[0]) < 20 else .5)
-    for p in scatter(40, (-14, -38, 14, 14), 5, lambda x, z: 2.9 < seg_d(np.array(x), np.array(z), road)[0] < 9, 1.1):
+    for p in scatter(40, (-14, -38, 14, 14), 5, lambda x, z: 2.9 < seg_d(np.array(x), np.array(z), road)[0] < 9 and level(T, x, z), 1.1):
         with g.at(p[0], G(*p) - .05, p[1], r.uniform(0, 6)): (hydrangea(g) if r.uniform() < .6 else bush(g, r.uniform(.5, .9)) if r.uniform() < .7 else g.rock((r.uniform(.8, 2), r.uniform(.6, 1.3), r.uniform(.8, 1.8))))
+    for p in scatter(120, (-26, -40, 26, 16), 51, lambda x, z: seg_d(np.array(x), np.array(z), road)[0] > 3.2 and level(T, x, z), 1.0):
+        with g.at(p[0], G(*p), p[1], r.uniform(0, 6)): ferns(g, int(r.integers(1, 4)), r.uniform(.6, .95), [0x3a6a3a, 0x4a7a3c, 0x2f6048][int(r.integers(0, 3))])
     # river and bridge
     with g.at(0, .1, -43.5): bridge(g, 13.5, 3.4, 1.25)
     for p in scatter(26, (-40, -50, 40, -37), 8, lambda x, z: abs(x) > 3.4, 2.0): g.rock((r.uniform(1, 3), r.uniform(.8, 1.8), r.uniform(1, 2.6)), (p[0], G(*p) - .1, p[1]))
@@ -90,8 +92,12 @@ def l1():
         with g.at(sx * 11.5, 4.5, -156): tree(g, 11, 'broad', 0x1d3d38, 0x4c7a54, blobs=12, spread=1.2)
     for p in scatter(80, (-60, -172, 60, -48), 9, lambda x, z: abs(x) > 17 + (z < -112) * 5 and np.hypot(x, z + 141) > 23, 3.6):
         with g.at(p[0], G(*p) - .2, p[1], r.uniform(0, 6)): (cedar(g, r.uniform(10, 17), dens=.5) if r.uniform() < .8 else bamboo(g, 8))
-    for p in scatter(26, (-26, -165, 26, -120), 12, lambda x, z: np.hypot(x, z + 141) > 20.5 and abs(x) > 4.5, 1.4):
+    for p in scatter(26, (-26, -165, 26, -120), 12, lambda x, z: np.hypot(x, z + 141) > 19 and abs(x) > 4.5 and level(T, x, z, .35), 1.4):
         with g.at(p[0], G(*p) - .05, p[1]): hydrangea(g, 6)
+    for p in scatter(34, (-30, -176, 30, -159), 61, lambda x, z: np.hypot(x, z + 141) > 20.5, 3.0):
+        with g.at(p[0], G(*p) - .4, p[1], r.uniform(0, 6)): cedar(g, r.uniform(12, 19), dens=.6)
+    for p in scatter(60, (-30, -168, 30, -118), 62, lambda x, z: np.hypot(x, z + 141) > 18.4 and abs(x) > 4.5 and level(T, x, z), 1.2):
+        with g.at(p[0], G(*p), p[1], r.uniform(0, 6)): ferns(g, 3, r.uniform(.6, .95), 0x3a6a3a)
     mark(g, 'start', 0, 0, 9, np.pi); mark(g, 'f1', 1, 0, -8, np.pi, r=9); mark(g, 'f2', 1, 0, -27, np.pi, r=8); mark(g, 'bridge', 0, 0, -43.5, np.pi, r=5); mark(g, 'f3', 0, 0, -66, np.pi, r=9); mark(g, 'f4', 0, 0, -82, np.pi, r=9); mark(g, 'f5', 0, 0, -101, np.pi, r=10); mark(g, 'stairs', 0, 0, -113, np.pi, r=4); mark(g, 'boss', 0, 0, -141, np.pi, r=15); mark(g, 'altar', 0, 0, -151, 0)
     mask = lambda X, Z: ((np.where(Z > -34, seg_d(X, Z, road)[0] < 5.0, True)) & (np.where((Z < -111) & (Z > -126), np.abs(X) < 2.6, True)) & (np.where(Z <= -125.5, np.hypot(X, Z + 141) < 16.6, True)) & (Z < 12) & (np.where((Z < -34) & (Z > -53), np.abs(X) < 1.55 + 4 * ((Z > -36.4) | (Z < -50.6)), True)))
     finish(g, OUT + 'l1.bin', T, walk=walkgrid((-16, -160, 16, 14), .25, seeds=[(0, 9)], water=-.5, mask=mask), extra=dict(water=dict(y=-.045, size=260, z=-60, deep=0x0c1626, shallow=0x1c2c3c, calm=.82, foam=.10, clear=.8), ground=dict(layers=['grass', 'paving', 'dirt', 'litter'], tints=[0x2f4a2c, 0x5a6070, 0x54483e, 0x4a3c2c], scales=[3, 3.4, 3, 2.6], base='dirt', baseTint=0x4a4038), grass=dict(root=0x1e3320, tip=0x5c8a52, h=.42, count=70000, radius=22)))
@@ -107,7 +113,7 @@ def l2():
         d, s = seg_d(X, Z, road); n = NZ(np.stack([X, 0 * X, Z], -1), .05, 4); base = 3.0 * smooth(-44, -8, Z); y = base + smooth(5.5, 24, d) * (4 + 5 * n) + smooth(20, 60, d) * 12
         c1 = np.hypot(X, Z + 12); y = np.where(c1 < 14, y * smooth(9, 14, c1) + (3.0 * smooth(-44, -8, Z) + .1 * n) * (1 - smooth(9, 14, c1)), y); c2 = np.hypot(X + 4, Z + 32); y = np.where(c2 < 13, y * smooth(8, 13, c2) + base * (1 - smooth(8, 13, c2)), y)
         fest = smooth(-41, -46, Z) * (1 - smooth(-90, -93, -np.abs(Z)) * 0) * smooth(15, 10, np.abs(X)) * smooth(-94, -90, Z); y = y * (1 - fest) + fest * (.02 + .05 * n); pl = np.hypot(X, Z + 82); y = np.where(pl < 15, y * smooth(11.5, 15, pl) + (.02 + .05 * n) * (1 - smooth(11.5, 15, pl)), y)
-        po = np.hypot(X * .86, (Z - PZ) * 1.0); k = 1 - smooth(25, 33, po + 3 * n); y = y * (1 - k) + (-1.9 + .4 * n) * k; hill = smooth(34, 70, po) * smooth(-108, -150, Z); y = np.where((np.abs(X) < 5) & (Z > -92.6), np.maximum(y, .0), y); return y + hill * 13
+        po = np.hypot(X * .86, (Z - PZ) * 1.0); k = 1 - smooth(25, 33 + 17 * smooth(-112, -128, Z), po + 3 * n); y = y * (1 - k) + (-1.9 + .4 * n) * k; hill = smooth(34, 70, po) * smooth(-108, -150, Z); y = np.where((np.abs(X) < 5) & (Z > -92.6), np.maximum(y, .0), y); return y + hill * 13
     T = Terrain(220, 287, h, 0, -76); X, Z = T.X, T.Z; d, s = seg_d(X, Z, road); n = NZ(np.stack([X, 0 * X, Z], -1), .11, 3); W = T.W; fest = (Z < -45) & (Z > -92) & (np.abs(X) < 9.5 + 2 * n)
     W[..., 1] = np.clip(np.where(fest, 1, 0) + (1 - smooth(9.5, 11.5, np.hypot(X, Z + 82) + n)), 0, 1); W[..., 2] = np.clip((1 - smooth(1.7, 3.8, d + n * 2)) * (Z > -48), 0, 1); W[..., 3] = np.clip(smooth(-.25, .25, n) * .8 * (1 - W[..., 1] * .75) * smooth(1.2, 3., d), 0, 1); W[..., 0] = np.clip(1 - W[..., 1] - W[..., 2] - W[..., 3] * .6, 0, 1); T.C[:] = .5; G = lambda x, z: float(T.at(np.array(x, float), np.array(z, float)))
     with g.at(0, G(0, 3), 3): torii(g, 4.8, 5.2); c = g.at(0, 3.8, .2); c.__enter__(); shimenawa(g, 4.1, .1, .3); c.__exit__()
@@ -121,10 +127,14 @@ def l2():
     for i, p in enumerate(scatter(92, (-52, -165, 52, 24), 3, lambda x, z: seg_d(np.array(x), np.array(z), road)[0] > (11.5 if -96 < z < -42 else 5.4) and np.hypot(x, z + 12) > 10.5 and np.hypot(x + 4, z + 32) > 9.5 and np.hypot(x, z + 82) > 13 and ph(x, z) > 30, 3.6)):
         near = abs(p[0]) < 24; far_ = seg_d(p[0], p[1], road)[0] > 26
         with g.at(p[0], G(*p) - .15, p[1], r.uniform(0, 6)): (maple(g, r.uniform(7, 11), blobs=8 if near and not far_ else 5, dens=.85 if not far_ else .55) if r.uniform() < .82 else cedar(g, r.uniform(11, 16), 0x2c4030, 0x6a7a44, dens=.5))
-    for p in scatter(46, (-58, -176, 58, -118), 41, lambda x, z: ph(x, z) > 34, 4.4):
+    for p in scatter(74, (-62, -182, 62, -116), 41, lambda x, z: ph(x, z) > (34 if z > -126 else 29.5), 4.0):
         with g.at(p[0], G(*p) - .15, p[1], r.uniform(0, 6)): maple(g, r.uniform(7, 10), blobs=6, dens=.6)
-    for p in scatter(70, (-24, -92, 24, 14), 5, lambda x, z: 3.0 < seg_d(np.array(x), np.array(z), road)[0] < 12 and not (abs(x) < 9.8 and z < -42) and np.hypot(x, z + 12) > 9.4 and np.hypot(x + 4, z + 32) > 8.4, 1.2):
+    for p in scatter(150, (-58, -178, 58, -128), 43, lambda x, z: ph(x, z) > 31, 2.6):
+        a, b = AUT[int(r.integers(0, 5))]; q = r.uniform(1.4, 2.8)
+        with g.at(p[0], G(*p) - .5, p[1], r.uniform(0, 6)): bush(g, q, 'maple', a, b, 22, q * .95)
+    for p in scatter(70, (-24, -92, 24, 14), 5, lambda x, z: 3.0 < seg_d(np.array(x), np.array(z), road)[0] < 12 and not (abs(x) < 9.8 and z < -42) and np.hypot(x, z + 12) > 9.4 and np.hypot(x + 4, z + 32) > 8.4 and level(T, x, z), 1.2):
         with g.at(p[0], G(*p) - .05, p[1], r.uniform(0, 6)): (bush(g, r.uniform(.5, .9), 'maple', 0xb03c1c, 0xf0a040, 18) if r.uniform() < .5 else g.rock((r.uniform(.8, 2), r.uniform(.6, 1.3), r.uniform(.8, 1.8))))
+    S_ = [(p[0] + dx, G(p[0] + dx, p[1] + dz) - .06, p[1] + dz) for p in scatter(34, (-20, -46, 20, 12), 71, lambda x, z: 3.4 < seg_d(np.array(x), np.array(z), road)[0] < 14 and np.hypot(x, z + 12) > 9.8 and np.hypot(x + 4, z + 32) > 9 and level(T, x, z), 2.0) for dx, dz in r.normal(size=(4, 2)) * .5]; susuki(g, S_, 1.15)
     # the festival nobody came to
     clo = [(0xc8372c, 0xf2e8d0), (0x2c4a8a, 0xf2e8d0), (0xd8902c, 0x7a2a20), (0x3a6a4a, 0xf2e8d0), (0x7a3a6a, 0xf0d8a0)]; k = 0
     for sx in (-1, 1):
@@ -159,7 +169,7 @@ def l2():
         a, R = r.uniform(0, TAU), r.uniform(14.5, 25); x, zz = np.sin(a) * R, PZ + np.cos(a) * R
         if abs(x) < 3 and zz > PZ: continue
         with g.at(x, -.26, zz, r.uniform(0, 6)): g.box(.42, .05, .42, (0, 0, 0), 'planks', 0x8a6a4a, .01); g.box(.30, .34, .30, (0, .05, 0), 'plaster', 0xffb870, .01, glow=1.); [lamp(g, 0, .5, 0, 0xffa858, 1.6, 5) for _ in range(1) if i % 3 == 0]
-    for p in scatter(34, (-34, -152, 34, -92), 9, lambda x, z: 27 < ph(x, z) < 33 and abs(x) > 5, 1.5): g.rock((r.uniform(1, 2.8), r.uniform(.8, 1.8), r.uniform(1, 2.4)), (p[0], G(*p) - .1, p[1]))
+    for p in scatter(34, (-34, -152, 34, -92), 9, lambda x, z: 26 < ph(x, z) < 31 and abs(x) > 5 and level(T, x, z, .6), 1.5): g.rock((r.uniform(1, 2.8), r.uniform(.8, 1.8), r.uniform(1, 2.4)), (p[0], G(*p) - .1, p[1]))
     mark(g, 'start', 0, 0, 9, np.pi); mark(g, 'f1', 0, 0, -12, np.pi, r=9); mark(g, 'f2', -4, 0, -32, np.pi, r=8); mark(g, 'f3', 0, 0, -58, np.pi, r=9.5); mark(g, 'f4', 0, 0, -82, np.pi, r=10); mark(g, 'bridge', 0, 0, -93, np.pi); mark(g, 'boss', 0, 0, PZ, np.pi, r=11.6); mark(g, 'seat', 5.4, 0, PZ + 10.2, np.pi)
     mask = lambda X, Z: (np.where(Z > -44, (seg_d(X, Z, road)[0] < 5.) | (np.hypot(X, Z + 12) < 9.6) | (np.hypot(X + 4, Z + 32) < 8.6), True)) & (np.where((Z <= -44) & (Z > -72), np.abs(X) < 4.9, True)) & (np.where((Z <= -72) & (Z > -92), np.hypot(X, Z + 82) < 11, True)) & (np.where((Z < -91.4) & (Z > -109), np.abs(X) < 1.6, True)) & (np.where(Z < -108.6, np.maximum(np.maximum(np.abs(X), np.abs(Z - PZ)), (np.abs(X) + np.abs(Z - PZ)) * .7071) < np.where(np.abs(X) < 1.6, 13, 12.1), True)) & (Z < 12)
     finish(g, OUT + 'l2.bin', T, walk=walkgrid((-16, -136, 16, 14), .25, seeds=[(0, 9)], water=-.2, mask=mask), extra=dict(steps='step_wood', water=dict(y=-.28, size=300, z=-90, deep=0x1c2a34, shallow=0x5a4a38, calm=.9, foam=.10, clear=.7), ground=dict(layers=['grass', 'paving', 'dirt', 'litter'], tints=[0x7a7a34, 0x9a8a78, 0x8a6a4a, 0xb05a28], scales=[3, 3.4, 3, 2.4], base='dirt', baseTint=0x7a5a40), grass=dict(root=0x6a5a24, tip=0xd8a848, h=.40, count=64000, radius=22)))
@@ -269,6 +279,7 @@ def l4():
     for cx, cz, R, m in [(-6, 2, 4, 40), (7, -8, 5, 60), (-9, -24, 5, 60), (8, -34, 5, 50), (-13, -52, 3, 30), (13, -60, 4, 40), (-9, -104, 6, 120), (9, -110, 6, 80), (-14, -122, 5, 80), (15, -130, 5, 80), (0, -146, 7, 110), (-13, -140, 5, 70)]:
         for _ in range(m): a, q = r.uniform(0, TAU), R * np.sqrt(r.uniform()); L.append([cx + np.sin(a) * q, 0, cz + np.cos(a) * q])
     L = np.array(L); L = L[(seg_d(L[:, 0], L[:, 2], road)[0] > 1.6) & (np.hypot(L[:, 0], L[:, 2] + 128) > 11)]; L[:, 1] = T.at(L[:, 0], L[:, 2]); lilies(g, L, .62)
+    Q = [(p[0] + dx, p[1] + dz) for p in scatter(70, (-32, -140, 32, 12), 72, lambda x, z: 2.8 < seg_d(np.array(x), np.array(z), road)[0] < 26 and min(np.hypot(x, z + 14) - 10.4, np.hypot(x, z + 52) - 11.5, np.hypot(x, z + 88) - 12.5, np.hypot(x, z + 128) - 16) > 0, 2.2) for dx, dz in r.normal(size=(4, 2)) * .55]; susuki(g, [(x, G(x, z) - .06, z) for x, z in Q], 1.2)
     # the first gate, broken
     for sx in (-1, 1):
         with g.at(3 * .8 + sx * 7.4, G(3 + sx * 7.4, -37), -37.4, sx * .1): ruin(g, 9, 3.8, 5 + sx)
@@ -384,6 +395,9 @@ def l6():
     wires(g, (-15, 7, 12.6), (26, 7, 11.8), .8); wires(g, (26, 7, 11.8), (66, 9, 9), .8); wires(g, (-15, 7, 12.6), (-58, 8, 13.4), .8)
     for i, x in enumerate(np.arange(-46, 46, 3.4)): 
         c = g.at(x, G(x, 19.6), 19.6, 0); c.__enter__(); g.box(.10, .8, .10, (0, 0, 0), 'beam', 0x8a8478, .012); g.box(3.4, .07, .05, (1.7, .62, 0), 'beam', 0x8a8478, .01); g.box(3.4, .07, .05, (1.7, .32, 0), 'beam', 0x8a8478, .01); c.__exit__()
+    F = [(p[0] + dx, p[1] + dz) for p in scatter(52, (-34, -8, 34, 24), 81, lambda x, z: seg_d(np.array(x), np.array(z), road)[0] > 2.6 and not (abs(x) < 6 and z < 5) and not (abs(x) < 1.8 and z < 15) and level(T, x, z, .45), 1.8) for dx, dz in r.normal(size=(4, 2)) * .5]; flowers(g, [(x, G(x, z) - .04, z) for x, z in F if not (abs(x) < 5.4 and z < 4.4)], .46)
+    for p in scatter(210, (-110, 90, 110, 166), 82, lambda x, z: True, 3.6):
+        with g.at(p[0], G(*p) - .4, p[1], r.uniform(0, 6)): (cedar(g, r.uniform(9, 15), 0x2a5a48, 0x78a86a, dens=.3) if r.uniform() < .62 else tree(g, r.uniform(6, 9), 'broad', 0x357038, 0x9cc85a, blobs=5, dens=.45))
     # terraces of rice below, holding the sky
     for j in range(5):
         for i in range(-4, 5): x, z = i * 15 + (j % 2) * 5, 42 + j * 11; g.box(14.2, .3, .7, (x, -5.5, z - 5.2), 'grass', 0x5a7a3c, .06); g.box(.7, .3, 10.4, (x - 7.2, -5.5, z), 'grass', 0x5a7a3c, .06)

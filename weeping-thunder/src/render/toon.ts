@@ -2,8 +2,7 @@
 // that follows the eye, stepped lamp light, and an ink shell whose width stays steady on screen.
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, exp, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, faceDirection, frontFacing } from './tsl';
-import { U } from './env'; import { ambient, lampLight, airAt } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush } from './noise';
-export const ID = { env: 0, foliage: .25, water: .5, face: .75, body: 1 };
+import { U } from './env'; import { ambient, lampLight, throughAir } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush } from './noise'; import { ID, gbuf } from './gbuf';
 const eq = (r: any, k: number) => float(1).sub(step(.5, abs(r.sub(k))));
 export type CharUniforms = ReturnType<typeof charUniforms>;
 /** Each figure carries its own state; the materials read it from the object being drawn, so every copy shares one shader. */
@@ -59,9 +58,9 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, sun: SunSh
     col.assign(mix(col, u.flash.rgb.mul(fr.mul(.8).add(1)), u.flash.a));
     const dE = float(1).sub(smoothstep(0, .09, disN.sub(u.dissolve.mul(1.12).sub(.06)))).mul(step(.001, u.dissolve)); col.addAssign(u.disCol.mul(dE).mul(5));
     col.assign(mix(col, u.emis.mul(fr.mul(1.8).add(.25)).add(base.mul(.35)), u.ghost));
-    return vec4(sane(col), 1);
+    return vec4(sane(throughAir(col, P)), 1);
   })();
-  m.mrtNode = mrt({ aux: vec4(normalView.xy, isFace ? ID.face : ID.body, positionView.z.negate()) });
+  m.mrtNode = mrt({ aux: gbuf(normalView, isFace ? ID.face : ID.body, positionView.z.negate()) });
   if (isFace) { // brows and lids sit over the fringe, as they are drawn
     const reg = vc.r.mul(12.75), pull = smoothstep(2.4, 2.6, reg).mul(float(1).sub(smoothstep(3.4, 3.6, reg))); void pull;
   }
@@ -74,8 +73,8 @@ export function inkMaterial(map: THREE.Texture) {
   m.positionNode = layered(positionLocal.add(normalize(normalLocal).mul(w)), vc);
   const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
   m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)).and(u.dissolve.lessThan(.02)).and(u.fade.greaterThan(dith.mul(.98).add(.01))).and(u.ghost.lessThan(.5));
-  m.colorNode = Fn(() => { const e = dot(ambient(vec3(0, 1, 0)).add(U.sunCol.mul(U.sunPow).mul(.35)), vec3(.333)); const c = mix(u.ink, t.rgb.mul(t.rgb).mul(.5), .45).mul(e.mul(.55).add(.06)); return vec4(mix(c, u.flash.rgb, u.flash.a.mul(.85)).add(u.glow.rgb.mul(u.glow.a).mul(.5)), 1); })();
-  m.mrtNode = mrt({ aux: vec4(normalView.xy, ID.body, positionView.z.negate()) });
+  m.colorNode = Fn(() => { const e = dot(ambient(vec3(0, 1, 0)).add(U.sunCol.mul(U.sunPow).mul(.35)), vec3(.333)); const c = mix(u.ink, t.rgb.mul(t.rgb).mul(.5), .45).mul(e.mul(.55).add(.06)); return vec4(throughAir(mix(c, u.flash.rgb, u.flash.a.mul(.85)).add(u.glow.rgb.mul(u.glow.a).mul(.5)), positionWorld), 1); })();
+  m.mrtNode = mrt({ aux: gbuf(normalView, ID.body, positionView.z.negate()) });
   return m;
 }
-void brush; void sin; void airAt; void faceDirection; void select;
+void brush; void sin;  void faceDirection; void select;

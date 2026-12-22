@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { figure, figuresInit, equip } from '../chars/figure'; import { CLIPS } from '../anim/animator';
-import { Pipeline, Quality } from '../render/pipeline'; import { U, applyMood, lights } from '../render/env'; import { makeSky, tower } from '../render/sky'; import { ID } from '../render/toon';
+import { Pipeline, Quality } from '../render/pipeline'; import { U, applyMood, lights } from '../render/env'; import { makeSky, skyInit, tower } from '../render/sky'; import { ID } from '../render/gbuf';
 import { Rain, drift } from '../render/weather'; import { Place } from '../world/place'; import { Mirror } from '../render/mirror';
 import { Fn, vec4, vec3, vec2, positionWorld, normalWorld, normalize, cameraPosition, mrt, normalView, positionView, float, mix, dot, smoothstep } from '../render/tsl'; import { ambient, lampLight } from '../render/lit'; import { brush, nz } from '../render/noise';
 const Q = new URLSearchParams(location.search);
@@ -8,7 +8,7 @@ export async function lab() {
   const canvas = document.querySelector('canvas')!; const r = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL: Q.has('gl') }); await r.init(); r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, .1, 900); const p = new Pipeline(r, scene, cam, (Q.get('quality') || 'high') as Quality);
   applyMood({ sun: [-140, 38], sunCol: 0xffe2b8, sunPow: 1.9, ambTop: 0x8fb4ff, ambBot: 0x6a5570, ambPow: .85, shade: 0x8a86d8, skyTop: 0x2f6fc4, skyMid: 0x8cc4ee, skyHor: 0xffe6c4, glow: 0xffc070, fog: 0xa9c4e6, fogSun: 0xffe0b0, fogDen: .012, cloud: .55 });
-  const sky = makeSky(); scene.add(sky);
+  await skyInit(); const sky = makeSky(); scene.add(sky);
   const g: any = new THREE.MeshBasicNodeMaterial(); g.colorNode = Fn(() => { const P = positionWorld, N = normalize(normalWorld.add(vec3(brush(P.xz.mul(.22)).rg.sub(.5).mul(.35), 0).xzy)), V = normalize(cameraPosition.sub(P)); const b = mix(vec3(.30, .36, .16), vec3(.5, .42, .24), smoothstep(.4, .6, nz(P.xz.mul(.05)).r)); const s = p.shadow.at(P, N), l = smoothstep(-.05, .5, dot(N, U.sunDir)).mul(s); const lamp = lampLight(P, N, V, float(0), float(.2), float(0), float(20)); return vec4(b.mul(mix(ambient(N).mul(U.shadeTint).mul(1.2), ambient(N).add(U.sunCol.mul(U.sunPow)), l).add(lamp.rgb)), 1); })(); g.mrtNode = mrt({ aux: vec4(normalView.xy, ID.env, positionView.z.negate()) });
   let place: Place | null = null; if (Q.has('wt')) { p.mirror = new Mirror(p.q.mirror); place = await Place.load(Q.get('wt')!, p.shadow, { grass: p.q.grass }); scene.add(place.root); (p.mirror as any).on = place.waterY > -900; if (place.water) (p.mirror as any).hide.push(place.water); if (Q.has('mood')) { const M = (await import('../world/moods')).MOODS[Q.get('mood')!]; applyMood(M); if (M.exposure) (p.u.exposure as any).value = M.exposure; } if (Q.has('rain')) { const rn = new Rain(p.aux, place.hTex, (place as any).ext, place.waterY); rn.set(+Q.get('rain')!); p.fx.add(rn.mesh); } if (Q.has('drift')) scene.add(drift(JSON.parse(Q.get('drift')!))); }
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), g); if (!place) scene.add(ground);

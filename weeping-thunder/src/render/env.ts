@@ -7,8 +7,8 @@ export const MAX_LIGHTS = 8;
 export const U = {
   time: uniform(0), realTime: uniform(0),
   sunDir: V3(.4, .7, .5), sunCol: C(0xffffff), sunPow: uniform(2.4),
-  ambTop: C(0x88aaff), ambBot: C(0x443355), ambPow: uniform(.8), shadeTint: C(0x5a5fb0),
-  skyTop: C(0x2255aa), skyMid: C(0x88bbee), skyHor: C(0xffddbb), skyGlow: C(0xffcc88), stars: uniform(0), cloud: uniform(.5), cloudLit: C(0xffffff), cloudDark: C(0x8899bb),
+  ambTop: C(0x88aaff), ambBot: C(0x443355), ambPow: uniform(.8), shadeTint: C(0x5a5fb0), /** the hue of shade alone, at the brightness of white */ shadeN: C(0xffffff), cloudSh: uniform(0),
+  skyTop: C(0x2255aa), skyMid: C(0x88bbee), skyHor: C(0xffddbb), skyGlow: C(0xffcc88), stars: uniform(0), cloud: uniform(.5), /** how much heaped cloud stands round the horizon */ heap: uniform(0), cloudLit: C(0xffffff), cloudDark: C(0x8899bb),
   fogCol: C(0x99aacc), fogSun: C(0xffddaa), fogDen: uniform(.012), fogBase: uniform(0), fogFall: uniform(.12), fogStart: uniform(4), fogMax: uniform(1), rays: uniform(1),
   wind: uniform(new THREE.Vector4(1, 0, .5, 0)), wet: uniform(0), snow: uniform(0), rain: uniform(0),
   hero: uniform(new THREE.Vector4(0, 0, 0, .6)), bend: uniformArray(Array.from({ length: 6 }, () => new THREE.Vector4(0, -99, 0, 0)), 'vec4'),
@@ -23,18 +23,19 @@ export const U = {
 export type Mood = {
   sun: [number, number]; sunCol: number; sunPow: number; ambTop: number; ambBot: number; ambPow: number; shade: number;
   skyTop: number; skyMid: number; skyHor: number; glow: number; moss?: number; puddle?: number; lampK?: number; stars?: number; cloud?: number; cloudLit?: number; cloudDark?: number;
-  fog: number; fogSun: number; fogDen: number; fogBase?: number; fogFall?: number; fogStart?: number; fogMax?: number; rays?: number;
+  cloudSh?: number; heap?: number; fog: number; fogSun: number; fogDen: number; fogBase?: number; fogFall?: number; fogStart?: number; fogMax?: number; rays?: number;
   fill?: number; fillPow?: number; rim?: number; rimPow?: number; wind?: number; wet?: number; snow?: number; exposure?: number;
-  grade?: { sat?: number; con?: number; lift?: number; gain?: number; tint?: number; vig?: number; bloom?: number; bloomTh?: number };
+  grade?: { sat?: number; con?: number; lift?: number; gain?: number; tint?: number; vig?: number; bloom?: number; bloomTh?: number; /** local exposure: how far dark places open, bright ones close, and fine contrast is pushed */ shadows?: number; highs?: number; detail?: number };
 };
 const _c = new THREE.Color();
 const moodCols: [keyof Mood, keyof typeof U][] = [['sunCol', 'sunCol'], ['ambTop', 'ambTop'], ['ambBot', 'ambBot'], ['shade', 'shadeTint'], ['skyTop', 'skyTop'], ['skyMid', 'skyMid'], ['skyHor', 'skyHor'], ['glow', 'skyGlow'], ['fog', 'fogCol'], ['fogSun', 'fogSun'], ['cloudLit', 'cloudLit'], ['cloudDark', 'cloudDark'], ['fill', 'fill'], ['rim', 'rimCol']];
-const moodNums: [keyof Mood, keyof typeof U, number][] = [['sunPow', 'sunPow', 2], ['ambPow', 'ambPow', .8], ['stars', 'stars', 0], ['cloud', 'cloud', .5], ['fogDen', 'fogDen', .01], ['fogBase', 'fogBase', 0], ['fogFall', 'fogFall', .1], ['fogStart', 'fogStart', 4], ['fogMax', 'fogMax', 1], ['rays', 'rays', 1], ['fillPow', 'fillPow', .25], ['rimPow', 'rimPow', 1], ['wet', 'wet', 0], ['snow', 'snow', 0], ['moss', 'moss', 0], ['puddle', 'puddle', 0], ['lampK', 'lampK', 1]];
+const moodNums: [keyof Mood, keyof typeof U, number][] = [['sunPow', 'sunPow', 2], ['ambPow', 'ambPow', .8], ['stars', 'stars', 0], ['cloud', 'cloud', .5], ['fogDen', 'fogDen', .01], ['fogBase', 'fogBase', 0], ['fogFall', 'fogFall', .1], ['fogStart', 'fogStart', 4], ['fogMax', 'fogMax', 1], ['rays', 'rays', 1], ['fillPow', 'fillPow', .25], ['rimPow', 'rimPow', 1], ['wet', 'wet', 0], ['snow', 'snow', 0], ['moss', 'moss', 0], ['puddle', 'puddle', 0], ['lampK', 'lampK', 1], ['cloudSh', 'cloudSh', 0], ['heap', 'heap', 0]];
 const DEF: any = { cloudLit: 0xffffff, cloudDark: 0x8899bb, fill: 0xffffff, rim: 0xffffff };
 /** Move the world toward a mood; k = 1 sets it at once. */
 export function applyMood(m: Mood, k = 1) {
   for (const [a, b] of moodCols) (U[b] as any).value.lerp(_c.set((m[a] ?? DEF[a]) as number), k);
   for (const [a, b, d] of moodNums) { const u = U[b] as any; u.value += (((m[a] as number) ?? d) - u.value) * k; }
+  const s = (U.shadeTint as any).value as THREE.Color, l = Math.max(.02, s.r * .3 + s.g * .59 + s.b * .11); (U.shadeN as any).value.setRGB(Math.min(2.2, s.r / l), Math.min(2.2, s.g / l), Math.min(2.2, s.b / l));
   const az = m.sun[0] * Math.PI / 180, el = m.sun[1] * Math.PI / 180;
   const d = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
   (U.sunDir as any).value.lerp(d, k).normalize();

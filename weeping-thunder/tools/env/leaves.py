@@ -24,15 +24,48 @@ def sakura(d, c, a, v, k):
     R = r.uniform(24, 36); col = tuple(int(255 * x) for x in (min(1, .74 + v * .30), .44 + v * .50, .56 + v * .42)) + (255,); 
     for i in range(5): b = a + i * T / 5; e = (c[0] + np.cos(b) * R * .62, c[1] + np.sin(b) * R * .62); d.ellipse([e[0] - R * .48, e[1] - R * .48, e[0] + R * .48, e[1] + R * .48], fill=col)
     d.ellipse([c[0] - R * .2, c[1] - R * .2, c[0] + R * .2, c[1] + R * .2], fill=(214, 84, 120, 255))
-def conifer():
+def arc(p, a, L, bend, n=8): return [(p[0] + np.cos(a + bend * u * .5) * L * u, p[1] + np.sin(a + bend * u * .5) * L * u) for u in np.linspace(0, 1, n)]
+def ribbon(d, P, w0, w1, col): P = np.array(P); D = np.gradient(P, axis=0); D /= np.maximum(np.linalg.norm(D, axis=1, keepdims=True), 1e-6); Nn = np.stack([-D[:, 1], D[:, 0]], 1); w = np.linspace(w0, w1, len(P))[:, None] / 2; d.polygon([tuple(q) for q in np.concatenate([P + Nn * w, (P - Nn * w)[::-1]])], fill=col)
+def bough(k0=0, count=15):
+    """One bough of a cedar seen from above, foot at the bottom: side sprays hung with thick strokes of needles, dark ones first."""
+    im = Image.new('RGBA', (S, S)); d = ImageDraw.Draw(im); prof = lambda t: 1.42 * (t + .05) ** .30 * (1 - t) ** .92
+    ribbon(d, arc((S * .5, S * .995), -np.pi / 2, S * .92, .05), 26, 6, g(.30, (1.1, .9, .72)))
+    for layer in range(4):
+        for i in range(count):
+            t = (i + .5 + r.uniform(-.25, .25)) / count; x, y = S * .5 + r.normal() * 5, S * (.985 - .90 * t); Lb = S * .47 * prof(t) * r.uniform(.84, 1.08) * (1 - .07 * layer)
+            for sg in ((-1, 1) if (i + layer) % 2 else (1, -1)):
+                a = -np.pi / 2 + sg * (1.12 - .52 * t + r.normal() * .06); P = arc((x, y), a, Lb, sg * .42, 12); m = max(3, int(Lb / 26))
+                if layer == 1: ribbon(d, P, 9, 3, g(.34, (1.1, .92, .75)))
+                for j in range(m):
+                    u = (j + .4) / m; q = P[min(11, int(u * 11))]; q2 = P[min(11, int(u * 11) + 1)]; b = np.arctan2(q2[1] - q[1], q2[0] - q[0]) if q2 != q else a; v = [.20, .38, .56, .74][layer] + .20 * u * (layer > 0) + r.normal() * .04; l = (86 - 40 * u) * (1 - .35 * t) * r.uniform(.8, 1.2)
+                    if layer == 3 and r.uniform() < .55: continue
+                    for s2 in (-1, 1): poly(d, q, b + s2 * (.62 - .25 * u) + r.normal() * .13, l, [30, 26, 21, 15][layer] * (1 - .3 * t), LONG, g(v * (1.0 if s2 * sg > 0 else .88)))
+                    if j == m - 1: poly(d, q, b, l * 1.1, [28, 24, 19, 14][layer], LONG, g(v * 1.06))
+    return im
+def fit(im, k): o = Image.new('RGBA', (S, S)); w = int(S * k); o.paste(im.resize((w, S), Image.LANCZOS), ((S - w) // 2, 0)); return o
+def fern():
+    im = Image.new('RGBA', (S, S)); d = ImageDraw.Draw(im); n = 13
+    for i in range(n):
+        k = i / (n - 1); sd = r.uniform(-1, 1) if i > 3 else [-1, 1, -.5, .5][i]; a = -np.pi / 2 + sd * 1.05; L = S * r.uniform(.66, .90) * (1 - .18 * abs(sd)); P = arc((S * .5 + sd * 26, S * .99), a, L, sd * 1.25, 26); v = .28 + .62 * k; ribbon(d, P, 11, 3, g(v * .8))
+        for j in range(3, 26): u = j / 25; q = P[j]; q0 = P[j - 1]; b = np.arctan2(q[1] - q0[1], q[0] - q0[0]); l = 118 * np.sin(np.pi * min(1, u * .86 + .12)) ** .8 * (1 - .25 * u) + 8; [poly(d, q, b + s2 * 1.12 + r.normal() * .05, l, 25, LONG, g(v * (1. if s2 < 0 else .86) + .1 * u)) for s2 in (-1, 1)]
+    return im
+def wild():
+    im = Image.new('RGBA', (S, S)); d = ImageDraw.Draw(im); cols = [(255, 250, 240), (255, 214, 92), (150, 140, 255), (255, 168, 190), (250, 246, 236)]
+    for i in range(46): x = S * (.5 + r.normal() * .17); a = -np.pi / 2 + r.normal() * .38; ribbon(d, arc((x, S), a, S * r.uniform(.30, .62), r.normal() * .8), r.uniform(11, 17), 1, (int(52 + 50 * i / 46), int(98 + 74 * i / 46), int(44 + 20 * i / 46), 255))
+    for i in range(15):
+        x = S * (.5 + r.uniform(-.27, .27)); a = -np.pi / 2 + r.normal() * .16; P = arc((x, S), a, S * r.uniform(.46, .86), r.normal() * .5); ribbon(d, P, 8, 5, (84, 132, 60, 255)); c = P[-1]; col = cols[int(r.integers(0, 5))]; R = r.uniform(42, 62); m = int(r.integers(6, 10)); sq = r.uniform(.55, .95); a0 = r.uniform(0, T)
+        for j in range(m): b = a0 + j * T / m; e = (c[0] + np.cos(b) * R * .62, c[1] + np.sin(b) * R * .62 * sq); k = .84 + .16 * (np.sin(b) < 0); d.ellipse([e[0] - R * .34, e[1] - R * .30 * sq - 3, e[0] + R * .34, e[1] + R * .30 * sq + 3], fill=tuple(int(q * k) for q in col) + (255,))
+        d.ellipse([c[0] - R * .24, c[1] - R * .22 * sq, c[0] + R * .24, c[1] + R * .22 * sq], fill=(236, 170, 50, 255))
+    return im
+def susuki():
     im = Image.new('RGBA', (S, S)); d = ImageDraw.Draw(im)
-    for layer in range(3):
-        for i in range(17):
-            t = i / 16; x = S * .5; y = S * (.94 - .86 * t); L = S * .43 * (1 - t) ** .7 + 40
-            for sg in (-1, 1):
-                a = -np.pi / 2 + sg * (1.18 - .35 * t) + r.normal() * .06; n = int(L / 13)
-                for j in range(n): u = j / n; p = (x + np.cos(a) * L * u, y + np.sin(a) * L * u + 30 * u * u); v = .30 + layer * .20 + .24 * u; [poly(d, p, a + s2 * .75 + r.normal() * .1, 58 * (1 - u * .5), 11, LONG, g(v)) for s2 in (-1, 1)]
-    d.line([(S * .5, S * .97), (S * .5, S * .1)], fill=g(.35), width=10); return im
+    for i in range(40): k = i / 39; sd = r.normal() * .5; ribbon(d, arc((S * .5 + r.normal() * 60, S), -np.pi / 2 + sd * .55, S * r.uniform(.45, .85), sd * 2.0), r.uniform(12, 18), 1, tuple(int(q * (.55 + .5 * k)) for q in (150, 142, 78)) + (255,))
+    for i in range(13):
+        sd = r.uniform(-1, 1); P = arc((S * .5 + sd * 70, S), -np.pi / 2 + sd * .30, S * r.uniform(.60, .80), sd * .55, 14); ribbon(d, P, 9, 6, (176, 156, 96, 255)); e = P[-1]; a = np.arctan2(P[-1][1] - P[-2][1], P[-1][0] - P[-2][0]); bend = (1 if sd > 0 else -1) * r.uniform(.5, 1.1); Q = arc(e, a, S * r.uniform(.17, .24), bend, 16)
+        for ly in range(3):
+            for j, q in enumerate(Q[:-1]):
+                u = j / 15; b = np.arctan2(Q[j + 1][1] - q[1], Q[j + 1][0] - q[0]); v = [.62, .84, 1.][ly] * r.uniform(.94, 1.05); [ribbon(d, arc(q, b + s2 * r.uniform(.18, .55), (88 - 46 * u) * r.uniform(.8, 1.1), -s2 * .5, 5), 10 - ly * 2, 2, (int(min(255, 248 * v)), int(min(255, 232 * v)), int(min(255, 204 * v)), 255)) for s2 in (-1, 1)]
+    return im
 def bamboo(d, c, a, v, k): poly(d, c, np.pi / 2 + r.normal() * .55, r.uniform(190, 290), r.uniform(26, 40), LONG, g(v), g(v * .8))
 def hydrangea():
     im = Image.new('RGBA', (S, S)); d = ImageDraw.Draw(im)
@@ -59,13 +92,13 @@ def tuft():
         for u in np.linspace(0, 1, 9): px = x + np.sin(a) * L * u + np.sign(a) * 110 * u * u * abs(a); py = S - np.cos(a) * L * u; P.append((px - w * (1 - u), py)); Q.append((px + w * (1 - u), py))
         d.polygon(P + Q[::-1], fill=g(.30 + .6 * k))
     return im
-cells = [cluster(broad, 120, .40, .26, 1.), cluster(momiji, 150, .41, .26, 1.), cluster(sakura, 330, .42, .1, 1.), conifer(), cluster(bamboo, 80, .34), hydrangea(), lily(), tuft()]
+cells = [cluster(broad, 120, .40, .26, 1.), cluster(momiji, 150, .41, .26, 1.), cluster(sakura, 330, .42, .1, 1.), bough(), cluster(bamboo, 80, .34), hydrangea(), lily(), tuft(), fit(fern(), .84), fit(wild(), .86), bough(1, 11), fit(susuki(), .84)]
 def bleed(im):
     a = np.asarray(im.resize((512, 512), Image.LANCZOS)).astype(np.float32); w = a[..., 3:] / 255; c = a[..., :3] * w; cur, cw = c.copy(), w.copy()
     for k in (2, 6, 20, 60):
         fc = np.stack([gaussian_filter(c[..., q], k) for q in range(3)], -1); fw = gaussian_filter(w[..., 0], k)[..., None]; m = cw < .02; cur = np.where(m, fc, cur); cw = np.where(m, fw, cw)
     return Image.fromarray(np.clip(cur / np.maximum(cw, 1e-4), 0, 255).astype(np.uint8)), Image.fromarray(a[..., 3].astype(np.uint8))
-A = Image.new('RGB', (2048, 1024)); M = Image.new('L', (2048, 1024))
+A = Image.new('RGB', (2048, 1536)); M = Image.new('L', (2048, 1536))
 for i, c in enumerate(cells): x, m = bleed(c); A.paste(x, (512 * (i % 4), 512 * (i // 4))); M.paste(m, (512 * (i % 4), 512 * (i // 4)))
 A.save(OUT, quality=88, method=6); M.save(OUT.replace('.webp', '_a.webp'), quality=88, method=6); print(os.path.getsize(OUT) // 1024, 'KB')
-if len(sys.argv) > 1: b = Image.new('RGB', A.size, (90, 100, 130)); b.paste(A, (0, 0), M); b.resize((1400, 700)).save(sys.argv[1])
+if len(sys.argv) > 1: b = Image.new('RGB', A.size, (90, 100, 130)); b.paste(A, (0, 0), M); b.resize((1600, 1200)).save(sys.argv[1])

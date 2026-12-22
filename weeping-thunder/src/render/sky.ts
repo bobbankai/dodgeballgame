@@ -1,29 +1,37 @@
-// The sky: painted gradient, sun and glow, stars, and banked clouds with lit rims.
+// The sky: a painted gradient, stars, sun or black sun, a deck of broken cloud overhead and heaped clouds round the
+// horizon. The clouds were marched offline and hold how they look lit from six sides; the sun of the moment mixes them.
 import * as THREE from 'three/webgpu';
-import { Fn, vec2, vec3, vec4, float, positionWorld, cameraPosition, normalize, dot, mix, smoothstep, saturate, max, pow, mrt, abs, floor, fract, sin, uniform, positionLocal, If, atan } from './tsl';
-import { U } from './env'; import { sane, nz, hash12 } from './noise'; import { ID } from './toon';
-export const eclipse = uniform(0);
+import { Fn, vec2, vec3, vec4, float, positionWorld, cameraPosition, normalize, dot, mix, smoothstep, saturate, max, pow, mrt, abs, floor, fract, sin, uniform, atan, texture, step, length, asin } from './tsl';
+import { U } from './env'; import { sane, nz, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf';
+export const eclipse = uniform(0), tower = uniform(0);
+const T: Record<string, any> = {}; let ready = false;
+export async function skyInit() {
+  if (ready) return; ready = true;
+  await Promise.all(['heap_a', 'heap_b', 'deck_a', 'deck_b'].map(async n => { const r = await fetch(`./env/sky_${n}.webp`); if (!r.ok) throw new Error('sky ' + r.status); const b = await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); const t = new THREE.Texture(b as any); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = n[0] === 'h' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = n[0] === 'h' ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.generateMipmaps = n[0] !== 'h'; t.anisotropy = n[0] === 'h' ? 1 : ANISO(8); t.needsUpdate = true; T[n] = t; }));
+}
 export const skyColor = Fn(([rd]: any) => {
   const y = rd.y.toVar(), s = dot(rd, U.sunDir).toVar();
   const c = mix(U.skyHor, U.skyMid, smoothstep(-.02, .22, y)).toVar(); c.assign(mix(c, U.skyTop, smoothstep(.12, .75, y))); c.assign(mix(c, U.fogCol, smoothstep(.02, -.12, y)));
   c.addAssign(U.skyGlow.mul(pow(saturate(s), 5).mul(.32).add(pow(saturate(s), 48).mul(.5))));
   return c;
 });
-/** Clouds as a painter lays them: heaped masses built from round puffs, a lit side, a blue-violet underside. rgb + cover */
-const heap = (q: any) => nz(q).r.mul(.56).add(float(1).sub(nz(q.mul(2.9).add(.31)).a).mul(.24)).add(float(1).sub(nz(q.mul(6.7).add(.13)).a).mul(.13)).add(float(1).sub(nz(q.mul(15.3)).a).mul(.07));
-export const tower = uniform(0);
+const pick = (k: any, a: any, b: any) => mix(b, a, step(0, k)); // which of two opposite sides the light is on
+/** Shade, body, and lit side, with the step between them kept a little hard, as gouache dries. */
+const wash = (L: any) => { const l = saturate(L).toVar(), mid = mix(U.cloudDark, U.cloudLit, .56); const t = smoothstep(.10, .46, l), h = smoothstep(.44, .86, l); return mix(mix(U.cloudDark, mid, t), U.cloudLit.mul(U.sunPow.mul(.30).add(.95)), h); };
+/** rgb + cover */
 export const cloudAt = Fn(([rd]: any) => {
-  const y = max(rd.y.add(.09), .03), w = vec2(U.time.mul(.0014), U.time.mul(.0006));
-  const q = rd.xz.div(y).mul(.062).add(w).toVar(); q.addAssign(nz(q.mul(2.3)).rg.sub(.5).mul(.018));
-  const d = heap(q).toVar(), d2 = heap(q.add(U.sunDir.xz.mul(.020)));
-  const th = float(.86).sub(U.cloud.mul(.42)); const cov = smoothstep(th, th.add(.07), d).mul(smoothstep(-.01, .10, rd.y)).toVar();
-  const core = smoothstep(th, th.add(.26), d).toVar(), li = saturate(d.sub(d2).mul(4.2).add(.62).sub(core.mul(.42))).toVar();
-  // towers on the horizon: the great white clouds of late summer
-  const az = atan(rd.x, rd.z).div(6.28318), tq = vec2(az.mul(3).add(w.x.mul(.3)), rd.y.mul(.62)).toVar(); const te = heap(tq.mul(1.2)).toVar(), th2 = nz(vec2(az.mul(3), .37)).r; const top = th2.mul(.62).sub(.12).toVar();
-  const td = te.sub(smoothstep(0, 1, rd.y.div(max(top, .02))).mul(.62)).toVar(), tc = smoothstep(.10, .16, td).mul(tower).mul(smoothstep(-.03, .02, rd.y)).toVar(); const tl = saturate(te.sub(heap(tq.mul(1.2).add(vec2(U.sunDir.x.mul(rd.z).sub(U.sunDir.z.mul(rd.x)).mul(.016), .014)))).mul(4.4).add(.62)).toVar();
-  li.assign(mix(li, tl, tc)); core.assign(mix(core, .45, tc)); cov.assign(max(cov, tc));
-  const s = pow(saturate(dot(rd, U.sunDir)), 7); const three = smoothstep(.12, .45, li).mul(.5).add(smoothstep(.45, .8, li).mul(.5));
-  const col = mix(U.cloudDark, U.cloudLit, three).add(U.skyGlow.mul(s).mul(float(1).sub(core)).mul(1.1)); return vec4(mix(col, U.skyHor, smoothstep(.16, .0, rd.y).mul(.5)), cov);
+  const S = U.sunDir, s = saturate(dot(rd, S)).toVar(), fr = nz(rd.xz.mul(5.3).add(rd.y.mul(7.1))).toVar();
+  // the deck: a sheet of cloud on a plane above, drifting
+  const q = rd.xz.div(max(rd.y.add(.085), .03)).mul(.26).add(vec2(U.time.mul(.0011), U.time.mul(.0004))).toVar(); q.addAssign(fr.rg.sub(.5).mul(.012)); const da = texture(T.deck_a, q).toVar(), db = texture(T.deck_b, q).toVar();
+  const dl = pick(S.x, da.r, da.b).mul(S.x.mul(S.x)).add(pick(S.z, db.r, db.b).mul(S.z.mul(S.z))).add(da.g.mul(S.y.mul(S.y))).toVar(), th = mix(float(.92), float(-.30), smoothstep(.25, 1, U.cloud)); const thick = db.g.add(fr.g.sub(.5).mul(.10)).toVar();
+  const dc = smoothstep(th, th.add(.34), thick).mul(smoothstep(-.02, .10, rd.y)).toVar(); const veil = float(1).sub(dc.mul(dc)); const col = wash(dl.mul(.9).add(veil.mul(.22)).sub(thick.mul(.10))).toVar(); col.addAssign(U.skyGlow.mul(pow(s, 7)).mul(veil.mul(.9).add(.12)));
+  col.assign(mix(col, U.skyHor, smoothstep(.17, .0, rd.y).mul(.55))); const cov = dc.toVar();
+  // the heaps: a panorama of half the horizon, seen twice round
+  const az = atan(rd.x, rd.z), el = asin(rd.y.clamp(-1, 1)).mul(180 / Math.PI); const uv = vec2(az.div(Math.PI).add(U.time.mul(.00016)), float(1).sub(el.add(2).div(60))).toVar(); uv.addAssign(fr.gr.sub(.5).mul(vec2(.0022, .0050)));
+  const ha = texture(T.heap_a, uv).level(0).toVar(), hb = texture(T.heap_b, uv).level(0).toVar(); const hz = length(rd.xz).max(1e-3), eaz = vec2(rd.z, rd.x.negate()).div(hz); const a = dot(S.xz, eaz).toVar(), c = dot(S, rd).toVar(), b2 = max(float(1).sub(a.mul(a)).sub(c.mul(c)), 0).toVar();
+  const hl = pick(a, ha.r, ha.b).mul(a.mul(a)).add(ha.g.mul(b2)).add(pick(c, hb.r, hb.b).mul(c.mul(c))).toVar(); const amt = max(tower, U.heap), ht = mix(float(1.05), float(.30), amt).toVar(); const hc = smoothstep(ht, ht.add(.22), hb.g.add(fr.g.sub(.5).mul(.08))).mul(step(-2, el)).mul(smoothstep(58, 50, el)).mul(smoothstep(0, .2, amt)).toVar();
+  const hcol = wash(hl.mul(1.12).add(ha.g.mul(.16)).sub(.06)).toVar(); hcol.addAssign(U.skyGlow.mul(pow(s, 9)).mul(hb.r.mul(1.1).add(float(1).sub(hb.g).mul(.8)))); hcol.assign(mix(hcol, U.skyHor, smoothstep(13, -1, el).mul(.62)));
+  col.assign(mix(col, hcol, hc)); cov.assign(max(cov, hc)); return vec4(col, cov);
 });
 export function makeSky() {
   const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.BackSide; m.depthWrite = false; m.name = 'sky';
@@ -33,15 +41,14 @@ export function makeSky() {
     const g = rd.xz.div(abs(rd.y).add(.55)).mul(62).toVar(), id = floor(g), h = hash12(id).toVar(), f = fract(g).sub(.5).sub(vec2(hash12(id.add(7.1)), hash12(id.add(3.7))).sub(.5).mul(.6));
     const st = smoothstep(.085, .0, f.length()).mul(smoothstep(.72, 1, h)).mul(sin(U.time.mul(h.mul(3).add(.6)).add(h.mul(90))).mul(.35).add(.75)); const milk = pow(nz(rd.xz.mul(.35).add(rd.y.mul(.2))).r, 2.2).mul(smoothstep(.5, .0, abs(rd.x.mul(.6).add(rd.z.mul(.5)).add(rd.y.mul(-.15)))));
     c.addAssign(U.stars.mul(smoothstep(-.02, .25, rd.y)).mul(st.mul(1.5).mul(mix(vec3(.7, .85, 1), vec3(1, .85, .7), fract(h.mul(17)))).add(milk.mul(vec3(.20, .22, .42)))));
-    const disc = smoothstep(.99945, .99972, s); c.addAssign(U.sunCol.mul(U.sunPow).mul(disc).mul(3).mul(float(1).sub(eclipse)));
-    const cl = cloudAt(rd).toVar(); c.assign(mix(c, cl.rgb, cl.a.mul(.95)));
+    const cl = cloudAt(rd).toVar(), open = float(1).sub(cl.a).toVar(); c.assign(mix(c, cl.rgb, cl.a));
+    const disc = smoothstep(.99945, .99972, s); c.addAssign(U.sunCol.mul(U.sunPow).mul(disc.mul(3).add(smoothstep(.985, 1, s).mul(.35))).mul(float(1).sub(eclipse)).mul(open.mul(open)));
     // black sun: a hole in the sky with a torn corona
     const an = rd.sub(U.sunDir), r = an.length().toVar(); const tear = nz(vec2(an.x.div(r.add(.001)), an.y.div(r.add(.001))).mul(.35).add(U.time.mul(.01))).r;
-    const cor = pow(saturate(float(1).sub(r.sub(.095).div(tear.mul(.32).add(.05)))), 2.2).mul(step1(r, .092)); c.addAssign(eclipse.mul(cor).mul(U.skyGlow).mul(2.4)); c.assign(mix(c, vec3(.004, 0, .01), eclipse.mul(smoothstep(.0975, .0935, r))));
+    const cor = pow(saturate(float(1).sub(r.sub(.095).div(tear.mul(.32).add(.05)))), 2.2).mul(smoothstep(.092, .094, r)); c.addAssign(eclipse.mul(cor).mul(U.skyGlow).mul(2.4)); c.assign(mix(c, vec3(.004, 0, .01), eclipse.mul(smoothstep(.0975, .0935, r))));
     c.addAssign(U.flashCol.mul(U.flash).mul(cl.a.mul(.5).add(.12)));
     return vec4(sane(c), 1);
   })();
-  m.mrtNode = mrt({ aux: vec4(0, 0, ID.env, 5000) });
+  m.mrtNode = mrt({ aux: gbuf(vec2(0), ID.env, float(5000)) });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 24), m); mesh.frustumCulled = false; mesh.renderOrder = -10; mesh.onBeforeRender = (_r, _s, cam) => { mesh.position.setFromMatrixPosition(cam.matrixWorld); mesh.updateMatrixWorld(); }; return mesh;
 }
-const step1 = (r: any, e: number) => smoothstep(e, e + .002, r); void positionLocal; void If;
