@@ -331,6 +331,7 @@ export const LINES: Record<string, Line> = {
   f16: ['K', 'It was sunny, Hina.', 'tearsmile'],
   // ---------------------------------------------------------------- in the middle of it
   k_light: ['K', 'Hah!'], k_heavy: ['K', 'Haaah!'], k_hurt: ['K', 'Ngh!'], k_f1: ['K', 'Thread of Rain!'], k_f2: ['K', 'Scattering Leaves!'], k_f3: ['K', 'Drum of Heaven!'], k_ult: ['K', 'Weeping Thunder!'],
+  k_art1: ['K', 'Be still, rain.', 'calm'], k_art2: ['K', 'A thousand threads. I remember every one.', 'calm'], k_art3: ['K', 'Go on. Ride the wind home.', 'resolve'], k_art4: ['K', 'Let the sky fall!', 'shout'],
   sh_p2: ['S', 'Where are you? It\'s dark. It\'s so dark. Where are you?'], sh_t1: ['S', 'Come under. Come under!'],
   ts_p2: ['T', 'Keep your eyes on me. Everyone always looks away before the end.'], ts_p3: ['T', 'Not yet! It isn\'t finished! Please, it isn\'t finished!'],
   mi_p2: ['M', 'This train does not arrive. As long as it doesn\'t arrive, no one has to say goodbye.'], mi_p3: ['M', 'Please stay in your seats. Please. Please stay.'],

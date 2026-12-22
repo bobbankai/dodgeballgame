@@ -18,6 +18,8 @@ export const skyColor = Fn(([rd]: any) => {
 const pick = (k: any, a: any, b: any) => mix(b, a, step(0, k)); // which of two opposite sides the light is on
 /** Shade, body, and lit side, with the step between them kept a little hard, as gouache dries. */
 const wash = (L: any) => { const l = saturate(L).toVar(), mid = mix(U.cloudDark, U.cloudLit, .56); const t = smoothstep(.06, .50, l), h = smoothstep(.40, .92, l); return mix(mix(U.cloudDark, mid, t), U.cloudLit.mul(U.sunPow.mul(.30).add(.95)), h); };
+/** How the painted sheet of cloud takes light from the side, 0..1, and how thick it is; for clouds seen from above. */
+export const deckSide = (q: any, S: any, l: any) => { const a = texture(T.deck_a, q).level(l).toVar(), b = texture(T.deck_b, q).level(l).toVar(), k = S.xz.mul(S.xz).div(dot(S.xz, S.xz)); return vec2(pick(S.x, a.r, a.b).mul(k.x).add(pick(S.z, b.r, b.b).mul(k.y)), b.g); };
 /** rgb + cover */
 export const cloudAt = Fn(([rd]: any) => {
   const S = U.sunDir, s = saturate(dot(rd, S)).toVar(), fr = nz(rd.xz.mul(5.3).add(rd.y.mul(7.1))).toVar();

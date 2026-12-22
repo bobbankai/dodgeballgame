@@ -1,5 +1,5 @@
 // What every chapter leans on: beats that can be started from cold, things to touch, boss duels, memories, and letters nobody sent.
-import * as THREE from 'three/webgpu'; import type { Game } from '../game/game'; import type { Hud } from '../ui/hud'; import { Stage, V, V3 } from './stage'; import { makeBoss, Boss } from '../game/bosses'; import { bell, rainDoll, paperTag } from '../chars/props'; import { eclipse, tower } from '../render/sky'; import { K } from '../fx/fx'; import { sheathed } from '../chars/figure';
+import * as THREE from 'three/webgpu'; import type { Game } from '../game/game'; import type { Hud } from '../ui/hud'; import { Stage, V, V3 } from './stage'; import { makeBoss, Boss } from '../game/bosses'; import { bell, rainDoll, paperTag } from '../chars/props'; import { eclipse, tower } from '../render/sky'; import { K } from '../fx/fx'; import { sheathed } from '../chars/figure'; import { ARTS, type Art } from '../game/arts';
 export type Look = { place: string; mood: string; rain?: number; drift?: any[]; amb?: string | null; music?: string | null; tower?: number; eclipse?: number };
 export type Beat = { id: string; at: string; look: Look; /** put the world right when a story is picked up here */ cold?: (c: Ctx) => Promise<void> | void; run: (c: Ctx, cold: boolean) => Promise<void> };
 export type Chapter = { n: string; k: string; t: string; q: string; beats: Beat[]; unlock?: string[] };
@@ -38,7 +38,7 @@ export class Ctx {
   // ------------------------------------------------------------------ before
   /** A memory: white, then somewhere that is gone. */
   async memory(l: Look, fn: () => Promise<void>) { const g = this.g, st = this.st, p = g.player; await st.scene(async () => { g.fade(1, 1.1, 0xffffff); await st.wait(1.3); g.audio.ambient(null); st.clear(); this.clear(); p.fig.show(false); st.canSkip = true; await this.look(l); p.pos.set(0, -30, 0); p.fixedY = -30; g.fade(0, 1.6, 0xffffff); g.sfx('memory'); await fn(); g.fade(1, 1.2, 0xffffff); await st.wait(1.4); }, { keep: true }); st.clear(); p.fixedY = null; p.fig.show(true); st.skipping = false; g.fadeV = g.fadeTo = 1; }
-  async unlock(f: 'f1' | 'f2' | 'f3' | 'ult', k: string, t: string, h: string) { const g = this.g, p = g.player; p.unlocked[f] = true; if (f === 'ult') p.storm = 100; else { p.form = f; p.thunder = 100; } g.sfx('unlock'); this.hud.calli(k, t); this.hud.hint('un' + f, h, 9); }
+  async unlock(f: 'f1' | 'f2' | 'f3' | 'ult', k: string, t: string, h: string) { const g = this.g, p = g.player; p.unlocked[f] = true; p.storm = 100; if (f !== 'ult') { p.form = f; p.thunder = 100; } g.sfx('unlock'); this.hud.calli(k, t); this.hud.hint('un' + f, h, 9); if (f !== 'ult') g.wait(9.6).then(() => { if (!p.arts.seen.has(A[0] as Art)) this.hud.hint('art' + f, `It hid a great Form too. When the ring is full, {ult}: ${A[1].t}`, 8); }).catch(() => {}); const A = Object.entries(ARTS).find(q => q[1].need === f)!; }
 }
 export type Letter = { id: string; ch: number; place: string; at: string; x: number; z: number; to: string; t: string };
 /** Words found on the road. Read, not spoken. */

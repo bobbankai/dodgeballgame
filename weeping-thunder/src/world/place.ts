@@ -17,8 +17,8 @@ export class Place {
     for (const l of H.lamps) this.lamps.push(lights.add(new THREE.Vector3().fromArray(l.p), l.c, l.w, l.r, { baked: 1, flicker: .12 }));
     if (H.walk) { const w = H.walk; this.walk = { ...w, h: new Uint16Array(B, w.h, w.nx * w.nz), r: new Uint16Array(B, w.r, w.nx * w.nz) }; this.roofs(H, B); }
   }
-  private lo: Float32Array | null = null; private hi: Float32Array | null = null;
-  /** Roofs as the eye meets them: the lowest and highest point over each cell. Cords, lanterns and curtains are too small to matter. */
+  private lo: Float32Array | null = null; private hi: Float32Array | null = null; private tiny: Uint8Array | null = null;
+  /** Roofs as the eye meets them: the lowest and highest point over each cell. Cords, lanterns and curtains are too small to matter (`tiny`), but for a picture that has been composed (`clad`). */
   private roofs(H: any, B: ArrayBuffer) {
     const w = this.walk, N = w.nx * w.nz, lo = this.lo = new Float32Array(N).fill(1e9), hi = this.hi = new Float32Array(N).fill(-1e9), X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
     for (const c of H.chunks) {
@@ -30,12 +30,24 @@ export class Place {
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const n = j * w.nx + i; if (a < lo[n]) lo[n] = a; if (b > hi[n]) hi[n] = b; }
       }
     }
-    const seen = new Uint8Array(N), st: number[] = [], min = 1.1 / (w.cell * w.cell); for (let s = 0; s < N; s++) { if (seen[s] || hi[s] < -1e8) continue; const isle = [s]; seen[s] = 1; st.push(s); while (st.length) { const n = st.pop()!, i = n % w.nx; for (const m of [i ? n - 1 : -1, i < w.nx - 1 ? n + 1 : -1, n - w.nx, n + w.nx]) if (m >= 0 && m < N && !seen[m] && hi[m] > -1e8) { seen[m] = 1; st.push(m); isle.push(m); } } if (isle.length < min) for (const n of isle) { lo[n] = 1e9; hi[n] = -1e9; } }
+    const tiny = this.tiny = new Uint8Array(N), seen = new Uint8Array(N), st: number[] = [], min = 1.1 / (w.cell * w.cell); for (let s = 0; s < N; s++) { if (seen[s] || hi[s] < -1e8) continue; const isle = [s]; seen[s] = 1; st.push(s); while (st.length) { const n = st.pop()!, i = n % w.nx; for (const m of [i ? n - 1 : -1, i < w.nx - 1 ? n + 1 : -1, n - w.nx, n + w.nx]) if (m >= 0 && m < N && !seen[m] && hi[m] > -1e8) { seen[m] = 1; st.push(m); isle.push(m); } } if (isle.length < min) for (const n of isle) tiny[n] = 1; }
   }
   /** Is there something right overhead: a stall's awning, a big umbrella? */
-  low(x: number, y: number, z: number) { const w = this.walk; if (!w || !this.lo) return false; const i = Math.floor((x - w.x0) / w.cell), j = Math.floor((z - w.z0) / w.cell); if (i < 0 || j < 0 || i >= w.nx || j >= w.nz) return false; const l = this.lo[j * w.nx + i]; return l > y - .2 && l < y + 1.35; }
+  low(x: number, y: number, z: number) { const w = this.walk; if (!w || !this.lo) return false; const i = Math.floor((x - w.x0) / w.cell), j = Math.floor((z - w.z0) / w.cell); if (i < 0 || j < 0 || i >= w.nx || j >= w.nz) return false; const n = j * w.nx + i, l = this.lo[n]; return !this.tiny![n] && l > y - .2 && l < y + 1.35; }
   /** Is this point inside a roof, or so close that the eye would be? */
-  inRoof(x: number, y: number, z: number) { const w = this.walk; if (!w || !this.lo) return false; const i = Math.floor((x - w.x0) / w.cell), j = Math.floor((z - w.z0) / w.cell); if (i < 0 || j < 0 || i >= w.nx || j >= w.nz) return false; const n = j * w.nx + i; return y > this.lo[n] - .2 && y < this.hi![n] + .16; }
+  inRoof(x: number, y: number, z: number) { const w = this.walk; if (!w || !this.lo) return false; const i = Math.floor((x - w.x0) / w.cell), j = Math.floor((z - w.z0) / w.cell); if (i < 0 || j < 0 || i >= w.nx || j >= w.nz) return false; const n = j * w.nx + i; return !this.tiny![n] && y > this.lo[n] - .2 && y < this.hi![n] + .16; }
+  /** Is anything at all between the ground and the sky here, be it only an umbrella somebody dropped? */
+  clad(x: number, y: number, z: number) { const w = this.walk; if (!w || !this.lo) return false; const i = Math.floor((x - w.x0) / w.cell), j = Math.floor((z - w.z0) / w.cell); if (i < 0 || j < 0 || i >= w.nx || j >= w.nz) return false; const n = j * w.nx + i; return y > this.lo[n] - .1 && y < this.hi![n] + .1; }
+  private lv: { n: Uint8Array; x: number; y: number; z: number; nx: number; ny: number; nz: number } | null = null;
+  /** Are there leaves here? Known by the corners of the leaf cards in each cube of 70 cm, counted the first time somebody asks. */
+  leafy(x: number, y: number, z: number) {
+    if (!this.lv) {
+      const L: THREE.Mesh[] = [], a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (const G of Object.values(this.groups)) for (const m of G.children as THREE.Mesh[]) if (m.name === 'leaf') { L.push(m); const r = m.scale.x, o = m.position; [o.x, o.y, o.z].forEach((v, i) => { a[i] = Math.min(a[i], v - r); b[i] = Math.max(b[i], v + r); }); }
+      const C = .7, nx = L.length ? Math.ceil((b[0] - a[0]) / C) + 1 : 0, ny = L.length ? Math.ceil((b[1] - a[1]) / C) + 1 : 0, nz = L.length ? Math.ceil((b[2] - a[2]) / C) + 1 : 0, n = new Uint8Array(nx * ny * nz); this.lv = { n, x: a[0], y: a[1], z: a[2], nx, ny, nz };
+      for (const m of L) { const P = m.geometry.getAttribute('position').array as Int16Array, k = m.scale.x / 32767, o = m.position; for (let i = 0; i < P.length; i += 4) { const q = Math.floor((P[i] * k + o.x - a[0]) / C) + nx * (Math.floor((P[i + 1] * k + o.y - a[1]) / C) + ny * Math.floor((P[i + 2] * k + o.z - a[2]) / C)); if (n[q] < 255) n[q]++; } }
+    }
+    const G = this.lv, i = Math.floor((x - G.x) / .7), j = Math.floor((y - G.y) / .7), k = Math.floor((z - G.z) / .7); return i >= 0 && j >= 0 && k >= 0 && i < G.nx && j < G.ny && k < G.nz && G.n[i + G.nx * (j + G.ny * k)] > 2;
+  }
   private ground(H: any, B: ArrayBuffer, sun: SunShadow, q: { grass: number }) {
     const T = H.terrain, n = T.n, h = new Float32Array(B, T.h, n * n), w = new Uint8Array(B, T.w, n * n * 4), c = new Uint8Array(B, T.c, n * n * 4), l = new Uint8Array(B, T.l, n * n * 4), s = T.size / (n - 1); this.terrain = { ...T, H: h }; const mat = groundMaterial(H.ground as Ground); this.mats.push(mat);
     const at = (i: number, j: number) => h[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))]; const step = 30;
