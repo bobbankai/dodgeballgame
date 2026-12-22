@@ -5,7 +5,8 @@ import type { Pipeline } from './pipeline';
 type Step = { scale: number; mirror: number; far: number; air: number; grass: number };
 /** From the sharpest (a machine with room to spare) to the lightest. What the eye misses least goes first. */
 const LADDER: Step[] = [
-  { scale: 1.15, mirror: 0, far: 1, air: 0, grass: 1 },
+  { scale: 1.36, mirror: 0, far: 1, air: 0, grass: 1 },
+  { scale: 1.18, mirror: 0, far: 1, air: 0, grass: 1 },
   { scale: 1, mirror: 0, far: 1, air: 0, grass: 1 },
   { scale: .94, mirror: 1, far: 2, air: 1, grass: 1 },
   { scale: .87, mirror: 1, far: 2, air: 1, grass: .85 },
@@ -13,17 +14,20 @@ const LADDER: Step[] = [
   { scale: .73, mirror: 2, far: 4, air: 2, grass: .55 },
   { scale: .66, mirror: 3, far: 4, air: 2, grass: .45 },
 ];
-export const FULL = 1, LAST = LADDER.length - 1;
-const LOOK = .9, GOAL = 1 / 60, KEY = 'weeping-pace';
+export const FULL = 2, LAST = LADDER.length - 1;
+const LOOK = .9, GOAL = 1 / 60, KEY = 'weeping-pace-2';
 export const pace = (): { q: string; at: number } | null => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
 export class Governor {
   at = FULL; on = true; /** Seconds per frame lately. */ mean = GOAL; /** Seconds of our own work per frame. */ work = 0;
   /** The rate something outside the game holds us to, once that has been found out. */
   cap = 0;
   private t = 0; private n = 0; private sum = 0; private busy = 0; private rest = 2.5; private trial: { from: number; was: number; steps: number } | null = null; private calm = 0; private wait = 7; private climbed = 0; private capFor = 0; private again = 60; private leaner = 0;
-  constructor(private p: Pipeline, private use: (s: Step) => void, public q: string) { const o = pace(); if (o && o.q === q && o.at > FULL) this.at = Math.min(o.at - 1, LAST); this.set(this.at); }
+  /** `careful`: a phone, which gets warm: it waits longer before it asks for more. */
+  constructor(private p: Pipeline, private use: (s: Step) => void, public q: string, careful = false) { if (careful) { this.wait = 14; this.back = 3; } const o = pace(); if (o && o.q === q) this.at = o.at > FULL ? Math.min(o.at - 1, LAST) : o.at < FULL ? o.at + 1 : FULL; this.set(this.at); }
+  private back = 2.2; private good = 0; private easy = false;
   get step() { return LADDER[this.at]; }
-  private set(i: number) { this.at = Math.max(0, Math.min(LAST, i)); this.use(LADDER[this.at]); try { localStorage.setItem(KEY, JSON.stringify({ q: this.q, at: this.at })); } catch { /* private window */ } }
+  private set(i: number) { this.at = Math.max(0, Math.min(LAST, i)); this.use(LADDER[this.at]); if (this.at > FULL) this.easy = false; this.keep(); }
+  private keep() { try { localStorage.setItem(KEY, JSON.stringify(this.easy ? { q: 'medium', at: FULL + 2 } : { q: this.q, at: this.at })); } catch { /* private window */ } }
   /** Look away for a while: something is loading. */
   pause(s = 2) { this.rest = Math.max(this.rest, s); if (this.trial) { this.set(this.trial.from); this.trial = null; } this.clear(); }
   private clear() { this.t = this.n = this.sum = this.busy = 0; }
@@ -43,14 +47,16 @@ export class Governor {
       this.set(T.from); this.trial = null; this.cap = Math.min(I, T.was); this.capFor = this.again; this.again = Math.min(600, this.again * 2); this.calm = 0; return; // no use: something else sets the pace, so have the picture back
     }
     if (slow) {
-      this.calm = 0; if (this.climbed > 0) { this.climbed = 0; this.wait = Math.min(240, this.wait * 2.2); this.set(this.at + 1); return; } // one step too far
+      this.calm = this.good = 0; if (this.climbed > 0) { this.climbed = 0; this.wait = Math.min(240, this.wait * this.back); this.set(this.at + 1); return; } // one step too far
       if (this.work > I * .8) { if (this.leaner < 2) { this.leaner++; this.thrift(this.leaner); } return; } // our own sums take the time: fewer pixels would not help
-      if (this.at < LAST) this.trial = this.down(this.at, I, 1); return;
+      if (this.at < LAST) { if (this.at < FULL) this.wait = Math.min(240, this.wait * 1.6); this.trial = this.down(this.at, I, 1); } return;
     }
+    // One slow evening must not leave a phone with the plain picture for good: if this one runs easily, it starts a tier higher next time.
+    if (this.q === 'low' && !this.easy && this.at <= FULL && !this.cap && (this.good += LOOK) > 40) { this.easy = true; this.keep(); }
     this.climbed = Math.max(0, this.climbed - LOOK); this.calm += LOOK; if (this.calm > this.wait && this.at > this.top && !this.cap) { this.calm = 0; this.climbed = 5; this.set(this.at - 1); }
   }
-  /** How high it may climb: phones stay at the plain step to keep cool. */
-  top = FULL; thrift: (n: number) => void = () => {};
+  /** How high it may climb. */
+  top = 0; thrift: (n: number) => void = () => {};
   private down(from: number, was: number, steps: number) { this.set(this.at + 1); return { from, was, steps }; }
   toString() { return `${(1 / this.mean).toFixed(0)} fps, own ${(this.work * 1000).toFixed(1)} ms, step ${this.at - FULL}, ${this.p.W}x${this.p.H} to ${this.p.OW}x${this.p.OH}${this.cap ? ', held at ' + (1 / this.cap).toFixed(0) : ''}`; }
 }

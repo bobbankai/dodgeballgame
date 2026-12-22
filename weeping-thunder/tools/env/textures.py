@@ -84,11 +84,30 @@ def pebbles(q, seed, n, lo, hi, tone, hu=.5, sink=.0):
         R = lo * (hi / lo) ** r.uniform() ** 1.6; m = int(R * 1.5) + 3; y, x = np.mgrid[-m:m + 1, -m:m + 1].astype(float); a = r.uniform(0, TAU); s = r.uniform(.62, .95); ca, sa = np.cos(a), np.sin(a); d = (np.abs((x * ca + y * sa) / R) ** 2.4 + np.abs((-x * sa + y * ca) / (R * s)) ** 2.4) ** (1 / 2.4); al = np.clip((1 - d) * R / 1.3 + .4, 0, 1); dome = np.sqrt(np.clip(1 - np.minimum(d, 1) ** 2.6, 0, 1)); u, v = r.uniform(size=2); t = r.uniform(*tone); kk = r.uniform(-hu, hu); sh = np.clip(1.35 - d * .9, 0, 1) * (d > .8) * .5; q.shade(u, v, sh, .75); q.stamp(u, v, al, (t * (.62 + .46 * dome) * (1 + (y / R) * -.0))[..., None] * np.array([1 + kk * .12, 1, 1 - kk * .16]), .34 + dome * (.10 + .012 * R) - sink)
 
 
+def cobbles(q, seed, n, lo, hi, tone, hu=.5, groups=0, flat=.60, sink=0., sharp=9.):
+    """Real stones: a flat top, chipped sides, a dark seat where each one sits in the earth. `groups`: they lie in families."""
+    r = np.random.default_rng(seed); C = r.uniform(size=(max(groups, 1), 2)); L = np.array([-.55, -.83])
+    for k in range(n):
+        R = lo * (hi / lo) ** (r.uniform() ** 1.7); m = int(R * 1.7) + 4; y, x = np.mgrid[-m:m + 1, -m:m + 1].astype(float); K = r.integers(6, 9); an = (np.arange(K) + r.uniform(-.28, .28, K)) * TAU / K + r.uniform(0, TAU); sq = r.uniform(.66, .96); tw = r.uniform(0, np.pi); su = R * r.uniform(.80, 1.04, K) * np.sqrt(np.cos(an - tw) ** 2 + (sq * np.sin(an - tw)) ** 2)
+        f = np.stack([(x * np.cos(t) + y * np.sin(t)) / z for t, z in zip(an, su)]); D = (np.clip(f, 0, None) ** sharp).sum(0) ** (1 / sharp); j = f.argmax(0); face = (np.cos(an) * L[0] + np.sin(an) * L[1])[j]; al = np.clip((1 - D) * R / 1.2 + .5, 0, 1); bev = np.clip((D - flat) / (1 - flat), 0, 1); tilt = (x * r.normal() + y * r.normal()) / R * .05
+        u, v = (r.uniform(size=2) if not groups or r.random() < .25 else (C[r.integers(groups)] + r.normal(size=2) * .055)); t = r.uniform(*tone); z = r.uniform(-hu, hu); seat = np.clip(1.62 - D, 0, .62) / .62 * (D > .9); q.shade(u, v, seat, .36); col = t * (1.06 + tilt - bev ** 1.4 * .26 + face * (bev > .02) * .15 * np.minimum(bev * 6, 1)); q.stamp(u, v, al, col[..., None] * np.array([1 + z * .10, 1, 1 - z * .13]), .50 + min(R * .0085, .26) * (1 - bev ** 2.2) + tilt - sink)
+
+
 def dirt():
-    """Trodden earth: soft lumps, brushed one way and another, with small stones half sunk in it."""
-    f = facets(161, 90, .8, 1, .02); lump = noise(162, 5, 60, 1.35); fine = noise(163, 30, 400, .7); r = np.random.default_rng(16); q = Sheet(1., .42 + lump * .055 + f * .02 + fine * .012); q.c *= (1 + lump * .10 + f * .05 + fine * .03)[..., None]
-    for i in range(1500): L, W = r.uniform(26, 74), r.uniform(4, 11); al, t, w = stroke(L, W, r.normal() * .9, r.uniform(-.4, .4), 2.5, .2, 3); k = r.normal() * .13; u, v = r.uniform(size=2); y, x = int(v * S), int(u * S); q.stamp(u, v, al * .42, q.c[y, x] * (1 + k), q.h[y, x] + k * .12)
-    pebbles(q, 165, 360, 3, 7, (.8, 1.35)); pebbles(q, 166, 74, 8, 19, (.85, 1.3)); h = q.h; a, cv = paint(q.c * hue(noise(167, 1, 12, 1.5) * .7), h, .55); return a, h, cv, .12 + 0 * h, 1.2
+    """Trodden earth in shapes that a phone can still show: a pressed crust that has cracked into plates, crumbled ground between, heel marks, stones in families."""
+    n = 46; r = np.random.default_rng(16); lump = noise(162, 2, 12, 1.5); mid = noise(168, 7, 46, 1.5); fine = noise(163, 40, 400, .6); P = points(169, n, 2); i, e, du, dv = cells(P, noise(170, 3, 34, 1.65) * .026, noise(174, 3, 34, 1.65) * .026); e = e * S + noise(172, 12, 90, 1.2) * 1.1; crust = sm(-.55, .35, noise(173, 1, 6, 1.6)); run = crust * sm(-.5, .5, noise(175, 2, 12, 1.4)); ck = sm(4.6, .8, e) * run; rim = sm(3, 10, e) * sm(34, 11, e) * crust; t = r.normal(size=(n, 2)) * .045 * np.sqrt(n)
+    q = Sheet(1., .44 + lump * .050 + mid * .012 + fine * .003 + (du * t[i, 0] + dv * t[i, 1]) * crust + rim * .030 + crust * .03); q.c *= (1 + lump * .075 + mid * .030 + fine * .014 + (r.uniform(.90, 1.11, n)[i] - 1) * crust + rim * .07 - (1 - crust) * .07)[..., None]
+    for k in range(560):  # the flat of a wide brush, laid every way
+        al, _, _ = stroke(r.uniform(46, 120), r.uniform(10, 24), r.uniform(0, TAU), r.uniform(-.3, .3), 3., .16, 2.2); g = r.normal() * .075; u, v = r.uniform(size=2); y, x = int(v * S), int(u * S); q.stamp(u, v, al * .55, q.c[y, x] * (1 + g), q.h[y, x] + g * .10)
+    q.h -= ck * .11; q.c *= (1 - ck * .30)[..., None]
+    for k in range(15):  # heels
+        a = r.uniform(0, TAU); L, W = r.uniform(26, 36), r.uniform(12, 16); m = 58; y, x = np.mgrid[-m:m + 1, -m:m + 1].astype(float); X, Y = (x * np.cos(a) + y * np.sin(a)) / L, (-x * np.sin(a) + y * np.cos(a)) / W; d = (np.abs(X) ** 2.6 + np.abs(Y) ** 2.6) ** (1 / 2.6); u, v = r.uniform(size=2); ix = np.ix_((int(v * S) + np.arange(-m, m + 1)) % S, (int(u * S) + np.arange(-m, m + 1)) % S); pit = sm(1.05, .80, d); lip = sm(1.0, 1.12, d) * sm(1.55, 1.15, d); q.h[ix] += lip * .035 - pit * .075; q.c[ix] *= (1 - pit * .17 + lip * .11)[..., None]
+    loose = 1 - crust; k = 0
+    while k < 760:  # clods, mostly where the crust is gone
+        u, v = r.uniform(size=2)
+        if r.random() > .12 + loose[int(v * S), int(u * S)]: continue
+        k += 1; R = 4 * (13 / 4) ** (r.uniform() ** 1.5); m = int(R * 1.5) + 3; y, x = np.mgrid[-m:m + 1, -m:m + 1].astype(float); a = np.arctan2(y, x); p1, p2, p3 = r.uniform(0, TAU, 3); d = np.hypot(x, y) / R * (1 + .13 * np.sin(a * 2 + p1) + .06 * np.sin(a * 3 + p2) + .05 * np.sin(a * 5 + p3)); al = np.clip((1 - d) * R / 1.4 + .4, 0, 1); q.shade(u, v, np.clip(1.4 - d, 0, .4) * 2.5 * (d > .85), .22); c = q.c[int(v * S), int(u * S)]; q.stamp(u, v, al, c * (r.uniform(1.0, 1.18) - .15 * np.clip(d, 0, 1) ** 2.4)[..., None], .45 + R * .007 * (1 - np.clip(d, 0, 1) ** 2))
+    cobbles(q, 165, 230, 5, 11, (.90, 1.32), .6, 11); cobbles(q, 166, 74, 12, 23, (.90, 1.24), .7, 12); h = q.h; a, cv = paint(q.c * hue(noise(167, 1, 10, 1.5) * .5), h, .50); return a, h, cv, .12 + 0 * h, 1.0
 
 
 def blades(q, seed, n, L, W, ang, tone, dark=.45, hu=.5, flow=None, lift=(.2, .9), tip=1.7):

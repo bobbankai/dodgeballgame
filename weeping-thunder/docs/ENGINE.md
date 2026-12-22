@@ -9,14 +9,16 @@ A frame (`render/pipeline.ts`): sun shadows, mirror (water, puddles), the main p
 kind and 1/depth in `gbuf.ts`), occlusion and lit air at half size, `resolve` (occlusion, worn edges, ink lines, rim
 light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smooth` and a sharp enlargement (`upscale.ts`).
 
-- **Detail must read.** The picture is held to measured targets, in 8-bit luma: darkest twentieth 17 to 36, middle 49 to
-  112, brightest twentieth 167 to 228. `tools/check/view.cjs` photographs places and prints these three numbers. When a
+- **Detail must read.** The picture is held to measured targets, in 8-bit luma: darkest twentieth 20 to 50, middle 60 to
+  140, brightest twentieth 130 (rainy night) to 225. Deeper blacks look bolder on a monitor and swallow the wood and roofs on a phone. `tools/check/view.cjs` photographs places and prints these three numbers. When a
   place looks flat, look at its mood in `world/moods.ts` (`grade.mid`, `con`, `detail`, `shadows`, `highs`, and the haze)
   before touching shaders. `punch` in `finish` is a local contrast that leaves skin alone.
 - The samples of a pixel are merged after their brightness is squeezed (`resolve`), so one glowing sample cannot make stairs.
 - **Surfaces** (`paint.ts`): twenty painted layers in two texture arrays. The order must be the same in `tools/env/textures.py`,
   `tools/env/geo.py` (`LY`) and `paint.ts` (`LAYERS`). three.js shares vertex attributes by *name*, so a packed fourth
   number needs `packed()`, which gives it a name of its own. Without it every wall once wore the plain cloth sheet.
+  Paint in shapes a phone can still show: the ground is seen at a slant, so a mark under about 10 texels wide (3 cm) smears
+  into hair. Earth is plates, cracks, clods and stones, not fine strokes.
 - **Characters** (`toon.ts`): two drawn tones with a coloured edge, painted relief for cloth and hair, an ink shell.
   What a piece is made of is its region (`REG` in `chars/props.ts`): skin, face, eye, line, mouth, hair, cloth, lining, metal,
   leather, glow, and paper lit from inside. Cloth and paper show their *lining* from behind, so a sheet wound the wrong
@@ -27,7 +29,8 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
   blades, wrong for anything flat, which then darkens itself by half towards the bottom of the picture. Water gives its true
   upward normal. Foliage takes only part of it (`pipeline.ts`), because blades shade each other everywhere.
 - **Water** (`water.ts`): the sun or moon on it is a path of small flecks from fine ripples, never one big spot.
-- **Grass** (`grass.ts`): single blades near the eye, tufts beyond. It bends under whoever stands in it; `g.beds` lists discs
+- **Rain** (`weather.ts`): streaks and splashes are measured in pixels, never thinner than one, or they break into dots.
+- **Grass** (`grass.ts`): single blades near the eye, tufts beyond. Wind and feet bend a blade but never lengthen it (`off`). It bends under whoever stands in it; `g.beds` lists discs
   where it lies flat because somebody lies there.
 - **Mirror** (`mirror.ts`, `mirrored` and `rainRipple` in `paint.ts`): drawn every other frame, so it is looked up with the
   matrix it was drawn with (`mirrorTex.mat`), never by screen position; otherwise reflections swim when the eye turns.
@@ -39,7 +42,9 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
 ### Quality and speed
 
 `QUALITY` in `pipeline.ts` has four tiers. Phones start on `medium`. `render/governor.ts` then steps the size of the picture,
-mirror, far shadow, air and grass up or down. **Every step down is a trial, kept only if frames really came faster**: a
+mirror, far shadow, air and grass up or down: a phone that runs easily climbs to nearly twice the pixels within a minute, and asks
+again more rarely after each step that proved too much. It never goes below .45 million pixels, and a phone once put on `low`
+starts on `medium` again after 40 easy seconds. **Every step down is a trial, kept only if frames really came faster**: a
 phone in Low Power Mode, or a page inside another page, is held to 30 frames a second whatever is drawn, and reading that as
 "too slow" once cut the picture to half its size. Meshes that never move and are far away go on `STILL_LAYER`, so the wide
 shadow is redrawn only now and then.
