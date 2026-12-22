@@ -1,4 +1,4 @@
-"""The six places. python tools/env/levels.py l1 [l2 ...] -> public/env/<name>.wt"""
+"""The six places. python tools/env/levels.py l1 [l2 ...] -> public/env/<name>.bin"""
 import sys, os
 from kit import *
 from kit2 import *
@@ -94,7 +94,7 @@ def l1():
         with g.at(p[0], G(*p) - .05, p[1]): hydrangea(g, 6)
     mark(g, 'start', 0, 0, 9, np.pi); mark(g, 'f1', 1, 0, -8, np.pi, r=9); mark(g, 'f2', 1, 0, -27, np.pi, r=8); mark(g, 'bridge', 0, 0, -43.5, np.pi, r=5); mark(g, 'f3', 0, 0, -66, np.pi, r=9); mark(g, 'f4', 0, 0, -82, np.pi, r=9); mark(g, 'f5', 0, 0, -101, np.pi, r=10); mark(g, 'stairs', 0, 0, -113, np.pi, r=4); mark(g, 'boss', 0, 0, -141, np.pi, r=15); mark(g, 'altar', 0, 0, -151, 0)
     mask = lambda X, Z: ((np.where(Z > -34, seg_d(X, Z, road)[0] < 5.0, True)) & (np.where((Z < -111) & (Z > -126), np.abs(X) < 2.6, True)) & (np.where(Z <= -125.5, np.hypot(X, Z + 141) < 16.6, True)) & (Z < 12) & (np.where((Z < -34) & (Z > -53), np.abs(X) < 1.55 + 4 * ((Z > -36.4) | (Z < -50.6)), True)))
-    finish(g, OUT + 'l1.wt', T, walk=walkgrid((-16, -160, 16, 14), .25, seeds=[(0, 9)], water=-.5, mask=mask), extra=dict(water=dict(y=-.045, size=260, z=-60, deep=0x0c1626, shallow=0x1c2c3c, calm=.82, foam=.10, clear=.8), ground=dict(layers=['grass', 'paving', 'dirt', 'litter'], tints=[0x2f4a2c, 0x5a6070, 0x54483e, 0x4a3c2c], scales=[3, 3.4, 3, 2.6], base='dirt', baseTint=0x4a4038), grass=dict(root=0x1e3320, tip=0x5c8a52, h=.42, count=70000, radius=22)))
+    finish(g, OUT + 'l1.bin', T, walk=walkgrid((-16, -160, 16, 14), .25, seeds=[(0, 9)], water=-.5, mask=mask), extra=dict(water=dict(y=-.045, size=260, z=-60, deep=0x0c1626, shallow=0x1c2c3c, calm=.82, foam=.10, clear=.8), ground=dict(layers=['grass', 'paving', 'dirt', 'litter'], tints=[0x2f4a2c, 0x5a6070, 0x54483e, 0x4a3c2c], scales=[3, 3.4, 3, 2.6], base='dirt', baseTint=0x4a4038), grass=dict(root=0x1e3320, tip=0x5c8a52, h=.42, count=70000, radius=22)))
 
 AUT = [(0xa03418, 0xf08a34), (0xb82c1c, 0xe8602c), (0xc86a1c, 0xf6c04a), (0x8a2a20, 0xd84a30), (0xb8781c, 0xf0c850)]
 def maple(g, h, k=None, blobs=9, **o): a, b = AUT[int(g.r.integers(0, 5)) if k is None else k]; return tree(g, h, 'maple', a, b, trunk=0x4a3a34, blobs=blobs, spread=o.pop('spread', 1.2), **o)
@@ -162,7 +162,7 @@ def l2():
     for p in scatter(34, (-34, -152, 34, -92), 9, lambda x, z: 27 < ph(x, z) < 33 and abs(x) > 5, 1.5): g.rock((r.uniform(1, 2.8), r.uniform(.8, 1.8), r.uniform(1, 2.4)), (p[0], G(*p) - .1, p[1]))
     mark(g, 'start', 0, 0, 9, np.pi); mark(g, 'f1', 0, 0, -12, np.pi, r=9); mark(g, 'f2', -4, 0, -32, np.pi, r=8); mark(g, 'f3', 0, 0, -58, np.pi, r=9.5); mark(g, 'f4', 0, 0, -82, np.pi, r=10); mark(g, 'bridge', 0, 0, -93, np.pi); mark(g, 'boss', 0, 0, PZ, np.pi, r=11.6); mark(g, 'seat', 5.4, 0, PZ + 10.2, np.pi)
     mask = lambda X, Z: (np.where(Z > -44, (seg_d(X, Z, road)[0] < 5.) | (np.hypot(X, Z + 12) < 9.6) | (np.hypot(X + 4, Z + 32) < 8.6), True)) & (np.where((Z <= -44) & (Z > -72), np.abs(X) < 4.9, True)) & (np.where((Z <= -72) & (Z > -92), np.hypot(X, Z + 82) < 11, True)) & (np.where((Z < -91.4) & (Z > -109), np.abs(X) < 1.6, True)) & (np.where(Z < -108.6, np.maximum(np.maximum(np.abs(X), np.abs(Z - PZ)), (np.abs(X) + np.abs(Z - PZ)) * .7071) < np.where(np.abs(X) < 1.6, 13, 12.1), True)) & (Z < 12)
-    finish(g, OUT + 'l2.wt', T, walk=walkgrid((-16, -136, 16, 14), .25, seeds=[(0, 9)], water=-.2, mask=mask), extra=dict(steps='step_wood', water=dict(y=-.28, size=300, z=-90, deep=0x1c2a34, shallow=0x5a4a38, calm=.9, foam=.10, clear=.7), ground=dict(layers=['grass', 'paving', 'dirt', 'litter'], tints=[0x7a7a34, 0x9a8a78, 0x8a6a4a, 0xb05a28], scales=[3, 3.4, 3, 2.4], base='dirt', baseTint=0x7a5a40), grass=dict(root=0x6a5a24, tip=0xd8a848, h=.40, count=64000, radius=22)))
+    finish(g, OUT + 'l2.bin', T, walk=walkgrid((-16, -136, 16, 14), .25, seeds=[(0, 9)], water=-.2, mask=mask), extra=dict(steps='step_wood', water=dict(y=-.28, size=300, z=-90, deep=0x1c2a34, shallow=0x5a4a38, calm=.9, foam=.10, clear=.7), ground=dict(layers=['grass', 'paving', 'dirt', 'litter'], tints=[0x7a7a34, 0x9a8a78, 0x8a6a4a, 0xb05a28], scales=[3, 3.4, 3, 2.4], base='dirt', baseTint=0x7a5a40), grass=dict(root=0x6a5a24, tip=0xd8a848, h=.40, count=64000, radius=22)))
 
 
 def l3():
@@ -197,7 +197,7 @@ def l3():
     with g.at(7.4, 1.05, -34.6, -2.6): doll_post(g); mark(g, 'doll1', .3, 0, .9)
     mark(g, 'start', 0, 0, 10, np.pi); mark(g, 'f1', 0, 0, -13, np.pi, r=10); mark(g, 'hall', 0, 0, -27.6, np.pi); mark(g, 'f2', 0, 0, -36.8, np.pi, r=13); mark(g, 'door', 3.5, 0, -39.0, np.pi); mark(g, 'plat', -4, 0, -37.6, np.pi)
     mask = lambda X, Z: (np.where(Z > -23.6, (seg_d(X, Z, road)[0] < 4.5) | (np.hypot(X * .9, Z + 14) < 10.6), True)) & (np.where((Z <= -23.6) & (Z > -33.0), np.abs(X) < 1.55, True)) & (np.where(Z <= -33.0, (np.abs(X) < 15) & (Z > -39.5), True)) & (Z < 13)
-    finish(g, OUT + 'l3.wt', T, walk=walkgrid((-17, -42, 17, 15), .25, seeds=[(0, 9)], water=-.5, mask=mask), extra=dict(steps='step_snow', ground=dict(layers=['snow', 'snow', 'gravel', 'snow'], tints=[0xe8ecf8, 0xc4cce0, 0x6a7080, 0xe8ecf8], scales=[4, 3, 2.4, 4], base='snow', baseTint=0xdde4f4)))
+    finish(g, OUT + 'l3.bin', T, walk=walkgrid((-17, -42, 17, 15), .25, seeds=[(0, 9)], water=-.5, mask=mask), extra=dict(steps='step_snow', ground=dict(layers=['snow', 'snow', 'gravel', 'snow'], tints=[0xe8ecf8, 0xc4cce0, 0x6a7080, 0xe8ecf8], scales=[4, 3, 2.4, 4], base='snow', baseTint=0xdde4f4)))
 
 
 def l3b():
@@ -244,14 +244,14 @@ def l3b():
     with g.at(BX + 16, -.4, BZ + 22, 2.4): busstop(g)
     mark(g, 'start', 0, 0, 8.5, np.pi); mark(g, 'f1', 0, 0, -13.5, np.pi, r=7.6); mark(g, 'f2', 0, 0, -33.5, np.pi, r=7.6); mark(g, 'f3', 0, 0, -52.5, np.pi, r=8); mark(g, 'end', 0, 0, -60, np.pi); mark(g, 'boss', BX, 0, BZ, np.pi, r=15)
     mask = lambda X, Z: np.where(np.abs(X) < 6, (np.abs(X) < np.where((Z < -20.2) & (Z > -24.9) | (Z < -42.1) & (Z > -46.8), .62, np.where((Z <= -24.9) & (Z >= -42.1), 1.95, 2.35))) & (Z < 11.4) & (Z > -60.9), np.hypot(X - BX, Z - BZ) < 16.4)
-    finish(g, OUT + 'l3b.wt', T, walk=walkgrid((-4, -64, 58, 14), .2, seeds=[(0, 8.5), (BX, BZ)], water=-.6, mask=mask, step=.6), extra=dict(steps='step_wood', water=dict(y=-.03, size=900, x=0, z=-40, deep=0x0a1430, shallow=0x16285a, calm=1., foam=.0, clear=.35), ground=dict(layers=['gravel', 'gravel', 'gravel', 'gravel'], tints=[0x2a3a5a] * 4, scales=[4] * 4, base='gravel', baseTint=0x2a3a5a)))
+    finish(g, OUT + 'l3b.bin', T, walk=walkgrid((-4, -64, 58, 14), .2, seeds=[(0, 8.5), (BX, BZ)], water=-.6, mask=mask, step=.6), extra=dict(steps='step_wood', water=dict(y=-.03, size=900, x=0, z=-40, deep=0x0a1430, shallow=0x16285a, calm=1., foam=.0, clear=.35), ground=dict(layers=['gravel', 'gravel', 'gravel', 'gravel'], tints=[0x2a3a5a] * 4, scales=[4] * 4, base='gravel', baseTint=0x2a3a5a)))
 
 
 def gtrain():
     """The train that goes through the arena. Nose at the origin, facing +z."""
     g = Geo(35); loco(g)
     with g.at(0, 0, -18.4): car_pass(g, 16)
-    finish(g, OUT + 'gtrain.wt')
+    finish(g, OUT + 'gtrain.bin')
 
 
 def l4():
@@ -310,7 +310,7 @@ def l4():
     with g.at(3.4, G(3.4, -112), -112, -.6): doll_post(g); mark(g, 'doll2', -1.2, 0, .7)
     mark(g, 'start', 0, 0, 10, np.pi); mark(g, 'f1', 0, 0, -14, np.pi, r=10); mark(g, 'gate', 2.4, 0, -36, np.pi); mark(g, 'f2', 0, 0, -52, np.pi, r=10.5); mark(g, 'stairs', 0, 0, -64.6, np.pi); mark(g, 'f3', 0, 0, -88, np.pi, r=11.5); mark(g, 'boss', 0, 0, -128, np.pi, r=15); mark(g, 'tree', 0, 0, -141.5, 0)
     mask = lambda X, Z: (Z < 13) & (Z > -145) & ((seg_d(X, Z, road)[0] < np.where((Z < -63) & (Z > -75), 2.5, 5.5)) | (np.hypot(X, Z + 14) < 10.5) | (np.hypot(X, Z + 52) < 11) | (np.hypot(X, Z + 88) < 11.8) | (np.hypot(X, Z + 128) < 15.8) | (np.hypot(X - gx, Z - gz) < 4))
-    finish(g, OUT + 'l4.wt', T, walk=walkgrid((-19, -147, 19, 15), .25, seeds=[(0, 10)], mask=mask), extra=dict(steps='step_grass', ground=dict(layers=['grass', 'paving', 'dirt', 'gravel'], tints=[0x5a6a3c, 0x767a84, 0x6a5a48, 0x6a6c74], scales=[3, 3.4, 3, 2.6], base='dirt', baseTint=0x5a4c40), grass=dict(root=0x3a4a28, tip=0xc0b468, h=.62, count=90000, radius=24)))
+    finish(g, OUT + 'l4.bin', T, walk=walkgrid((-19, -147, 19, 15), .25, seeds=[(0, 10)], mask=mask), extra=dict(steps='step_grass', ground=dict(layers=['grass', 'paving', 'dirt', 'gravel'], tints=[0x5a6a3c, 0x767a84, 0x6a5a48, 0x6a6c74], scales=[3, 3.4, 3, 2.6], base='dirt', baseTint=0x5a4c40), grass=dict(root=0x3a4a28, tip=0xc0b468, h=.62, count=90000, radius=24)))
 
 
 def l5():
@@ -359,7 +359,7 @@ def l5():
     with g.at(4.2, -.08, -94.5, -.4): doll_post(g); mark(g, 'doll2', -1.3, 0, .4)
     mark(g, 'start', 0, 0, 9, np.pi); mark(g, 'f1', 0, 0, -12, np.pi, r=8); mark(g, 'f2', 0, 0, -41, np.pi, r=10); mark(g, 'f3', 0, 0, -76, np.pi, r=9.5); mark(g, 'boss', 0, 0, -118, np.pi, r=16.5); mark(g, 'walk0', 0, 0, -138, np.pi); mark(g, 'walk1', 0, 0, HZ + 9.5, np.pi); mark(g, 'garden', 0, 0, HZ + 4.6, np.pi); mark(g, 'porch', 0, 0, HZ + .5, 0)
     mask = lambda X, Z: (Z < 12) & (np.where(Z > -97, np.abs(X) < np.where((Z < -33) & (Z > -49), 11.5, np.where(Z < -62, 9.6, 5.6)), True)) & (np.where((Z <= -97) & (Z > -134), np.hypot(X, Z + 118) < np.where(Z > -103, 24, 17.4), True)) & (np.where((Z <= -134) & (Z > HZ + 9), np.abs(X) < 1.5, True)) & (np.where(Z <= HZ + 9, np.abs(X) < 5.2, True)) & (np.abs(X) < 17.6)
-    finish(g, OUT + 'l5.wt', T, walk=walkgrid((-18, HZ - 5, 18, 14), .25, seeds=[(0, 9)], water=-.6, mask=mask, step=.6), extra=dict(steps='step_wet', water=dict(y=-.02, size=700, z=-90, deep=0x0a0610, shallow=0x1c1424, calm=.96, foam=.04, clear=.5), ground=dict(layers=['grass', 'paving', 'gravel', 'litter'], tints=[0x3a4a34, 0x4a4858, 0x3a3444, 0x4a3c3c], scales=[3, 3.4, 3, 2.6], base='dirt', baseTint=0x3a3038), grass=dict(root=0x22301e, tip=0x5a7a4a, h=.36, count=26000, radius=18)))
+    finish(g, OUT + 'l5.bin', T, walk=walkgrid((-18, HZ - 5, 18, 14), .25, seeds=[(0, 9)], water=-.6, mask=mask, step=.6), extra=dict(steps='step_wet', water=dict(y=-.02, size=700, z=-90, deep=0x0a0610, shallow=0x1c1424, calm=.96, foam=.04, clear=.5), ground=dict(layers=['grass', 'paving', 'gravel', 'litter'], tints=[0x3a4a34, 0x4a4858, 0x3a3444, 0x4a3c3c], scales=[3, 3.4, 3, 2.6], base='dirt', baseTint=0x3a3038), grass=dict(root=0x22301e, tip=0x5a7a4a, h=.36, count=26000, radius=18)))
 
 
 def l6():
@@ -392,7 +392,7 @@ def l6():
     with g.at(9.6, G(9.6, 2.2), 2.2, .4): well(g)
     mark(g, 'porch', 0, 0, 2.5, 0); mark(g, 'seatK', -.55, 0, 2.95, 0); mark(g, 'seatH', .5, 0, 2.95, 0); mark(g, 'room', 0, 0, -.3, 0); mark(g, 'garden', 0, 0, 6.4, np.pi); mark(g, 'gate', 0, 0, 10.4, np.pi); mark(g, 'tree', tx + 1.9, 0, tz + 1.6, -2.4); mark(g, 'road', 0, 0, 15.8, np.pi / 2); mark(g, 'road2', 9, 0, 16.1, np.pi / 2); mark(g, 'view', 4, 0, 18.7, 0); mark(g, 'far', -22, 0, 16, np.pi / 2)
     mask = lambda X, Z: ((np.abs(X) < 11.5) & (Z < 11.2) & (Z > 3.2) | (np.abs(X) < 1.0) & (Z >= 11.2) & (Z < 14) | (Z >= 13) & (Z < 19.2) & (np.abs(X) < 30) | (np.abs(X) < 4.3) & (Z <= 3.3) & (Z > -2.6) | (np.abs(X - 16) < 1.2) & (Z > 12) & (Z < 14))
-    finish(g, OUT + 'l6.wt', T, walk=walkgrid((-31, -4, 31, 20), .25, seeds=[(0, 6)], mask=mask, step=.7), extra=dict(steps='step_grass', water=dict(y=-5.35, size=300, z=140, deep=0x2a4a6a, shallow=0x6a8a7a, calm=.97, foam=.02, clear=.5), ground=dict(layers=['grass', 'dirt', 'dirt', 'grass'], tints=[0x5a8a3c, 0x9a7c58, 0xa08862, 0x5a8a3c], scales=[3, 3, 3, 3], base='dirt', baseTint=0x8a6c4c), grass=dict(root=0x3a6428, tip=0xa8d060, h=.34, count=60000, radius=22)))
+    finish(g, OUT + 'l6.bin', T, walk=walkgrid((-31, -4, 31, 20), .25, seeds=[(0, 6)], mask=mask, step=.7), extra=dict(steps='step_grass', water=dict(y=-5.35, size=300, z=140, deep=0x2a4a6a, shallow=0x6a8a7a, calm=.97, foam=.02, clear=.5), ground=dict(layers=['grass', 'dirt', 'dirt', 'grass'], tints=[0x5a8a3c, 0x9a7c58, 0xa08862, 0x5a8a3c], scales=[3, 3, 3, 3], base='dirt', baseTint=0x8a6c4c), grass=dict(root=0x3a6428, tip=0xa8d060, h=.34, count=60000, radius=22)))
 
 
 if __name__ == '__main__': [globals()[n]() for n in sys.argv[1:]]

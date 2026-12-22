@@ -1,6 +1,6 @@
 // Tiling noise made once at start-up: R value fbm, G fine value noise, B ridged, A cells; plus a brush-stroke map.
 import * as THREE from 'three/webgpu';
-import { texture, vec2, vec3, Fn, fract, dot, float, sin, floor, mix } from './tsl';
+import { texture, vec2, vec3, Fn, fract, dot, float, sin, floor, mix, select } from './tsl';
 /** Anisotropic filtering is slow in the software renderer used by tests, so tests go without. */
 export const ANISO = (n: number) => typeof location !== 'undefined' && /[?&]test\b/.test(location.search) ? 1 : n;
 function rng(s: number) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -41,3 +41,6 @@ export const nz = (p: any) => texture(noiseTex, p);
 export const brush = (p: any) => texture(brushTex, p);
 export const hash12 = Fn(([p]: any) => { const q = fract(vec3(p.x, p.y, p.x).mul(.1031)).toVar(); q.addAssign(dot(q, q.yzx.add(33.33))); return fract(q.x.add(q.y).mul(q.z)); });
 export const ign = Fn(([p]: any) => fract(float(52.9829189).mul(fract(dot(p, vec2(.06711056, .00583715))))));
+
+/** A colour no later pass can be poisoned by: one bad pixel must not bloom into a blot. */
+export const sane = (c: any) => { const l = c.r.add(c.g).add(c.b); return select(l.greaterThan(-1).and(l.lessThan(3000)), c.max(0), vec3(0)); };

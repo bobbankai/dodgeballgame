@@ -2,7 +2,7 @@
 // rim light, ink, fog) -> effects over it -> bloom -> focus -> finish (grade, impact frames, grain).
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, uniform, texture, uv, mix, smoothstep, saturate, max, min, abs, dot, normalize, length, pow, exp, step, screenCoordinate, cos, sin, sqrt, Loop, int, floor, fract, select, mrt, output, atan, clamp, sign, log2, normalView, positionView } from './tsl';
-import { U, lights } from './env'; import { SunShadow } from './shadow'; import { airAt } from './lit'; import { ign, nz, hash12, brush } from './noise'; import { ID } from './toon';
+import { U, lights } from './env'; import { SunShadow } from './shadow'; import { airAt } from './lit'; import { sane, ign, nz, hash12, brush } from './noise'; import { ID } from './toon';
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 export const QUALITY: Record<Quality, { px: number; msaa: number; near: number; far: number; taps: number; ao: number; steps: number; bloom: number; grass: number; lights: number; half: number; mirror: number }> = {
   low: { px: .62e6, msaa: 0, near: 1024, far: 1024, taps: 5, ao: 0, steps: 0, bloom: 4, grass: .3, lights: 4, half: .5, mirror: .3 },
@@ -80,7 +80,7 @@ export class Pipeline {
       const far = A(p.add(o)).w; const rim = smoothstep(.12, .3, far.sub(d)).mul(isC).mul(smoothstep(.25, .75, length(n.xy))).mul(smoothstep(-.15, .75, dot(normalize(n.xy.add(1e-4)), normalize(sv.xy.add(1e-4))))).mul(sv.z.negate().mul(.5).add(.5).mul(.8).add(.2));
       const lum = dot(rgb, vec3(.3, .6, .1)); rgb.addAssign(U.rimCol.mul(U.rimPow).mul(rim).mul(rgb.div(lum.add(.05)).mul(.45).add(.22)).mul(mix(float(1), float(.55), smoothstep(.72, .78, id).mul(float(1).sub(smoothstep(.8, .9, id))))));
       const W = (U.viewInv as any).mul(vec4(this.viewPos(p, d.min(900)), 1)).xyz; const f = airAt(W, U.camPos).toVar(); rgb.assign(mix(rgb, f.rgb, f.a.mul(float(1).sub(sky)))); rgb.addAssign(h.rgb);
-      return vec4(rgb, 1);
+      return vec4(sane(rgb), 1);
     })());
     // --- bloom
     const down = (src: any, first: boolean) => { const t = uniform(new THREE.Vector2()); const m = quadMat(Fn(() => {

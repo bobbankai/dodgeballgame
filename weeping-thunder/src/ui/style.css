@@ -55,3 +55,4 @@ canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block;
 
 .paused #prompt, .paused .use, .paused #use, .paused #goal, .paused #hint { visibility: hidden; }
 #goal span { white-space: nowrap; }
+@media (max-height: 430px) { .menu { padding-top: 3vh; padding-bottom: 3vh; } .menu h1 { font-size: min(4.4em, 15vh); } .menu .bt { font-size: 1.3em !important; padding-top: .26em !important; padding-bottom: .3em !important; } .menu h2 { margin-bottom: .4em; } #title .foot { position: static; margin-top: .6em; } }

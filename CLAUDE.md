@@ -134,3 +134,16 @@ chimes on the last page).
 Done: Prologue (attic), Chapter One (Margin Village, green), Chapter Two (Folded Sea, blue),
 Chapter Three (Unfinished Page, gold), Epilogue (morning attic) and credits. The whole story plays
 from the title screen through to the credits.
+
+# Weeping Thunder (weeping-thunder/)
+
+A separate game in its own folder: an original anime sword-action story in three.js WebGPU (TSL). It shares nothing
+with Inkbound or Emberfall. Read `weeping-thunder/README.md` (run, layout, tools) and `docs/DESIGN.md` (story, cast, look).
+
+- `cd weeping-thunder && npx vite` serves http://localhost:5180; `npx tsc --noEmit` typechecks; HMR is off.
+- Test headless with `tools/story.cjs` (plays the story itself, storyboards every shot) and `tools/play.cjs` (scripted);
+  in `?test` mode set `g.dry = true` while stepping `g.frame(dt)` and render only the frame you want, or software WebGPU is slow.
+- Surface shaders end in `sane()` (`noise.ts`): one NaN pixel otherwise blooms into a coloured blot.
+- `stage.cu()` picks an angle nobody else stands in; `lens()` in `game.ts` hides whoever is pressed against the camera.
+- After a defeat `stage.fast` skips scenes already seen and `g.mercy` eases damage (reset at each beat).
+- New kanji or accents in the UI: re-run `tools/fonts.py`. Changed lines: `tools/audio/lines.mjs`, then `voices.py`.

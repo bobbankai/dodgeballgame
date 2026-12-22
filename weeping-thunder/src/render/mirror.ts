@@ -1,9 +1,9 @@
 // The world upside down, for still water and wet streets.
-import * as THREE from 'three/webgpu'; import { texture, mrt, output } from './tsl'; import { U } from './env'; import { mirrorTex } from './paint'; import type { Pipeline } from './pipeline';
+import * as THREE from 'three/webgpu'; import { texture, mrt, output } from './tsl'; import { U } from './env'; import { sane } from './noise'; import { mirrorTex } from './paint'; import type { Pipeline } from './pipeline';
 const mk = () => { const t = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false }); t.texture.name = 'output'; return t; };
 export class Mirror {
   rt = mk(); private rtB = mk(); private tex = texture(this.rt.texture); cam = new THREE.PerspectiveCamera(); on = false; hide: THREE.Object3D[] = []; every = 1; private n = 0; private only = mrt({ output }); // each surface also declares normals; here only its colour is kept
-  constructor(public k: number) { mirrorTex.node = (p: any) => this.tex.sample(p).level(0).rgb; }
+  constructor(public k: number) { mirrorTex.node = (p: any) => sane(this.tex.sample(p).level(0).rgb); }
   render(p: Pipeline) {
     (mirrorTex.on as any).value = this.on && this.k > 0 ? 1 : 0; if (!this.on || this.k <= 0) return; const y = (U.waterY as any).value as number, src = p.cam; if (this.n++ % this.every) return;
     const W = Math.max(8, Math.round(p.W * this.k)), H = Math.max(8, Math.round(p.H * this.k)); const t = this.rtB; this.rtB = this.rt; this.rt = t; if (t.width !== W || t.height !== H) t.setSize(W, H); // wet walls in the mirror read last frame's mirror

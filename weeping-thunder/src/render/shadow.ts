@@ -29,12 +29,13 @@ class Cascade {
 }
 export class SunShadow {
   near: Cascade; far: Cascade; frame = 0; enabled = true; amount = uniform(1); private taps: number;
-  constructor(q: { near: number; far: number; taps: number }) { this.near = new Cascade(13, q.near); this.far = new Cascade(62, q.far); this.taps = q.taps; }
+  every = 3;
+  constructor(q: { near: number; far: number; taps: number }) { if (q.far < 1100) this.every = 5; this.near = new Cascade(13, q.near); this.far = new Cascade(62, q.far); this.taps = q.taps; }
   render(r: THREE.WebGPURenderer, scene: THREE.Scene, focus: THREE.Vector3, camPos: THREE.Vector3) {
     const dir = (U.sunDir as any).value as THREE.Vector3, gl = !(r.backend as any).isWebGPUBackend; const old = scene.overrideMaterial, bg = scene.background; scene.overrideMaterial = mat; scene.background = null;
     const prev = r.getRenderTarget(), mrtN = r.getMRT(); r.setMRT(null);
     const toCam = focus.clone().sub(camPos).setY(0); const lead = toCam.lengthSq() > .01 ? toCam.normalize() : toCam;
-    for (const [c, every, ahead] of [[this.near, 1, 2.5], [this.far, 3, 26]] as [Cascade, number, number][]) {
+    for (const [c, every, ahead] of [[this.near, 1, 2.5], [this.far, this.every, 26]] as [Cascade, number, number][]) {
       if (this.frame % every) continue; c.cam.coordinateSystem = r.coordinateSystem; c.place(focus.clone().addScaledVector(lead, ahead), dir); c.commit(gl); r.setRenderTarget(c.rt); r.render(scene, c.cam);
     }
     this.frame++; scene.overrideMaterial = old; scene.background = bg; r.setRenderTarget(prev); r.setMRT(mrtN);

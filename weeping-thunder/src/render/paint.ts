@@ -2,7 +2,7 @@
 // lantern light traced offline; edge wear, moss, snow, damp and puddles are decided here from the shape itself.
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, int, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, cameraPosition, cameraViewMatrix, normalize, dot, cross, mix, smoothstep, saturate, max, min, abs, round, pow, mrt, sin, dFdx, dFdy, fwidth, length, reflect, modelWorldMatrix, sign, log2, screenUV, frontFacing, step, varying, faceDirection, floor, fract, sqrt } from './tsl';
-import { U } from './env'; import { ambient, lampLight } from './lit'; import { SunShadow } from './shadow'; import { nz, brush, hash12, ANISO } from './noise'; import { ID } from './toon'; import { skyColor } from './sky';
+import { U } from './env'; import { ambient, lampLight } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, ANISO } from './noise'; import { ID } from './toon'; import { skyColor } from './sky';
 export const LAYERS = ['planks', 'beam', 'bark', 'ceramic', 'plaster', 'rock', 'masonry', 'paving', 'dirt', 'grass', 'moss', 'thatch', 'metal', 'snow', 'litter', 'gravel', 'kawara', 'tatami'];
 const LI = (n: string) => LAYERS.indexOf(n);
 export const lin = (c: any) => c.mul(c).mul(c.mul(.305306).add(.682171)).add(c.mul(.012523));
@@ -59,7 +59,7 @@ export function paintMaterial() {
     const col = light({ base, N, N0, P, V, ao: cA.a, baked: bk, wet: wetK, gloss }).toVar();
     const fr = pow(float(1).sub(saturate(dot(N, V))), 4).mul(.8).add(.04); col.addAssign(reflection(P, N, V, float(.05)).mul(fr).mul(gloss).mul(cA.a).mul(.55));
     const g2 = glow.mul(glow); col.addAssign(lin(cA.rgb).mul(vec3(1, .86, .68)).mul(g2).mul(s.r.mul(.7).add(.65)).mul(3.4).mul(pow(saturate(dot(N0, V)).mul(.55).add(.45), 1.4)));
-    return vec4(col, 1);
+    return vec4(sane(col), 1);
   })();
   m.mrtNode = auxOf(ID.env); return m;
 }
@@ -74,7 +74,7 @@ export function leafMaterial() {
     const amb = ambient(N).mul(mix(U.shadeTint.mul(.35), vec3(1), ao)), sunE = U.sunCol.mul(U.sunPow); const col = base.mul(amb).mul(mix(U.shadeTint, vec3(1), lit.mul(.6).add(.3))).add(base.mul(sunE).mul(lit).mul(ao.mul(.6).add(.4))).toVar();
     const back = pow(saturate(dot(V, L.negate()).mul(.6).add(.45)), 3).mul(smoothstep(.2, .8, sh)); col.addAssign(base.mul(vec3(1.25, 1.1, .55)).mul(sunE).mul(back).mul(ao).mul(.75));
     const lamp = lampLight(P, N, V, float(0), float(.7), float(0), float(20), true); col.addAssign(base.mul(lA.rgb.mul(lA.rgb).mul(2.4).mul(U.lampK).add(lamp.rgb)));
-    col.addAssign(skyColor(vec3(0, 1, 0)).mul(U.wet).mul(pow(float(1).sub(saturate(dot(N, V))), 3)).mul(.10)); return vec4(col, 1);
+    col.addAssign(skyColor(vec3(0, 1, 0)).mul(U.wet).mul(pow(float(1).sub(saturate(dot(N, V))), 3)).mul(.10)); return vec4(sane(col), 1);
   })();
   m.mrtNode = auxOf(ID.foliage); return m;
 }
@@ -92,7 +92,7 @@ export function groundMaterial(g: Ground) {
     const wetK = U.wet.mul(float(1).sub(sn)).toVar(); const pud = smoothstep(.62, .40, h.add(big.g.sub(.5).mul(.7)).add(nz(q.mul(.013)).r.sub(.5).mul(.9))).mul(smoothstep(.96, .995, N0.y)).mul(U.puddle).mul(float(1).sub(sn)).toVar(); base.mulAssign(mix(1, .56, wetK)); base.assign(mix(base, base.mul(.55), pud));
     const rp = rainRipple(q).mul(U.rain).mul(smoothstep(16, 5, d)); const Nw = normalize(vec3(rp.x.mul(.32), 1, rp.y.mul(.32))); N.assign(normalize(mix(N, Nw, pud)));
     const gloss = max(wetK.mul(.5), pud).toVar(); const col = light({ base, N, N0, P, V, ao: cA.a, baked: lA.rgb.mul(lA.rgb).mul(2), wet: wetK, gloss: gloss.mul(.8) }).toVar();
-    const fr = pow(float(1).sub(saturate(dot(N, V))), 4).mul(.86).add(.06); col.assign(mix(col, reflection(P, N, V, float(.10)), fr.mul(max(pud.mul(.95), wetK.mul(.22).mul(cA.a))))); return vec4(col, 1);
+    const fr = pow(float(1).sub(saturate(dot(N, V))), 4).mul(.86).add(.06); col.assign(mix(col, reflection(P, N, V, float(.10)), fr.mul(max(pud.mul(.95), wetK.mul(.22).mul(cA.a))))); return vec4(sane(col), 1);
   })();
   m.mrtNode = auxOf(ID.env); return m;
 }

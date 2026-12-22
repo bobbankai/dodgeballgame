@@ -1,7 +1,7 @@
 // The sky: painted gradient, sun and glow, stars, and banked clouds with lit rims.
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, positionWorld, cameraPosition, normalize, dot, mix, smoothstep, saturate, max, pow, mrt, abs, floor, fract, sin, uniform, positionLocal, If, atan } from './tsl';
-import { U } from './env'; import { nz, hash12 } from './noise'; import { ID } from './toon';
+import { U } from './env'; import { sane, nz, hash12 } from './noise'; import { ID } from './toon';
 export const eclipse = uniform(0);
 export const skyColor = Fn(([rd]: any) => {
   const y = rd.y.toVar(), s = dot(rd, U.sunDir).toVar();
@@ -39,7 +39,7 @@ export function makeSky() {
     const an = rd.sub(U.sunDir), r = an.length().toVar(); const tear = nz(vec2(an.x.div(r.add(.001)), an.y.div(r.add(.001))).mul(.35).add(U.time.mul(.01))).r;
     const cor = pow(saturate(float(1).sub(r.sub(.095).div(tear.mul(.32).add(.05)))), 2.2).mul(step1(r, .092)); c.addAssign(eclipse.mul(cor).mul(U.skyGlow).mul(2.4)); c.assign(mix(c, vec3(.004, 0, .01), eclipse.mul(smoothstep(.0975, .0935, r))));
     c.addAssign(U.flashCol.mul(U.flash).mul(cl.a.mul(.5).add(.12)));
-    return vec4(c, 1);
+    return vec4(sane(c), 1);
   })();
   m.mrtNode = mrt({ aux: vec4(0, 0, ID.env, 5000) });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 24), m); mesh.frustumCulled = false; mesh.renderOrder = -10; mesh.onBeforeRender = (_r, _s, cam) => { mesh.position.setFromMatrixPosition(cam.matrixWorld); mesh.updateMatrixWorld(); }; return mesh;

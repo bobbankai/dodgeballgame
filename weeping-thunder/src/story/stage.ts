@@ -74,9 +74,11 @@ export class Stage {
   /** Play a scene: bars down, hands off, and at the end put Kaito back in the player's hands. */
   async scene(fn: () => Promise<void>, o: { keep?: boolean; fadeIn?: boolean; armed?: boolean; noskip?: boolean } = {}) { (this.g.hud as any)?.hush?.();
     const g = this.g, p = g.player; g.cine = true; p.control = false; p.fig.look = null; g.input.clear(); this.hud.cinema(true); this.skipping = false; this.canSkip = !o.noskip; await this.quiet(); g.player.acting = true; if (!o.armed) p.sheath(true); p.trail.on = false; p.state = 'move'; p.script = null; p.vel.set(0, 0, 0); if (p.air && g.place) { p.air = false; p.pos.y = g.place.smooth(p.pos.x, p.pos.z, g.place.height(p.pos.x, p.pos.z) ?? p.pos.y); }
-    try { await fn(); } finally { const sk = this.skipping; this.canSkip = false; if (!o.keep) this.release(sk); }
+    if (this.fast) this.skip(); try { await fn(); } finally { const sk = this.skipping; this.canSkip = false; if (!o.keep) this.release(sk); }
   }
   release(cut = false) { const g = this.g, p = g.player; this.skipping = false; this.hud.cinema(false); this.hud.line(null); g.cine = false; p.acting = false; p.control = true; p.sheath(this.unarmed); p.script = null; p.state = 'move'; p.fig.look = null; p.fig.setFace('neutral'); p.fig.anim.overlay(null); if (g.cam.shot) g.cam.set(null, cut ? 0 : .9); g.input.clear(); this.weepers.delete(p.fig); }
+  /** Getting up after a defeat: scenes already seen before the fight pass at once. */
+  fast = false;
   skip() { if (this.canSkip && !this.skipping) { this.skipping = true; this.stopVoice(); this.hud.line(null); this.g.fadeV = 1; } }
   names(w: string) { return NAMES[w] || ''; }
   // ------------------------------------------------------------------ the walk between
