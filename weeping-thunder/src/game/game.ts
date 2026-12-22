@@ -21,11 +21,22 @@ export class Game {
   wait(t: number) { return new Promise<void>((res, rej) => this.waits.push({ t, res, rej })); }
   until(fn: () => boolean, max = 1e9) { return new Promise<void>((res, rej) => this.waits.push({ t: max, fn, res, rej })); }
   untick(f: (dt: number, r: number) => void) { const i = this.ticks.indexOf(f); if (i >= 0) this.ticks.splice(i, 1); }
-  cancel() { const w = this.waits; this.waits = []; for (const x of w) x.rej(new Cancelled()); }
+  epoch = 0; /** things on their way that a scene is waiting for */ loads = 0;
+  /** Something fetched in the middle of a scene. If the scene was left meanwhile, whoever asked stops here instead of carrying on in the wrong place. */
+  async live<T>(p: Promise<T>, drop?: (r: T) => void): Promise<T> { const e = this.epoch; this.loads++; try { const r = await p; if (e !== this.epoch) { drop?.(r); throw new Cancelled(); } return r; } finally { this.loads--; } }
+  cancel() { this.epoch++; const w = this.waits; this.waits = []; for (const x of w) x.rej(new Cancelled()); }
   // ------------------------------------------------------------------ places and weather
   private going = 0; private sweep = 0;
   /** Go somewhere. If somebody asks for another place before this one has arrived, that one wins and this call is cancelled. */
-  async enter(name: string) { this.clearFoes(); this.fx.clear(); this.shots.length = 0; const id = ++this.going; if (this.place && this.placeName === name) return this.place; const old = this.place; this.place = null; this.placeName = ''; if (this.rain) { this.rain.dispose(); this.rain = null; } if (old) { old.dispose(); } (this.mirror as any).hide.length = 0; this.breakables.length = 0; const P = await Place.load(name, this.pipe.shadow, { grass: this.pipe.q.grass, size: this.pipe.q.tex }); if (id !== this.going) { P.dispose(); throw new Cancelled(); } this.place = P; this.placeName = name; this.scene.add(P.root); P.thin(this.thin); this.gov.pause(3); this.pipe.shadow.stale = true; (this.mirror as any).on = P.waterY > -900; if (P.water) (this.mirror as any).hide.push(P.water); if (this.mirror.every > 1) (this.mirror as any).hide.push(...P.grass); /* puddles do not miss the blades */ reap(); if (P.hTex) { this.rain = new Rain(this.pipe.aux, P.hTex, P.ext, P.waterY, this.pipe.q.fx); this.rain.set(this.rainV); this.pipe.fx.add(this.rain.mesh); } return P; } placeName = ''; rainV = 0;
+  async enter(name: string) {
+    this.clearFoes(); this.fx.clear(); this.shots.length = 0; const ep = this.epoch; if (this.place && this.placeName === name) { this.going++; this.coming = null; return this.place; }
+    if (this.coming?.name !== name) { const old = this.place; this.place = null; this.placeName = ''; if (this.rain) { this.rain.dispose(); this.rain = null; } if (old) old.dispose(); (this.mirror as any).hide.length = 0; this.breakables.length = 0; const c = { name, p: this.arrive(name, ++this.going) }; this.coming = c; const done = () => { if (this.coming === c) this.coming = null; }; c.p.then(done, done); }
+    this.loads++; let P: Place; try { P = await this.coming!.p; } finally { this.loads--; } if (ep !== this.epoch) throw new Cancelled(); return P;
+  } private coming: { name: string; p: Promise<Place> } | null = null;
+  private async arrive(name: string, id: number) {
+    const P = await Place.load(name, this.pipe.shadow, { grass: this.pipe.q.grass, size: this.pipe.q.tex }); if (id !== this.going) { P.dispose(); throw new Cancelled(); } this.place = P; this.placeName = name; this.scene.add(P.root); P.thin(this.thin); this.gov.pause(3); this.pipe.shadow.stale = true; (this.mirror as any).on = P.waterY > -900; if (P.water) (this.mirror as any).hide.push(P.water); if (this.mirror.every > 1) (this.mirror as any).hide.push(...P.grass); /* puddles do not miss the blades */ reap();
+    if (P.hTex) { this.rain = new Rain(this.pipe.aux, P.hTex, P.ext, P.waterY, this.pipe.q.fx); this.rain.set(this.rainV); this.pipe.fx.add(this.rain.mesh); } return P;
+  } placeName = ''; rainV = 0;
   setRain(v: number) { this.rainV = v; this.rain?.set(v); (U.rain as any).value = v; }
   setDrift(list: any[]) { for (const d of this.drifts) { d.removeFromParent(); forget(d); (d.material as any).dispose?.(); } this.drifts = list.map(o => { const m = drift(o, this.pipe.q.fx) as THREE.Mesh; this.scene.add(m); return m; }); }
   setMood(m: string | Mood, t = 0) { const M = typeof m === 'string' ? MOODS[m] : m; if (!M) throw new Error('no mood ' + m); if (t <= 0) { applyMood(M, 1); this.mood = M; this.moodTo = null; this.expo = M.exposure ?? .8; } else { this.moodTo = M; this.moodK = t; } this.grade(M, t); } private expo = .8; private gTo: any = null;
@@ -35,7 +46,7 @@ export class Game {
   mark(n: string) { const m = this.place!.marks[n]; if (!m) throw new Error('no mark ' + n + ' in ' + this.placeName); return { ...m, p: new THREE.Vector3().fromArray(m.p), yaw: m.ry ?? 0 } as any; }
   // ------------------------------------------------------------------ foes
   async mk(kind: string): Promise<Foe> { switch (kind) { case 'kasa': return new Kasa(this); case 'chochin': return new Chochin(this); case 'yoroi': return new Yoroi(this, equip(await figure('yoroi')) as any); case 'kage': return new Kage(this, equip(await figure('kage')) as any); case 'oni': return new Oni(this, equip(await figure('oni')) as any); default: { const v = kind === 'b' ? 1 : kind === 'c' ? 2 : 0; return new Husk(this, equip(await figure(['shizuku', 'shizuku_b', 'shizuku_c'][v])) as any, v); } } }
-  async spawn(kind: string, p: THREE.Vector3, delay = 0) { const f = await this.mk(kind); f.spawn(p, delay); this.foes.push(f); f.max = f.hp = f.hp * (this.diff > 1.2 ? 1.2 : this.diff < .8 ? .8 : 1); return f; }
+  async spawn(kind: string, p: THREE.Vector3, delay = 0) { const f = await this.live(this.mk(kind), x => x.dispose()); f.spawn(p, delay); this.foes.push(f); f.max = f.hp = f.hp * (this.diff > 1.2 ? 1.2 : this.diff < .8 ? .8 : 1); return f; }
   addFoe(f: Foe) { this.foes.push(f); return f; }
   clearFoes() { for (const f of this.foes) f.dispose(); this.foes.length = 0; for (const s of this.shots) s.obj?.removeFromParent(); this.shots.length = 0; }
   /** At most two at once: the rest wait their turn. */
@@ -47,6 +58,8 @@ export class Game {
     const m = typeof at === 'string' ? this.mark(at) : at, R = o.r || m.r || 9; this.setArena(m.p, R); this.combat = true; this.onFight?.(); this.hud?.fight(true); if (o.music) this.audio.music(o.music); let first = true; for (const w of waves) { const n = w.length, a0 = Math.atan2(this.player.pos.x - m.p.x, this.player.pos.z - m.p.z) + Math.PI; const made = await Promise.all(w.map((k, i) => { const a = a0 + (n > 1 ? (i / (n - 1) - .5) * Math.min(4.4, .9 * n) : 0) + rnd(-.15, .15), rr = R * rnd(.38, .62); const q = this.place!.nearest(m.p.x + Math.sin(a) * rr, m.p.z + Math.cos(a) * rr, m.p.y); return this.spawn(k, q, i * .16); })); void made; if (first && o.intro) await o.intro(); first = false; const last = w === waves[waves.length - 1]; await this.until(() => this.foes.filter(f => !f.dead).length <= (last ? 0 : o.next ?? 1)); if (!last) await this.wait(.5); }
     this.feel.slowmo(.25, .55); this.audio.sfx('fight_end'); await this.wait(1.2); this.endFight(o.keepMusic); }
   endFight(keepMusic = false) { this.combat = false; this.setArena(null); this.player.lock = null; this.hud?.fight(false); this.player.heal(30); if (!keepMusic) this.audio.music('explore'); }
+  /** One thing going wrong never stops the picture: it is noted, that one thing starts over, and the game goes on. */
+  private slip(who: string, e: unknown) { if (!(e instanceof Cancelled) && this.slipped++ < 40) console.error('slip: ' + who, e); } private slipped = 0;
   private hushT = 0;
   /** A fight gone quiet: whoever cannot get to the hero sinks into the ground and rises beside them. No fight may hang on somebody stuck behind a wall. */
   private hush(dt: number) {
@@ -79,7 +92,7 @@ export class Game {
     rdt = Math.min(rdt, .05); this.stats.frame++; if ((this.sweep += rdt) > 9) { this.sweep = 0; reap(); } const inp = this.input; inp.update(rdt); if (this.paused) { inp.look(); this.render(rdt); return; }
     const p = this.player, k = this.feel.update(rdt); if (this.witch > 0) this.witch -= rdt; if (this.freeze > 0) this.freeze -= rdt; const dt = this.dt = rdt * k; this.time += dt; const wk = this.witch > 0 ? .24 : 1; this.edt = this.freeze > 0 ? 0 : dt * wk;
     for (let i = 0; i < this.waits.length; i++) { const w = this.waits[i]; w.t -= rdt; if (w.t <= 0 || (w.fn && w.fn())) { this.waits.splice(i--, 1); w.res(); } }
-    p.update(dt); if (this.edt > 0) for (let i = this.foes.length - 1; i >= 0; i--) { const f = this.foes[i]; f.update(this.edt); if (f.gone) this.foes.splice(i, 1); } this.separate(); this.hush(this.edt); if (this.edt > 0) this.flyShots(this.edt); for (const t of [...this.ticks]) t(dt, rdt);
+    try { p.update(dt); } catch (e) { this.slip('hero', e); p.run(null); if (!p.dead) p.set('move'); } if (this.edt > 0) for (let i = this.foes.length - 1; i >= 0; i--) { const f = this.foes[i]; try { f.update(this.edt); } catch (e) { this.slip(f.kind, e); f.run(null); if (!f.dead && f.state !== 'spawn') f.set('idle'); if (++f.slips > 90 && !f.boss) f.dispose(); } if (f.gone) this.foes.splice(i, 1); } this.separate(); this.hush(this.edt); if (this.edt > 0) this.flyShots(this.edt); for (const t of [...this.ticks]) try { t(dt, rdt); } catch (e) { this.untick(t); this.slip('scene', e); }
     if (this.moodTo) { const m = 1 - Math.exp(-rdt * 3 / this.moodK); applyMood(this.moodTo, m); this.gradeStep(m); this.mood = this.moodTo; } this.cam.update(dt, rdt); const cp = this.camera.position; p.sync(dt, cp.distanceTo(p.pos)); for (const f of this.foes) f.sync(this.edt, cp.distanceTo(f.pos)); for (const n of this.npcs) if (n.visible) { const q = n.root.position, P = this.place; n.weight.ground = P && Math.abs(P.smooth(q.x, q.z, q.y) - q.y) < .07 ? P.under : null; n.update(dt, this.time, cp.distanceTo(n.root.position)); } this.lens(cp);
     this.fx.update(dt, cp); const wt = this.arena ? 1 : 0; this.wallU.a.value += (wt - this.wallU.a.value) * (1 - Math.exp(-rdt * 3)); this.wall.visible = this.wallU.a.value > .02; this.audio.listener(cp, this.camera.quaternion); this.audio.update(rdt); this.hud?.update(rdt); this.render(rdt);
   }
