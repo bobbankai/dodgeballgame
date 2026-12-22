@@ -19,13 +19,13 @@ const quadMat = (n: any, blend?: any) => { const m: any = new THREE.NodeMaterial
 export class Pipeline {
   main: THREE.RenderTarget; half = rt(); halfB = rt(); hdr = rt(); dist = rt(); dof = rt(); le = rt(); leB = rt(); ldr = rt({ type: THREE.UnsignedByteType }); aa = rt({ type: THREE.UnsignedByteType }); up = rt({ type: THREE.UnsignedByteType }); chain: THREE.RenderTarget[] = [];
   shadow: SunShadow; q: Q; fx = new THREE.Scene(); distort = new THREE.Scene(); scale = 1; W = 0; H = 0; OW = 0; OH = 0;
-  /** Things that can be given up one by one when a machine cannot keep pace. */
-  lite = { ao: true, rays: true };
+  /** Given up when a machine cannot keep pace: 1 without shafts of light in the air, 2 with coarser occlusion too. */
+  air = 0;
   u = {
     exposure: uniform(.6), bloom: uniform(.5), bloomTh: uniform(1.2), sat: uniform(1.06), con: uniform(1.04), punch: uniform(1.45), mid: uniform(.36), lift: uniform(new THREE.Color(0x0a0e20)), gain: uniform(new THREE.Color(0xffffff)), tint: uniform(new THREE.Color(0xffffff)), vig: uniform(.12), grain: uniform(.012), sharp: uniform(.75),
     shadows: uniform(.34), highs: uniform(.26), detail: uniform(.32),
     ca: uniform(0), radial: uniform(0), radC: uniform(new THREE.Vector2(.5, .5)), impact: uniform(0), impactA: uniform(new THREE.Color(0xffffff)), impactB: uniform(new THREE.Color(0x05030a)), lines: uniform(0), fade: uniform(0), fadeCol: uniform(new THREE.Color(0)), desat: uniform(0), sepia: uniform(0),
-    focus: uniform(6), focusR: uniform(3), dof: uniform(0), ao: uniform(1), ink: uniform(.6), edge: uniform(1), hurt: uniform(0), debug: uniform(0), warp: uniform(0), out: uniform(new THREE.Vector2(1, 1)), leSize: uniform(new THREE.Vector2(1, 1)), airOn: uniform(1),
+    focus: uniform(6), focusR: uniform(3), dof: uniform(0), ao: uniform(1), ink: uniform(.6), edge: uniform(1), hurt: uniform(0), debug: uniform(0), warp: uniform(0), out: uniform(new THREE.Vector2(1, 1)), leSize: uniform(new THREE.Vector2(1, 1)),
   };
   private quad = new (THREE.QuadMesh as any)(); private mats: any = {}; private dofOn = false; mirror: { render(p: Pipeline): void } | null = null; preFrame: (() => void)[] = [];
   constructor(public r: THREE.WebGPURenderer, public scene: THREE.Scene, public cam: THREE.PerspectiveCamera, public quality: Quality) {
@@ -40,22 +40,22 @@ export class Pipeline {
     const A = (p: any) => texture(aux, p).level(0), px = vec2(1).div(U.res);
     const nrmOf = (a: any) => { const xy = a.xy; return vec3(xy, sqrt(max(float(1).sub(dot(xy, xy)), .0001))); };
     // --- half: rgb = light caught by the air, a = occlusion
-    M.half = quadMat(Fn(() => {
+    const half = (nAO: number, steps: number) => quadMat(Fn(() => {
       const p = uv().toVar(), a = A(p).toVar(), d = depthOf(a).toVar(), P = this.viewPos(p, d).toVar(), n = nrmOf(a).toVar(); const r0 = ign(screenCoordinate.xy).toVar();
       const occ = float(0).toVar();
-      if (Q.ao) { // two reaches at once: the crease under a sill, and the dark under the eaves
+      if (nAO) { // two reaches at once: the crease under a sill, and the dark under the eaves
         const R = 1.1, rs = float(R).div(d).div(PI2.y).mul(.5).clamp(.006, .2);
-        for (let i = 0; i < Q.ao; i++) {
-          const k = (i + .5) / Q.ao, an = r0.mul(6.2832).add(i * 2.39996), o = vec2(cos(an).mul(PI2.y).div(PI2.x), sin(an)).mul(rs.mul(Math.pow(k, .8) * .95 + .05)); const uv2 = p.add(o); const v = this.viewPos(uv2, depthOf(A(uv2))).sub(P); const vv = dot(v, v);
+        for (let i = 0; i < nAO; i++) {
+          const k = (i + .5) / nAO, an = r0.mul(6.2832).add(i * 2.39996), o = vec2(cos(an).mul(PI2.y).div(PI2.x), sin(an)).mul(rs.mul(Math.pow(k, .8) * .95 + .05)); const uv2 = p.add(o); const v = this.viewPos(uv2, depthOf(A(uv2))).sub(P); const vv = dot(v, v);
           occ.addAssign(max(0, dot(v, n).sub(d.mul(.003).add(.01))).div(vv.add(.02)).mul(smoothstep(R * R, 0, vv)).mul(R));
         }
-        occ.assign(saturate(occ.mul(1.55 / Q.ao)).mul(smoothstep(80, 34, d)).mul(u.ao));
+        occ.assign(saturate(occ.mul(1.55 / nAO)).mul(smoothstep(80, 34, d)).mul(u.ao));
       }
       const wd = (U.viewInv as any).mul(vec4(this.viewPos(p, 1), 0)).xyz.toVar(), vis = float(0).toVar(), air = vec3(0).toVar(), dist = min(length(wd).mul(d), 60).toVar(), rd = normalize(wd).toVar();
-      if (Q.steps) {
-        const s = Q.steps, L = min(dist, 46).toVar(), dt = L.div(s);
+      if (steps) {
+        const s = steps, L = min(dist, 46).toVar(), dt = L.div(s);
         Loop({ start: int(0), end: int(s), type: 'int', condition: '<' }, ({ i }: any) => { const t = float(i).add(r0).mul(dt); const q = (U.camPos as any).add(rd.mul(t)).toVar(); const den = q.y.sub(U.fogBase).mul(U.fogFall).negate().clamp(-5, 2).exp(); vis.addAssign(sh.tap(q).mul(den)); });
-        const c = dot(rd, U.sunDir), ph = pow(saturate(c.mul(.5).add(.5)), 6).mul(1.4).add(.05); air.addAssign(U.fogSun.mul(vis.mul(dt)).mul(ph).mul(U.rays).mul(U.fogDen).mul(.4).mul(U.sunPow).mul(u.airOn));
+        const c = dot(rd, U.sunDir), ph = pow(saturate(c.mul(.5).add(.5)), 6).mul(1.4).add(.05); air.addAssign(U.fogSun.mul(vis.mul(dt)).mul(ph).mul(U.rays).mul(U.fogDen).mul(.4).mul(U.sunPow));
       }
       // lamps glow in the damp: light integrated along the ray in closed form
       Loop({ start: int(0), end: int(U.lightN), type: 'int', condition: '<' }, ({ i }: any) => {
@@ -63,7 +63,7 @@ export class Pipeline {
         const I = atan(dist.sub(b).div(h)).sub(atan(b.negate().div(h))).div(h); air.addAssign(lc.rgb.mul(max(I, 0)).mul(.0075).mul(pow(saturate(float(1).sub(h.div(lp.w))), 1.5)).mul(U.fogDen.mul(18).add(.2).min(1)));
       });
       return vec4(air, float(1).sub(occ));
-    })());
+    })()); M.half = [half(Q.ao, Q.steps), half(Q.ao, 0), half(Math.max(4, Q.ao >> 1), 0)];
     const blur = (src: any, dir: [number, number]) => quadMat(Fn(() => {
       const p = uv().toVar(), z = depthOf(A(p)).toVar(), o = vec2(dir[0], dir[1]).mul(px).mul(1 / this.q.half), s = vec4(0).toVar(), w = float(0).toVar();
       for (let i = -3; i <= 3; i++) { const q = p.add(o.mul(i)); const k = exp(abs(depthOf(A(q)).sub(z)).mul(-22).div(z.mul(.2).add(1))).mul(Math.exp(-i * i / 7)).add(1e-4); s.addAssign(texture(src, q).level(0).mul(k)); w.addAssign(k); }
@@ -162,10 +162,10 @@ export class Pipeline {
   private squash = vec4(output.rgb.div(max(output.r, max(output.g, output.b)).mul(this.u.exposure).max(0).min(64).add(1)), output.a);
   mrtNode = mrt({ output: this.squash, aux: gbuf(normalView, 0, positionView.z.negate()) });
   render(focus: THREE.Vector3) {
-    const r = this.r, M = this.mats, u = this.u as any; this.syncCamera(); r.autoClear = true; for (const f of this.preFrame) f(); u.ao.value = this.lite.ao ? 1 : 0; u.airOn.value = this.lite.rays ? 1 : 0;
+    const r = this.r, M = this.mats, u = this.u as any; this.syncCamera(); r.autoClear = true; for (const f of this.preFrame) f();
     this.scene.updateMatrixWorld(); this.shadow.render(r, this.scene, focus, (U.camPos as any).value); if (this.mirror) this.mirror.render(this);
     r.setClearColor(0x000000, 1); r.setMRT(this.mrtNode); r.setRenderTarget(this.main); r.render(this.scene, this.cam); r.setMRT(null);
-    this.draw(M.half, this.half); this.draw(M.blurX, this.halfB); this.draw(M.blurY, this.half); this.draw(M.resolve, this.hdr);
+    this.draw(M.half[this.air], this.half); this.draw(M.blurX, this.halfB); this.draw(M.blurY, this.half); this.draw(M.resolve, this.hdr);
     r.autoClear = false; if (this.fx.children.length) { r.setRenderTarget(this.hdr); r.render(this.fx, this.cam); } r.autoClear = true;
     r.setClearColor(0x000000, 0); r.setRenderTarget(this.dist); if (this.distort.children.some(c => c.visible)) { r.render(this.distort, this.cam); this.hadDist = true; } else if (this.hadDist) { this.blank.render(r); this.hadDist = false; } r.setClearColor(0x000000, 1);
     for (let i = 0; i < this.chain.length; i++) this.draw(M.down[i], this.chain[i]); r.autoClear = false; for (let i = this.chain.length - 1; i > 0; i--) this.draw(M.up[i - 1], this.chain[i - 1]); r.autoClear = true;

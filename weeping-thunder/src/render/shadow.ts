@@ -3,7 +3,8 @@ import * as THREE from 'three/webgpu';
 import { Fn, uniform, vec2, vec3, vec4, float, texture, normalWorld, min, max, abs, mix, smoothstep, sqrt, floor, select, dot } from './tsl';
 import { nz } from './noise';
 import { U } from './env';
-export const SHADOW_LAYER = 1;
+/** What throws a shadow; and, of that, what never moves. */
+export const SHADOW_LAYER = 1, STILL_LAYER = 2;
 const mat: any = new THREE.NodeMaterial(); mat.isShadowPassMaterial = true; mat.name = 'shadow'; mat.colorNode = vec4(0, 0, 0, 1); mat.fog = false; mat.lights = false;
 class Cascade {
   cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200); rt: THREE.RenderTarget; depth: THREE.DepthTexture; m = uniform(new THREE.Matrix4()); texel = uniform(0);
@@ -29,15 +30,15 @@ class Cascade {
 }
 export class SunShadow {
   near: Cascade; far: Cascade; frame = 0; enabled = true; amount = uniform(1); private taps: number;
-  every = 3;
-  constructor(q: { near: number; far: number; taps: number }) { if (q.far < 1100) this.every = 5; this.near = new Cascade(13, q.near); this.far = new Cascade(62, q.far); this.taps = q.taps; }
+  every = 3; /** The wide map holds only what never moves, and is drawn again only when it must be. */ still = false; stale = true; private at0 = new THREE.Vector3(1e9, 0, 0); private dir0 = new THREE.Vector3(); private age = 0;
+  constructor(q: { near: number; far: number; taps: number }) { if (q.far < 1100) { this.every = 4; this.still = true; } this.near = new Cascade(13, q.near); this.far = new Cascade(62, q.far); if (this.still) this.far.cam.layers.set(STILL_LAYER); this.taps = q.taps; }
   render(r: THREE.WebGPURenderer, scene: THREE.Scene, focus: THREE.Vector3, camPos: THREE.Vector3) {
     const dir = (U.sunDir as any).value as THREE.Vector3, gl = !(r.backend as any).isWebGPUBackend; const old = scene.overrideMaterial, bg = scene.background; scene.overrideMaterial = mat; scene.background = null;
     const prev = r.getRenderTarget(), mrtN = r.getMRT(); r.setMRT(null);
     const toCam = focus.clone().sub(camPos).setY(0); const lead = toCam.lengthSq() > .01 ? toCam.normalize() : toCam;
-    for (const [c, every, ahead] of [[this.near, 1, 2.5], [this.far, this.every, 26]] as [Cascade, number, number][]) {
-      if (this.frame % every) continue; c.cam.coordinateSystem = r.coordinateSystem; c.place(focus.clone().addScaledVector(lead, ahead), dir); c.commit(gl); r.setRenderTarget(c.rt); r.render(scene, c.cam);
-    }
+    const wide = focus.clone().addScaledVector(lead, 26), due = this.stale || this.frame % this.every === 0 && (!this.still || this.at0.distanceToSquared(wide) > 20 || this.dir0.dot(dir) < .99997 || this.age > 150); this.age++;
+    for (const c of due ? [this.near, this.far] : [this.near]) { c.cam.coordinateSystem = r.coordinateSystem; c.place(c === this.near ? focus.clone().addScaledVector(lead, 2.5) : wide, dir); c.commit(gl); r.setRenderTarget(c.rt); r.render(scene, c.cam); }
+    if (due) { this.at0.copy(wide); this.dir0.copy(dir); this.stale = false; this.age = 0; }
     this.frame++; scene.overrideMaterial = old; scene.background = bg; r.setRenderTarget(prev); r.setMRT(mrtN);
   }
   /** One hardware-filtered tap per cascade; used by the air. */
