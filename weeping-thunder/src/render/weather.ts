@@ -1,7 +1,7 @@
 // What falls: rain with splashes, petals, leaves, snow, ash. Each kind is one instanced draw that wraps around the eye.
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, uniform, texture, attribute, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, normalize, dot, cross, mix, smoothstep, saturate, mrt, floor, fract, sin, cos, varying, length, max, positionGeometry, screenUV, mod, abs, step } from './tsl';
-import { U } from './env'; import { hash12, nz } from './noise'; import { ID, gbuf, depthOf } from './gbuf'; import { ambient, lampLight, throughAir } from './lit';
+import { U } from './env'; import { hash12, nz } from './noise'; import { ID, gbuf, depthOf } from './gbuf'; import { ambient, lampLight, throughAir } from './lit'; import { forget } from './keep';
 const quads = (n: number, geo?: THREE.BufferGeometry) => { const b = geo || new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = b.index; g.setAttribute('position', b.getAttribute('position')); g.setAttribute('uv', b.getAttribute('uv')); const s = new Float32Array(n * 4); let a = 1234567; const r = () => { a = Math.imul(a ^ a >>> 15, 2246822519) + 0x9E3779B9 | 0; return ((a ^ a >>> 13) >>> 0) / 4294967296; }; for (let i = 0; i < s.length; i++) s[i] = r(); g.setAttribute('seed', new THREE.InstancedBufferAttribute(s, 4)); g.instanceCount = n; return g; };
 const VP = (p: any) => cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(p, 1));
 export const viewZ = (p: any) => (cameraViewMatrix as any).mul(vec4(p, 1)).z.negate();
@@ -21,6 +21,7 @@ export class Rain {
       let crown: any = float(0); for (const [vx0, vy0, r0] of [[-.42, .62, .075], [.05, .95, .06], [.38, .5, .07], [-.15, .4, .05], [.2, .72, .05]]) crown = max(crown, smoothstep(r0, r0 * .4, length(uvv.sub(vec2(ag.mul(vx0), ag.mul(vy0 * 2.4).sub(ag.mul(ag).mul(vy0 * 2.2))))))); s.colorNode = vec4(ambient(vec3(0, 1, 0)).add(U.sunCol.mul(U.sunPow).mul(.4)).add(lm.mul(.6)).mul(crown).mul(float(1).sub(ag)).mul(o2).mul(.8).mul(soft(aux, zz.sub(.12), .05)), 1); const b = new THREE.Mesh(quads(Math.round(700 * k)), s); b.frustumCulled = false; this.mesh.add(b);
     }
   }
+  dispose() { this.mesh.removeFromParent(); forget(this.mesh); for (const m of this.mesh.children as THREE.Mesh[]) (m.material as THREE.Material).dispose(); }
   set(v: number) { (this.amount as any).value = v; this.mesh.visible = v > .01; (U.rain as any).value = v; }
 }
 export type DriftOpt = { n: number; cols: number[]; size: number; fall: number; sway?: number; box?: number; high?: number; glow?: number; round?: boolean; wind?: number; up?: boolean };

@@ -2,12 +2,12 @@
 // horizon. The clouds were marched offline and hold how they look lit from six sides; the sun of the moment mixes them.
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, positionWorld, cameraPosition, normalize, dot, mix, smoothstep, saturate, max, pow, mrt, abs, floor, fract, sin, uniform, atan, texture, step, length, asin } from './tsl';
-import { U } from './env'; import { sane, nz, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { grabImage } from '../core/net';
+import { U } from './env'; import { sane, nz, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { grabImage } from '../core/net'; import { handOver } from './keep';
 export const eclipse = uniform(0), tower = uniform(0);
 const T: Record<string, any> = {}; let ready = false;
 export async function skyInit() {
   if (ready) return; ready = true;
-  await Promise.all(['heap_a', 'heap_b', 'deck_a', 'deck_b'].map(async n => { const b = await grabImage(`env/sky_${n}.webp`); const t = new THREE.Texture(b as any); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = n[0] === 'h' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = n[0] === 'h' ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.generateMipmaps = n[0] !== 'h'; t.anisotropy = n[0] === 'h' ? 1 : ANISO(8); t.needsUpdate = true; T[n] = t; }));
+  await Promise.all(['heap_a', 'heap_b', 'deck_a', 'deck_b'].map(async n => { const b = await grabImage(`env/sky_${n}.webp`); const t = handOver(new THREE.Texture(b as any)); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = n[0] === 'h' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = n[0] === 'h' ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.generateMipmaps = n[0] !== 'h'; t.anisotropy = n[0] === 'h' ? 1 : ANISO(8); t.needsUpdate = true; T[n] = t; }));
 }
 export const skyColor = Fn(([rd]: any) => {
   const y = rd.y.toVar(), s = dot(rd, U.sunDir).toVar();

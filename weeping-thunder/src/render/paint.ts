@@ -3,7 +3,7 @@
 // decided here from the shape itself.
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, int, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, cameraPosition, normalize, dot, cross, mix, smoothstep, saturate, max, min, abs, round, pow, exp2, mrt, sin, dFdx, dFdy, fwidth, length, reflect, modelWorldMatrix, sign, sqrt, log2, screenUV, step, floor, fract, inverseSqrt, select } from './tsl';
-import { U } from './env'; import { ambient, lampLight, lampShape, throughAir, tilt, inSight } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky'; import { grabImage } from '../core/net';
+import { U } from './env'; import { ambient, lampLight, lampShape, throughAir, tilt, inSight } from './lit'; import { handOver } from './keep'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky'; import { grabImage } from '../core/net';
 export const LAYERS = ['planks', 'beam', 'bark', 'ceramic', 'plaster', 'rock', 'masonry', 'paving', 'dirt', 'grass', 'moss', 'thatch', 'metal', 'snow', 'litter', 'gravel', 'kawara', 'tatami', 'barrel', 'cloth'];
 const LI = (n: string) => LAYERS.indexOf(n), COLS = 5;
 /** An attribute with something packed in its fourth number. three shares attributes by name, so without a name of its own `normal` as xyz anywhere in the shader would cut the w off everywhere. */
@@ -19,9 +19,9 @@ export async function paintInit(s: SunShadow, size = 512) {
   await read(`env/${dir}/paint.webp`, (o, p) => { for (let k = 0; k < B; k += 4) { A[o + k] = p[k]; A[o + k + 1] = p[k + 1]; A[o + k + 2] = p[k + 2]; } });
   await read(`env/${dir}/relief.jpg`, (o, p) => { for (let k = 0; k < B; k += 4) { R[o + k] = p[k]; R[o + k + 1] = p[k + 1]; R[o + k + 2] = p[k + 2]; } });
   await read('env/lo/form.jpg', (o, p) => { for (let k = 0; k < B; k += 4) { A[o + k + 3] = p[k]; R[o + k + 3] = p[k + 1]; } });
-  paint = array(A, size, n); relief = array(R, size, n);
+  paint = handOver(array(A, size, n)); relief = handOver(array(R, size, n)); c.width = c.height = 0;
   const [l, la] = await Promise.all(['env/leaves.webp', 'env/leaves_a.webp'].map(grabImage)); const lc = document.createElement('canvas'); lc.width = l.width; lc.height = l.height; const lx = lc.getContext('2d', { willReadFrequently: true })!; lx.drawImage(l, 0, 0); const L = lx.getImageData(0, 0, l.width, l.height); lx.drawImage(la, 0, 0); const M = lx.getImageData(0, 0, l.width, l.height).data; for (let k = 0; k < M.length; k += 4) L.data[k + 3] = M[k]; l.close(); la.close();
-  const T = leaves = new THREE.DataTexture(new Uint8Array(L.data.buffer), l.width || lc.width, l.height || lc.height, THREE.RGBAFormat); T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = ANISO(4); T.needsUpdate = true;
+  const T = leaves = new THREE.DataTexture(new Uint8Array(L.data.buffer), l.width || lc.width, l.height || lc.height, THREE.RGBAFormat); T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = ANISO(4); T.needsUpdate = true; handOver(T); lc.width = lc.height = 0;
 }
 /** Colour (times two) and height. */
 export const pt = (p: any, layer: any) => texture(paint, p).depth(int(layer));
