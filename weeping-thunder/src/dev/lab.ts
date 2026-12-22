@@ -1,11 +1,11 @@
-import * as THREE from 'three/webgpu';
+import { settle, SCREEN } from '../render/lean'; import * as THREE from 'three/webgpu';
 import { figure, figuresInit, equip } from '../chars/figure'; import { CLIPS } from '../anim/animator';
 import { Pipeline, Quality } from '../render/pipeline'; import { U, applyMood, lights } from '../render/env'; import { makeSky, skyInit, tower } from '../render/sky'; import { ID } from '../render/gbuf';
 import { Rain, drift } from '../render/weather'; import { Place } from '../world/place'; import { Mirror } from '../render/mirror';
 import { Fn, vec4, vec3, vec2, positionWorld, normalWorld, normalize, cameraPosition, mrt, normalView, positionView, float, mix, dot, smoothstep } from '../render/tsl'; import { ambient, lampLight } from '../render/lit'; import { brush, nz } from '../render/noise';
 const Q = new URLSearchParams(location.search);
 export async function lab() {
-  const canvas = document.querySelector('canvas')!; const r = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL: Q.has('gl') }); await r.init(); r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping;
+  const canvas = document.querySelector('canvas')!; const r = new THREE.WebGPURenderer({ canvas, ...SCREEN, forceWebGL: Q.has('gl') }); await r.init(); r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, .1, 900); const p = new Pipeline(r, scene, cam, (Q.get('quality') || 'high') as Quality);
   applyMood({ sun: [-140, 38], sunCol: 0xffe2b8, sunPow: 1.9, ambTop: 0x8fb4ff, ambBot: 0x6a5570, ambPow: .85, shade: 0x8a86d8, skyTop: 0x2f6fc4, skyMid: 0x8cc4ee, skyHor: 0xffe6c4, glow: 0xffc070, fog: 0xa9c4e6, fogSun: 0xffe0b0, fogDen: .012, cloud: .55 });
   await skyInit(); const sky = makeSky(); scene.add(sky);
@@ -16,6 +16,6 @@ export async function lab() {
   for (let i = 0; i < n; i++) { const nm = names[strip ? 0 : i], f = equip(await figure(nm)); scene.add(f.root); f.root.position.x = (i - (n - 1) / 2) * gap; f.root.rotation.y = +(Q.get('ry') || 0); if (Q.has('pos')) { const q = Q.get('pos')!.split(',').map(Number); f.root.position.add(new THREE.Vector3(q[0], q[1], q[2])); } (f as any).o = f.root; if (strip) { const c = CLIPS[strip], t0 = +(Q.get('t0') || 0), t1 = +(Q.get('t1') || c.dur); f.anim.play(strip, { t: t0 + (t1 - t0) * i / (n - 1), speed: 0 }); } else if (Q.has('pose')) f.anim.play(Q.get('pose')!, {}); else { f.anim.play('stand'); } if (Q.has('face')) f.setFace(Q.get('face')!); chars.push(f); }
   const at = (Q.get('cam') || '0,1.35,5.2').split(',').map(Number), to = (Q.get('to') || '0,.95,0').split(',').map(Number); cam.position.set(at[0], at[1], at[2]); cam.lookAt(to[0], to[1], to[2]); if (Q.get('fov')) cam.fov = +Q.get('fov')!;
   const W: any = window; W.lab = { place, tower, p, U, scene, cam, chars, lights, THREE, applyMood, frame }; let t = 0;
-  function frame(dt = 1 / 30) { t += dt; (U.time as any).value = t; (U.realTime as any).value = t; sky.position.copy(cam.position); scene.updateMatrixWorld(); for (const c of chars) for (let k = 0; k < (Q.has('settle') && t < .05 ? 40 : 1); k++) c.update(k ? 1 / 60 : dt, t + k / 60); place?.update(dt, cam.position, cam.getWorldDirection(new THREE.Vector3())); lights.update(dt, cam.position, new THREE.Vector3(0, 1, 0), t); p.resize(innerWidth, innerHeight, 1); p.render(Q.has('wt') ? new THREE.Vector3(to[0], to[1], to[2]) : new THREE.Vector3(0, 1, 0)); }
+  function frame(dt = 1 / 30) { t += dt; (U.time as any).value = t; (U.realTime as any).value = t; sky.position.copy(cam.position); scene.updateMatrixWorld(); for (const c of chars) for (let k = 0; k < (Q.has('settle') && t < .05 ? 40 : 1); k++) c.update(k ? 1 / 60 : dt, t + k / 60); place?.update(dt, cam.position, cam.getWorldDirection(new THREE.Vector3())); lights.update(dt, cam.position, new THREE.Vector3(0, 1, 0), t); p.resize(innerWidth, innerHeight, 1); settle(scene); p.render(Q.has('wt') ? new THREE.Vector3(to[0], to[1], to[2]) : new THREE.Vector3(0, 1, 0)); }
   if (!Q.has('test')) r.setAnimationLoop(() => frame()); W.ready = true;
 }

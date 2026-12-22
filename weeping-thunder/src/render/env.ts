@@ -1,25 +1,25 @@
 // Shared uniforms: everything the shaders agree on (sun, sky, air, wind, weather, time).
 import * as THREE from 'three/webgpu';
-import { uniform, uniformArray } from './tsl';
-const V3 = (x: number, y: number, z: number) => uniform(new THREE.Vector3(x, y, z));
-const C = (h: number) => uniform(new THREE.Color(h));
+import { common, commonArray } from './tsl';
+const V3 = (x: number, y: number, z: number) => common(new THREE.Vector3(x, y, z));
+const C = (h: number) => common(new THREE.Color(h));
 export const MAX_LIGHTS = 8;
 export const U = {
-  time: uniform(0), realTime: uniform(0),
-  sunDir: V3(.4, .7, .5), sunCol: C(0xffffff), sunPow: uniform(2.4),
-  ambTop: C(0x88aaff), ambBot: C(0x443355), ambPow: uniform(.8), shadeTint: C(0x5a5fb0), /** the hue of shade alone, at the brightness of white */ shadeN: C(0xffffff), cloudSh: uniform(0),
-  skyTop: C(0x2255aa), skyMid: C(0x88bbee), skyHor: C(0xffddbb), skyGlow: C(0xffcc88), stars: uniform(0), cloud: uniform(.5), /** how much heaped cloud stands round the horizon */ heap: uniform(0), cloudLit: C(0xffffff), cloudDark: C(0x8899bb),
-  fogCol: C(0x99aacc), fogSun: C(0xffddaa), fogDen: uniform(.012), fogBase: uniform(0), fogFall: uniform(.12), fogStart: uniform(4), fogMax: uniform(1), rays: uniform(1),
-  wind: uniform(new THREE.Vector4(1, 0, .5, 0)), wet: uniform(0), snow: uniform(0), rain: uniform(0),
-  hero: uniform(new THREE.Vector4(0, 0, 0, .6)), bend: uniformArray(Array.from({ length: 6 }, () => new THREE.Vector4(0, -99, 0, 0)), 'vec4'),
-  /** what the eye is looking at (w: 1 while playing, 0 in a staged shot): things in the way give way */ sight: uniform(new THREE.Vector4(0, -99, 0, 0)),
-  fill: C(0xffffff), fillPow: uniform(.25), rimCol: C(0xffffff), rimPow: uniform(1),
-  flash: uniform(0), flashCol: C(0xbfd4ff), flashDir: V3(0, 1, 0),
-  lightPos: uniformArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 1)), 'vec4'),
-  lightCol: uniformArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4'),
-  lightN: uniform(0, 'int'),
-  camPos: V3(0, 0, 0), camFwd: V3(0, 0, -1), view: uniform(new THREE.Matrix4()), viewInv: uniform(new THREE.Matrix4()), projInfo: uniform(new THREE.Vector4()), res: uniform(new THREE.Vector2(1, 1)), near: uniform(.1), far: uniform(600),
-  waterY: uniform(-999), moss: uniform(0), mossCol: C(0x4f7a35), puddle: uniform(0), lampK: uniform(1),
+  time: common(0), realTime: common(0),
+  sunDir: V3(.4, .7, .5), sunCol: C(0xffffff), sunPow: common(2.4),
+  ambTop: C(0x88aaff), ambBot: C(0x443355), ambPow: common(.8), shadeTint: C(0x5a5fb0), /** the hue of shade alone, at the brightness of white */ shadeN: C(0xffffff), cloudSh: common(0),
+  skyTop: C(0x2255aa), skyMid: C(0x88bbee), skyHor: C(0xffddbb), skyGlow: C(0xffcc88), stars: common(0), cloud: common(.5), /** how much heaped cloud stands round the horizon */ heap: common(0), cloudLit: C(0xffffff), cloudDark: C(0x8899bb),
+  fogCol: C(0x99aacc), fogSun: C(0xffddaa), fogDen: common(.012), fogBase: common(0), fogFall: common(.12), fogStart: common(4), fogMax: common(1), rays: common(1),
+  wind: common(new THREE.Vector4(1, 0, .5, 0)), wet: common(0), snow: common(0), rain: common(0),
+  hero: common(new THREE.Vector4(0, 0, 0, .6)), bend: commonArray(Array.from({ length: 6 }, () => new THREE.Vector4(0, -99, 0, 0)), 'vec4'),
+  /** what the eye is looking at (w: 1 while playing, 0 in a staged shot): things in the way give way */ sight: common(new THREE.Vector4(0, -99, 0, 0)),
+  fill: C(0xffffff), fillPow: common(.25), rimCol: C(0xffffff), rimPow: common(1),
+  flash: common(0), flashCol: C(0xbfd4ff), flashDir: V3(0, 1, 0),
+  lightPos: commonArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 1)), 'vec4'),
+  lightCol: commonArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4'),
+  lightN: common(0, 'int'),
+  camPos: V3(0, 0, 0), camFwd: V3(0, 0, -1), view: common(new THREE.Matrix4()), viewInv: common(new THREE.Matrix4()), projInfo: common(new THREE.Vector4()), res: common(new THREE.Vector2(1, 1)), near: common(.1), far: common(600),
+  waterY: common(-999), moss: common(0), mossCol: C(0x4f7a35), puddle: common(0), lampK: common(1),
 };
 export type Mood = {
   sun: [number, number]; sunCol: number; sunPow: number; ambTop: number; ambBot: number; ambPow: number; shade: number;

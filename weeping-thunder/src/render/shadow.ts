@@ -1,13 +1,13 @@
 // Two sun cascades that follow the action: a sharp one around the fight, a wide one for the place.
 import * as THREE from 'three/webgpu';
-import { Fn, uniform, vec2, vec3, vec4, float, texture, normalWorld, min, max, abs, mix, smoothstep, sqrt, floor, select, dot } from './tsl';
+import { Fn, common, vec2, vec3, vec4, float, texture, normalWorld, min, max, abs, mix, smoothstep, sqrt, floor, select, dot } from './tsl';
 import { nz } from './noise';
 import { U } from './env';
 /** What throws a shadow; and, of that, what never moves. */
 export const SHADOW_LAYER = 1, STILL_LAYER = 2;
 const mat: any = new THREE.NodeMaterial(); mat.isShadowPassMaterial = true; mat.name = 'shadow'; mat.colorNode = vec4(0, 0, 0, 1); mat.fog = false; mat.lights = false;
 class Cascade {
-  cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200); rt: THREE.RenderTarget; depth: THREE.DepthTexture; m = uniform(new THREE.Matrix4()); texel = uniform(0);
+  cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200); rt: THREE.RenderTarget; depth: THREE.DepthTexture; m = common(new THREE.Matrix4()); texel = common(0);
   constructor(public size: number, public res: number) {
     this.depth = new THREE.DepthTexture(res, res); this.depth.compareFunction = THREE.LessEqualCompare; this.depth.minFilter = this.depth.magFilter = THREE.LinearFilter; this.depth.type = THREE.FloatType;
     this.rt = new THREE.RenderTarget(res, res, { count: 0 as any }); this.rt.depthTexture = this.depth; this.cam.layers.set(SHADOW_LAYER);
@@ -29,7 +29,7 @@ class Cascade {
   }
 }
 export class SunShadow {
-  near: Cascade; far: Cascade; frame = 0; enabled = true; amount = uniform(1); private taps: number;
+  near: Cascade; far: Cascade; frame = 0; enabled = true; amount = common(1); private taps: number;
   every = 3; /** The wide map holds only what never moves, and is drawn again only when it must be. */ still = false; stale = true; private at0 = new THREE.Vector3(1e9, 0, 0); private dir0 = new THREE.Vector3(); private age = 0;
   constructor(q: { near: number; far: number; taps: number }) { if (q.far < 1100) { this.every = 4; this.still = true; } this.near = new Cascade(13, q.near); this.far = new Cascade(62, q.far); if (this.still) this.far.cam.layers.set(STILL_LAYER); this.taps = q.taps; }
   render(r: THREE.WebGPURenderer, scene: THREE.Scene, focus: THREE.Vector3, camPos: THREE.Vector3) {

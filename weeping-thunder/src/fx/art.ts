@@ -3,7 +3,7 @@
 // (`wake`), and then sleeps: a thing nobody sees costs nothing.
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, int, uniform, attribute, cameraPosition, cameraWorldMatrix, normalize, dot, cross, mix, smoothstep, saturate, fract, floor, sin, cos, varying, length, max, min, positionGeometry, positionWorld, positionLocal, positionView, normalWorld, normalView, normalLocal, abs, step, pow, exp, mrt, select, mod, Loop, If, Break, uv, atan, log2, texture } from '../render/tsl';
-import { U, type Mood } from '../render/env'; import { skyColor, cloudAt, deckSide } from '../render/sky'; import { nz, hash12, sane } from '../render/noise'; import { soft, viewZ, quads } from '../render/weather'; import { ID, gbuf } from '../render/gbuf'; import { ambient, lampLight, throughAir } from '../render/lit'; import { VP, matBase, instanced } from './fx'; import { quadMat, type Pipeline } from '../render/pipeline';
+import { U, type Mood } from '../render/env'; import { skyColor, cloudAt, deckSide } from '../render/sky'; import { nz, hash12, sane } from '../render/noise'; import { soft, viewZ, quads } from '../render/weather'; import { BEHIND } from '../render/lean'; import { ID, gbuf } from '../render/gbuf'; import { ambient, lampLight, throughAir } from '../render/lit'; import { VP, matBase, instanced } from './fx'; import { quadMat, type Pipeline } from '../render/pipeline';
 const V3 = THREE.Vector3, u1 = (v: number) => uniform(v) as any, u3 = (x = 0, y = 0, z = 0) => uniform(new V3(x, y, z)) as any, UP = new V3(0, 1, 0);
 /** Light laid over what is there, or water in front of it, in one draw: colour already times cover. */
 const both = (m: any) => { m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendEquation = THREE.AddEquation; return m; };
@@ -117,7 +117,7 @@ export class CloudSea {
         const far = mix(U.skyHor.mul(.42), U.skyHor.mul(1.5), pow(toM, 7)); cc.assign(mix(cc, far, float(1).sub(exp(t.mul(-.0021))))); c.assign(mix(c, cc, smoothstep(-.003, -.016, y)));
       });
       return vec4(sane(c), 1);
-    })(); m.mrtNode = mrt({ aux: gbuf(vec2(0), ID.env, float(5000)) }); this.mesh = new THREE.Mesh(new THREE.SphereGeometry(380, 40, 24), m); this.mesh.frustumCulled = false; this.mesh.renderOrder = -10; this.mesh.onBeforeRender = (_r, _s, cam) => { this.mesh.position.setFromMatrixPosition(cam.matrixWorld); this.mesh.updateMatrixWorld(); };
+    })(); m.mrtNode = mrt({ aux: gbuf(vec2(0), ID.env, float(5000)) }); this.mesh = new THREE.Mesh(new THREE.SphereGeometry(BEHIND.dome, 40, 24), m); this.mesh.frustumCulled = false; this.mesh.renderOrder = BEHIND.sky; this.mesh.onBeforeRender = (_r, _s, cam) => { this.mesh.position.setFromMatrixPosition(cam.matrixWorld); this.mesh.updateMatrixWorld(); };
   }
   /** Once, while the game loads. */ bake(pipe: Pipeline) { if (!this.paint) return; pipe.draw(this.paint, this.map); pipe.r.setRenderTarget(null); this.paint.dispose(); this.paint = null; }
   sleep() { this.storm.value = 0; this.hole.value.set(0, 0, 0, 0); this.high.value = 20; this.fly.value.set(0, 0); }

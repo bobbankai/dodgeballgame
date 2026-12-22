@@ -2,8 +2,8 @@
 // resolve (occlusion, worn edges, ink, hair shadow, rim light) -> effects over it -> bloom -> focus -> local exposure ->
 // finish (tone, grade, impact frames) at the working size -> sharp enlargement to the real size of the screen.
 import * as THREE from 'three/webgpu';
-import { Fn, vec2, vec3, vec4, float, uniform, texture, uv, sign, mix, smoothstep, saturate, max, min, abs, dot, normalize, length, pow, exp, exp2, step, screenCoordinate, cos, sin, sqrt, Loop, int, floor, fract, select, mrt, output, atan, clamp, log2, normalView, positionView } from './tsl';
-import { U, lights } from './env'; import { SunShadow } from './shadow'; import { sane, ign, nz, hash12, brush } from './noise'; import { ID, gbuf, depthOf } from './gbuf'; import { easu, rcas, smooth } from './upscale';
+import { Fn, vec2, vec3, vec4, float, uniform, common, texture, uv, sign, mix, smoothstep, saturate, max, min, abs, dot, normalize, length, pow, exp, exp2, step, screenCoordinate, cos, sin, sqrt, Loop, int, floor, fract, select, mrt, output, atan, clamp, log2, normalView, positionView } from './tsl';
+import { U, lights } from './env'; import { SunShadow } from './shadow'; import { sane, ign, nz, hash12, brush } from './noise'; import { ID, gbuf, depthOf } from './gbuf'; import { easu, rcas, smooth } from './upscale'; import { BRIEF } from './lean';
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 type Q = { px: number; out: number; msaa: number; near: number; far: number; taps: number; ao: number; steps: number; bloom: number; grass: number; lights: number; half: number; mirror: number; tex: number; fx: number };
 /** px: pixels drawn. out: pixels shown, reached by sharp upscaling. tex: size of the painted surfaces. */
@@ -22,16 +22,16 @@ export class Pipeline {
   /** Given up when a machine cannot keep pace: 1 without shafts of light in the air, 2 with coarser occlusion too. */
   air = 0;
   u = {
-    exposure: uniform(.6), bloom: uniform(.5), bloomTh: uniform(1.2), sat: uniform(1.06), con: uniform(1.04), punch: uniform(1.45), mid: uniform(.36), lift: uniform(new THREE.Color(0x0a0e20)), gain: uniform(new THREE.Color(0xffffff)), tint: uniform(new THREE.Color(0xffffff)), vig: uniform(.12), grain: uniform(.012), sharp: uniform(.75),
-    shadows: uniform(.34), highs: uniform(.26), detail: uniform(.32),
-    ca: uniform(0), radial: uniform(0), radC: uniform(new THREE.Vector2(.5, .5)), impact: uniform(0), impactA: uniform(new THREE.Color(0xffffff)), impactB: uniform(new THREE.Color(0x05030a)), lines: uniform(0), fade: uniform(0), fadeCol: uniform(new THREE.Color(0)), desat: uniform(0), sepia: uniform(0),
-    focus: uniform(6), focusR: uniform(3), dof: uniform(0), ao: uniform(1), ink: uniform(.6), edge: uniform(1), hurt: uniform(0), debug: uniform(0), warp: uniform(0), /** the picture itself cut in two: the normal of the line, how far it lies from the middle, how far the halves have slipped (heights of the screen) */ cut: uniform(new THREE.Vector4(0, 1, 0, 0)), /** how bright that wound is */ cutA: uniform(0), /** a push running outwards through the air: middle and radius on the screen, strength */ wave: uniform(new THREE.Vector4(.5, .5, 0, 0)), /** the page: figures as ink, everything else as bare paper; y turns it over into white on black */ page: uniform(new THREE.Vector2(0, 0)), cutW: uniform(.004), cutC: uniform(new THREE.Color(1, 1, 1)), out: uniform(new THREE.Vector2(1, 1)), leSize: uniform(new THREE.Vector2(1, 1)),
+    exposure: common(.6), bloom: common(.5), bloomTh: common(1.2), sat: common(1.06), con: common(1.04), punch: common(1.45), mid: common(.36), lift: common(new THREE.Color(0x0a0e20)), gain: common(new THREE.Color(0xffffff)), tint: common(new THREE.Color(0xffffff)), vig: common(.12), grain: common(.012), sharp: common(.75),
+    shadows: common(.34), highs: common(.26), detail: common(.32),
+    ca: common(0), radial: common(0), radC: common(new THREE.Vector2(.5, .5)), impact: common(0), impactA: common(new THREE.Color(0xffffff)), impactB: common(new THREE.Color(0x05030a)), lines: common(0), fade: common(0), fadeCol: common(new THREE.Color(0)), desat: common(0), sepia: common(0),
+    focus: common(6), focusR: common(3), dof: common(0), ao: common(1), ink: common(.6), edge: common(1), hurt: common(0), debug: common(0), warp: common(0), /** the picture itself cut in two: the normal of the line, how far it lies from the middle, how far the halves have slipped (heights of the screen) */ cut: common(new THREE.Vector4(0, 1, 0, 0)), /** how bright that wound is */ cutA: common(0), /** a push running outwards through the air: middle and radius on the screen, strength */ wave: common(new THREE.Vector4(.5, .5, 0, 0)), /** the page: figures as ink, everything else as bare paper; y turns it over into white on black */ page: common(new THREE.Vector2(0, 0)), cutW: common(.004), cutC: common(new THREE.Color(1, 1, 1)), out: common(new THREE.Vector2(1, 1)), leSize: common(new THREE.Vector2(1, 1)),
   };
   private quad = new (THREE.QuadMesh as any)(); private mats: any = {}; private dofOn = false; mirror: { render(p: Pipeline): void } | null = null; preFrame: (() => void)[] = [];
   constructor(public r: THREE.WebGPURenderer, public scene: THREE.Scene, public cam: THREE.PerspectiveCamera, public quality: Quality) {
     this.q = QUALITY[quality]; lights.max = this.q.lights; this.shadow = new SunShadow(this.q);
-    this.main = new THREE.RenderTarget(4, 4, { count: 2, type: HF, samples: this.q.msaa, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter } as any); this.main.textures[0].name = 'output'; this.main.textures[1].name = 'aux'; this.main.textures[1].minFilter = this.main.textures[1].magFilter = THREE.NearestFilter;
-    this.fx.matrixWorldAutoUpdate = true; for (let i = 0; i < this.q.bloom; i++) this.chain.push(rt()); this.build();
+    this.main = new THREE.RenderTarget(4, 4, { count: 2, type: HF, samples: this.q.msaa, ...BRIEF, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter } as any); this.main.textures[0].name = 'output'; this.main.textures[1].name = 'aux'; this.main.textures[1].minFilter = this.main.textures[1].magFilter = THREE.NearestFilter;
+    scene.matrixWorldAutoUpdate = false; /* `settle` does it, once a frame */ for (let i = 0; i < this.q.bloom; i++) this.chain.push(rt()); this.build();
   }
   get aux() { return this.main.textures[1]; }
   viewPos(u: any, d: any) { return vec3(u.x.mul(2).sub(1).mul((U.projInfo as any).x), u.y.oneMinus().mul(2).sub(1).mul((U.projInfo as any).y), -1).mul(d); }
@@ -174,7 +174,7 @@ export class Pipeline {
   mrtNode = mrt({ output: this.squash, aux: gbuf(normalView, 0, positionView.z.negate()) });
   render(focus: THREE.Vector3) {
     const r = this.r, M = this.mats, u = this.u as any; this.syncCamera(); r.autoClear = true; for (const f of this.preFrame) f();
-    this.scene.updateMatrixWorld(); this.shadow.render(r, this.scene, focus, (U.camPos as any).value); if (this.mirror) this.mirror.render(this);
+    this.shadow.render(r, this.scene, focus, (U.camPos as any).value); if (this.mirror) this.mirror.render(this);
     r.setClearColor(0x000000, 1); r.setMRT(this.mrtNode); r.setRenderTarget(this.main); r.render(this.scene, this.cam); r.setMRT(null);
     this.draw(M.half[this.air], this.half); this.draw(M.blurX, this.halfB); this.draw(M.blurY, this.half); this.draw(M.resolve, this.hdr);
     r.autoClear = false; if (this.fx.children.length) { r.setRenderTarget(this.hdr); r.render(this.fx, this.cam); } r.autoClear = true;
