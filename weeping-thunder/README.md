@@ -2,7 +2,7 @@
 
 An original anime action story for the browser, built with three.js on WebGPU (it falls back to WebGL 2).
 Kaito Minase cuts down Urei, monsters made of words people never got to say, and hears the last thing each of
-them needed someone to hear. Five chapters, a prologue and an epilogue; about 40 to 60 minutes.
+them needed someone to hear. Five chapters, a prologue and an epilogue; the self-playing test takes about 45 minutes without exploring.
 
 ## Run
 
@@ -31,8 +31,8 @@ middle click lock on, Esc pause), gamepad, or touch. The pause menu lists them.
 
 ## Made with
 
-- Character bases: nine CC0 VRM avatars from the 100Avatars project, re-dressed and re-textured here
-- Movement: retargeted from the CMU motion capture database, with hand-authored sword clips
-- Textures and some sounds: CC0 (see `tools/env`, `tools/audio/sfx.py`)
+- Character bases: CC0 VRM avatars from the Open Source Avatars project, re-cut, re-dressed and repainted here
+- Movement: Quaternius Universal Animation Library (CC0) and the CMU motion capture database, with hand-authored sword clips
+- Textures: Poly Haven (CC0). Some sounds: CC0 (see `tools/env`, `tools/audio/sfx.py`)
 - Score: written here, played on GeneralUser GS by S. Christian Collins
 - Voices: Kokoro-82M (Apache 2.0). Fonts: SIL Open Font License
