@@ -2,21 +2,40 @@
 import * as THREE from 'three/webgpu';
 import { paintMaterial, leafMaterial, groundMaterial, Ground, paintInit } from '../render/paint'; import { makeGrass, GrassOpt } from '../render/grass'; import { forget, shared } from '../render/keep'; import { waterMaterial, WaterOpt } from '../render/water'; import { uniform, uniformArray } from '../render/tsl'; import { lights, U, PLight } from '../render/env'; import { SunShadow } from '../render/shadow'; import { inflate } from '../core/net';
 export type Mark = { p: [number, number, number]; ry: number; [k: string]: any };
-let pm: any, lm: any;
+let pm: any, lm: any, hm: any;
 export class Place {
   private maps: THREE.Texture[] = []; root = new THREE.Group(); marks: Record<string, Mark> = {}; lamps: PLight[] = []; head: any; walk: any; hTex: THREE.DataTexture | null = null; ext: any = uniform(new THREE.Vector4(0, 0, 1, 0)); grass: any[] = []; water: THREE.Mesh | null = null; waterY = -999; rings = uniformArray(Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 9, 0)), 'vec4'); private ringI = 0; terrain: any = null; private mats: THREE.Material[] = []; groups: Record<string, THREE.Group> = {};
   static async load(name: string, sun: SunShadow, q: { grass: number; size?: number }) { await paintInit(sun, q.size || 512); const P = new Place(); await P.build(await inflate(`env/${name}.bin`), sun, q); return P; }
   private async build(b: Uint8Array, sun: SunShadow, q: { grass: number }) {
-    const dv = new DataView(b.buffer, b.byteOffset); if (String.fromCharCode(...b.subarray(0, 4)) !== 'WTL1') throw new Error('bad place file'); const hl = dv.getUint32(4, true), H = this.head = JSON.parse(new TextDecoder().decode(b.subarray(8, 8 + hl))), B = b.slice(8 + hl).buffer; this.marks = H.marks; pm ||= shared(paintMaterial()); lm ||= shared(leafMaterial());
+    const dv = new DataView(b.buffer, b.byteOffset); if (String.fromCharCode(...b.subarray(0, 4)) !== 'WTL1') throw new Error('bad place file'); const hl = dv.getUint32(4, true), H = this.head = JSON.parse(new TextDecoder().decode(b.subarray(8, 8 + hl))), B = b.slice(8 + hl).buffer; this.marks = H.marks; pm ||= shared(paintMaterial()); hm ||= shared(paintMaterial(true)); lm ||= shared(leafMaterial());
     for (const c of H.chunks) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Int16Array(B, c.p, c.n * 4), 4, true)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(B, c.nn, c.n * 4), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(B, c.uv, c.n * 2), 2)); g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(B, c.c, c.n * 4), 4, true)); g.setAttribute('lit', new THREE.BufferAttribute(new Uint8Array(B, c.l, c.n * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(c.w32 ? new Uint32Array(B, c.ix, c.i) : new Uint16Array(B, c.ix, c.i), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.74);
-      const leaf = c.g === 'leaf', m = new THREE.Mesh(g, leaf ? lm : pm); m.position.fromArray(c.o); m.scale.setScalar(c.r); m.layers.enable(1); m.layers.enable(2); m.matrixAutoUpdate = false; m.updateMatrix(); m.name = c.g; const key = c.g === 'leaf' || c.g === 'over' || c.g === 'floor' ? 'solid' : c.g; (this.groups[key] ||= (() => { const G = new THREE.Group(); this.root.add(G); return G; })()).add(m);
+      const leaf = c.g === 'leaf', m = new THREE.Mesh(g, leaf ? lm : c.g === 'over' ? hm : pm); m.position.fromArray(c.o); m.scale.setScalar(c.r); m.layers.enable(1); m.layers.enable(2); m.matrixAutoUpdate = false; m.updateMatrix(); m.name = c.g; const key = c.g === 'leaf' || c.g === 'over' || c.g === 'floor' ? 'solid' : c.g; (this.groups[key] ||= (() => { const G = new THREE.Group(); this.root.add(G); return G; })()).add(m);
     }
     if (H.terrain) this.ground(H, B, sun, q);
     if (H.water) { const w = H.water as WaterOpt & { y: number; size: number; x?: number; z?: number }; this.waterY = w.y; const mat = waterMaterial(w, this.hTex, this.ext, sun, this.rings); const m = this.water = new THREE.Mesh(new THREE.PlaneGeometry(w.size, w.size, 1, 1).rotateX(-Math.PI / 2), mat); m.position.set(w.x || 0, w.y, w.z || 0); this.root.add(m); this.mats.push(mat); }
     for (const l of H.lamps) this.lamps.push(lights.add(new THREE.Vector3().fromArray(l.p), l.c, l.w, l.r, { baked: 1, flicker: .12 }));
-    if (H.walk) { const w = H.walk; this.walk = { ...w, h: new Uint16Array(B, w.h, w.nx * w.nz), r: new Uint16Array(B, w.r, w.nx * w.nz) }; }
+    if (H.walk) { const w = H.walk; this.walk = { ...w, h: new Uint16Array(B, w.h, w.nx * w.nz), r: new Uint16Array(B, w.r, w.nx * w.nz) }; this.roofs(H, B); }
   }
+  private lo: Float32Array | null = null; private hi: Float32Array | null = null;
+  /** Roofs as the eye meets them: the lowest and highest point over each cell. Cords, lanterns and curtains are too small to matter. */
+  private roofs(H: any, B: ArrayBuffer) {
+    const w = this.walk, N = w.nx * w.nz, lo = this.lo = new Float32Array(N).fill(1e9), hi = this.hi = new Float32Array(N).fill(-1e9), X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
+    for (const c of H.chunks) {
+      if (c.g !== 'over') continue; const p = new Int16Array(B, c.p, c.n * 4), ix = c.w32 ? new Uint32Array(B, c.ix, c.i) : new Uint16Array(B, c.ix, c.i), k = c.r / 32767, [ox, oy, oz] = c.o;
+      for (let t = 0; t < c.i; t += 3) {
+        for (let e = 0; e < 3; e++) { const q = ix[t + e] * 4; X[e] = p[q] * k + ox; Y[e] = p[q + 1] * k + oy; Z[e] = p[q + 2] * k + oz; }
+        const ux = X[1] - X[0], uy = Y[1] - Y[0], uz = Z[1] - Z[0], vx = X[2] - X[0], vy = Y[2] - Y[0], vz = Z[2] - Z[0], cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, L = Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz); if (cx * cx + cy * cy + cz * cz < L * .0025) continue; // thinner than a hand
+        const i0 = Math.max(0, Math.floor((Math.min(X[0], X[1], X[2]) - w.x0) / w.cell)), i1 = Math.min(w.nx - 1, Math.floor((Math.max(X[0], X[1], X[2]) - w.x0) / w.cell)), j0 = Math.max(0, Math.floor((Math.min(Z[0], Z[1], Z[2]) - w.z0) / w.cell)), j1 = Math.min(w.nz - 1, Math.floor((Math.max(Z[0], Z[1], Z[2]) - w.z0) / w.cell)), a = Math.min(Y[0], Y[1], Y[2]), b = Math.max(Y[0], Y[1], Y[2]);
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const n = j * w.nx + i; if (a < lo[n]) lo[n] = a; if (b > hi[n]) hi[n] = b; }
+      }
+    }
+    const seen = new Uint8Array(N), st: number[] = [], min = 1.1 / (w.cell * w.cell); for (let s = 0; s < N; s++) { if (seen[s] || hi[s] < -1e8) continue; const isle = [s]; seen[s] = 1; st.push(s); while (st.length) { const n = st.pop()!, i = n % w.nx; for (const m of [i ? n - 1 : -1, i < w.nx - 1 ? n + 1 : -1, n - w.nx, n + w.nx]) if (m >= 0 && m < N && !seen[m] && hi[m] > -1e8) { seen[m] = 1; st.push(m); isle.push(m); } } if (isle.length < min) for (const n of isle) { lo[n] = 1e9; hi[n] = -1e9; } }
+  }
+  /** Is there something right overhead: a stall's awning, a big umbrella? */
+  low(x: number, y: number, z: number) { const w = this.walk; if (!w || !this.lo) return false; const i = Math.floor((x - w.x0) / w.cell), j = Math.floor((z - w.z0) / w.cell); if (i < 0 || j < 0 || i >= w.nx || j >= w.nz) return false; const l = this.lo[j * w.nx + i]; return l > y - .2 && l < y + 1.35; }
+  /** Is this point inside a roof, or so close that the eye would be? */
+  inRoof(x: number, y: number, z: number) { const w = this.walk; if (!w || !this.lo) return false; const i = Math.floor((x - w.x0) / w.cell), j = Math.floor((z - w.z0) / w.cell); if (i < 0 || j < 0 || i >= w.nx || j >= w.nz) return false; const n = j * w.nx + i; return y > this.lo[n] - .2 && y < this.hi![n] + .16; }
   private ground(H: any, B: ArrayBuffer, sun: SunShadow, q: { grass: number }) {
     const T = H.terrain, n = T.n, h = new Float32Array(B, T.h, n * n), w = new Uint8Array(B, T.w, n * n * 4), c = new Uint8Array(B, T.c, n * n * 4), l = new Uint8Array(B, T.l, n * n * 4), s = T.size / (n - 1); this.terrain = { ...T, H: h }; const mat = groundMaterial(H.ground as Ground); this.mats.push(mat);
     const at = (i: number, j: number) => h[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))]; const step = 30;

@@ -2,7 +2,7 @@
 // crevice + gloss), tinted per vertex, with occlusion and lantern light traced offline; moss, snow, damp and puddles are
 // decided here from the shape itself.
 import * as THREE from 'three/webgpu';
-import { Fn, vec2, vec3, vec4, float, int, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, cameraPosition, normalize, dot, cross, mix, smoothstep, saturate, max, min, abs, round, pow, exp2, mrt, sin, dFdx, dFdy, fwidth, length, reflect, modelWorldMatrix, sign, sqrt, log2, screenUV, step, floor, fract, inverseSqrt, select } from './tsl';
+import { screenCoordinate, Fn, vec2, vec3, vec4, float, int, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, cameraPosition, normalize, dot, cross, mix, smoothstep, saturate, max, min, abs, round, pow, exp2, mrt, sin, dFdx, dFdy, fwidth, length, reflect, modelWorldMatrix, sign, sqrt, log2, screenUV, step, floor, fract, inverseSqrt, select } from './tsl';
 import { U } from './env'; import { ambient, lampLight, lampShape, throughAir, tilt, inSight } from './lit'; import { handOver } from './keep'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky'; import { grabImage } from '../core/net';
 export const LAYERS = ['planks', 'beam', 'bark', 'ceramic', 'plaster', 'rock', 'masonry', 'paving', 'dirt', 'grass', 'moss', 'thatch', 'metal', 'snow', 'litter', 'gravel', 'kawara', 'tatami', 'barrel', 'cloth'];
 const LI = (n: string) => LAYERS.indexOf(n), COLS = 5;
@@ -52,7 +52,8 @@ function light(o: { base: any; N: any; N0: any; P: any; V: any; ao: any; cav: an
   col.addAssign(base.mul(sunE).mul(vec3(1, .42, .18)).mul(sh.mul(float(1).sub(sh))).mul(saturate(nl)).mul(.9)); // the warm seam where shadow ends
   col.addAssign(base.mul(U.fogSun).mul(U.sunPow).mul(saturate(N.y.negate().mul(.5).add(.5))).mul(occ).mul(.06));
   const sp = exp2(gloss.mul(7).add(2.5)).toVar(), L = lampShape(P, N, N0, V, sp), bk = o.baked.mul(U.lampK).mul(L.shape).toVar(); bk.divAssign(max(bk.r, max(bk.g, bk.b)).mul(.30).add(1)); // near a lamp the eye closes a little
-  col.addAssign(rich.mul(bk.add(L.dyn)).mul(occ.mul(.4).add(.6)));
+  const dy = L.dyn; dy.divAssign(max(dy.r, max(dy.g, dy.b)).mul(dot(rich, vec3(.21, .71, .08)).mul(.55).add(.28)).add(1)); // a flash lights snow up, it does not wipe it out
+  col.addAssign(rich.mul(bk.add(dy)).mul(occ.mul(.4).add(.6)));
   const g2 = gloss.mul(gloss).toVar(), nh = saturate(dot(N, normalize(U.sunDir.add(V)))); col.addAssign(sunE.mul(pow(nh, sp)).mul(sh).mul(saturate(nl.mul(3))).mul(g2.mul(1.5).add(.012))); col.addAssign(L.spc.mul(g2.mul(1.3).add(.01)).mul(occ));
   // bright worn edges catch whatever light there is
   col.addAssign(rich.add(.03).mul(edge).mul(amb.mul(.5).add(sunE.mul(sh).mul(.22)).add(bk.mul(.4))).mul(.5));
@@ -60,8 +61,9 @@ function light(o: { base: any; N: any; N0: any; P: any; V: any; ao: any; cav: an
 }
 const auxOf = (id: number, n: any = normalView) => mrt({ aux: gbuf(n, id, positionView.z.negate()) });
 const SNOW = vec3(.82, .87, .95);
-export function paintMaterial() {
-  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'paint'; const nA = packed('normal'), pA = packed('position'), cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4');
+/** `hung`: what hangs overhead (roofs, banners, awnings, lanterns) dissolves where it comes between the eye and the hero. Kept apart from the walls, which stay solid and cheap. */
+export function paintMaterial(hung = false) {
+  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = hung ? 'hung' : 'paint'; if (hung) m.maskNode = fract(fract(dot(screenCoordinate.xy.floor(), vec2(.06711056, .00583715))).mul(52.9829189)).greaterThanEqual(inSight(positionWorld, .62, .7).mul(U.sight.w).mul(1.02)); const nA = packed('normal'), pA = packed('position'), cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4');
   const R = modelWorldMatrix.mul(vec4(1, 0, 0, 0)).x; m.positionNode = positionLocal.add(windAt(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, pA.w.mul(pA.w).mul(.55)).div(R));
   m.colorNode = Fn(() => {
     const P = positionWorld.toVar(), N0 = normalize(normalWorld).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), layer = round(nA.w.mul(127)).toVar(), q = uv();

@@ -32,7 +32,7 @@ class Cards {
           .Else(() => { const e = length(vec2(vq.x.mul(1.9), vq.y.add(vq.x.mul(vq.x).mul(.8)))); a.assign(smoothstep(.95, .85, e)); c.mulAssign(vq.y.mul(.25).add(.9)); });
         c.mulAssign(U.ambTop.mul(U.ambPow).add(U.sunCol.mul(U.sunPow).mul(.55)).add(U.flashCol.mul(U.flash)).mul(k.lessThan(4.5).and(k.greaterThan(3.5)).select(float(.35), float(1))));
       }
-      return vec4(add ? c.mul(a).mul(vc.a).mul(soft(aux, vz.sub(.25), .3)) : c, add ? 1 : a.mul(vc.a).mul(soft(aux, vz, .3)));
+      return vec4(add ? c.mul(a).mul(vc.a).mul(soft(aux, vz.sub(.25), .3)).mul(smoothstep(.35, 1.3, vz)) : c, add ? 1 : a.mul(vc.a).mul(soft(aux, vz, .3)).mul(smoothstep(.35, 1.3, vz)));
     })();
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false;
   }
@@ -63,7 +63,7 @@ class Planes {
           .ElseIf(k.lessThan(5.5), () => { const w = float(.12), R0 = t.mul(.85).add(.1); a.assign(smoothstep(w, 0, abs(r.sub(R0))).mul(float(1).sub(t)).add(smoothstep(w.mul(.6), 0, abs(r.sub(R0.mul(.55)))).mul(float(1).sub(t)).mul(.6))); })
           .ElseIf(k.lessThan(6.5), () => { a.assign(pow(float(1).sub(r).max(0), 1.6).mul(float(1).sub(t)).mul(nz(vq.mul(.4).add(M4.w)).r.mul(1.2))); })
           .Else(() => { const f = saturate(t.div(M4.x.max(.01))); const inA = smoothstep(M4.y, M4.y.sub(.05), abs(an)); a.assign(inA.mul(smoothstep(1, .97, r)).mul(smoothstep(f, f.sub(.05), r).mul(.28).add(.10).add(smoothstep(.03, 0, abs(r.sub(f))).mul(.6)).add(smoothstep(.06, 0, abs(abs(an).sub(M4.y).add(.04))).mul(.5))).mul(smoothstep(1, .96, t))); });
-        return vec4(c.mul(a).mul(vc.a).mul(soft(aux, vz.sub(.45), .25)), 1);
+        return vec4(c.mul(a).mul(vc.a).mul(soft(aux, vz.sub(.45), .25)).mul(smoothstep(.9, 2.5, vz)), 1); // whatever sweeps past the lens must not cover the picture
       }
       // ink lying on the ground: burns, splashes, broken stone
       const n = nz(vq.mul(.36).add(M4.w)).toVar(); If(k.lessThan(2.5), () => { const sec = nz(vec2(an.mul(.62).add(M4.w), .7)).b; const cr = smoothstep(.07, .02, abs(n.r.sub(.5)).add(r.mul(.055))).add(smoothstep(.06, .01, abs(nz(vq.mul(.23).add(M4.w.mul(2))).r.sub(.5)).add(r.mul(.03)))); a.assign(saturate(cr).mul(smoothstep(1, .55, r.add(sec.mul(.35))))); }).Else(() => { a.assign(smoothstep(.05, .30, float(1).sub(r).sub(n.b.mul(.55)))); }); void wP; void brush;
@@ -84,7 +84,7 @@ class Ribbons {
     const V = n * SEG * 2; this.pos = new Float32Array(V * 3); this.dat = new Float32Array(V * 4); this.col = new Float32Array(V * 4); const ix: number[] = []; for (let k = 0; k < n; k++) for (let i = 0; i < SEG - 1; i++) { const a = (k * SEG + i) * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     this.g.setIndex(ix); const A = (nm: string, a: Float32Array, s: number) => { const b = new THREE.BufferAttribute(a, s); b.setUsage(THREE.DynamicDrawUsage); this.g.setAttribute(nm, b); }; A('position', this.pos, 3); A('rd', this.dat, 4); A('rc', this.col, 4);
     const m = matBase(true), P0 = attribute('position', 'vec3'), d = varying(attribute('rd', 'vec4')), c = varying(attribute('rc', 'vec4')), z = varying(viewZ(P0)); m.vertexNode = VP(P0);
-    m.colorNode = Fn(() => { const v = d.y, u = d.x; if (bolt) { const e = float(1).sub(abs(v)); const core = smoothstep(.62, .82, e), gl = pow(e.max(0), 2.2).mul(.5); return vec4(mix(c.rgb.mul(gl), vec3(1.6).add(c.rgb), core).mul(c.a).mul(soft(aux, z.sub(.2), .2)), 1); } const br = nz(vec2(v.mul(1.4).add(d.z), u.mul(.28).add(d.z.mul(.7)))).g; const a = pow(u.max(0), 1.3).mul(smoothstep(0, .3, br.add(u.mul(.8)).sub(.45))).mul(smoothstep(0, .12, v)); return vec4(mix(c.rgb, vec3(1.5), smoothstep(.72, 1, v).mul(u)).mul(a).mul(c.a).mul(mix(float(.35), float(1.2), v)).mul(soft(aux, z.sub(.3), .2)), 1); })();
+    m.colorNode = Fn(() => { const v = d.y, u = d.x; if (bolt) { const e = float(1).sub(abs(v)); const core = smoothstep(.62, .82, e), gl = pow(e.max(0), 2.2).mul(.5); return vec4(mix(c.rgb.mul(gl), vec3(1.6).add(c.rgb), core).mul(c.a).mul(soft(aux, z.sub(.2), .2)), 1); } const br = nz(vec2(v.mul(1.4).add(d.z), u.mul(.28).add(d.z.mul(.7)))).g; const a = pow(u.max(0), 1.3).mul(smoothstep(0, .3, br.add(u.mul(.8)).sub(.45))).mul(smoothstep(0, .12, v)); return vec4(mix(c.rgb, vec3(1.5), smoothstep(.72, 1, v).mul(u)).mul(a).mul(c.a).mul(mix(float(.35), float(1.2), v)).mul(soft(aux, z.sub(.3), .2)).mul(smoothstep(.7, 2.1, z)), 1); })();
     this.mesh = new THREE.Mesh(this.g, m); this.mesh.frustumCulled = false; this.g.setDrawRange(0, 0);
   }
   begin() { this.used = 0; }
