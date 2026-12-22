@@ -132,6 +132,12 @@ def l2():
     for p in scatter(150, (-58, -178, 58, -128), 43, lambda x, z: ph(x, z) > 31, 2.6):
         a, b = AUT[int(r.integers(0, 5))]; q = r.uniform(1.4, 2.8)
         with g.at(p[0], G(*p) - .5, p[1], r.uniform(0, 6)): bush(g, q, 'maple', a, b, 22, q * .95)
+    # the valley closes in behind the stage: crowns shoulder to shoulder, dark cedars standing among them
+    for p in scatter(210, (-74, -196, 74, -118), 47, lambda x, z: ph(x, z) > (37 if z > -126 else 33.5), 3.7):
+        a, b = AUT[int(r.integers(0, 5))]; q = r.uniform(2.2, 3.7); hh = r.uniform(1.6, 4.6)
+        with g.at(p[0], G(*p) - .3, p[1], r.uniform(0, 6)): g.tube([[0, -.3, 0], [.1, hh * .6, 0], [0, hh + .3, 0]], [.24, .17, .08], 6, 'bark', 0x4a3830, 2); blob(g, [0, hh + q * .45, 0], [q * 1.1, q * .74, q * 1.1], 40, q * .80, 'maple', a, b, sway=.4)
+    for p in scatter(44, (-76, -198, 76, -124), 49, lambda x, z: ph(x, z) > 38, 6.):
+        with g.at(p[0], G(*p) - .2, p[1], r.uniform(0, 6)): cedar(g, r.uniform(12, 19), 0x24403c, 0x5a7a54, dens=.42)
     for p in scatter(70, (-24, -92, 24, 14), 5, lambda x, z: 3.0 < seg_d(np.array(x), np.array(z), road)[0] < 12 and not (abs(x) < 9.8 and z < -42) and np.hypot(x, z + 12) > 9.4 and np.hypot(x + 4, z + 32) > 8.4 and level(T, x, z), 1.2):
         with g.at(p[0], G(*p) - .05, p[1], r.uniform(0, 6)): (bush(g, r.uniform(.5, .9), 'maple', 0xb03c1c, 0xf0a040, 18) if r.uniform() < .5 else g.rock((r.uniform(.8, 2), r.uniform(.6, 1.3), r.uniform(.8, 1.8))))
     S_ = [(p[0] + dx, G(p[0] + dx, p[1] + dz) - .06, p[1] + dz) for p in scatter(34, (-20, -46, 20, 12), 71, lambda x, z: 3.4 < seg_d(np.array(x), np.array(z), road)[0] < 14 and np.hypot(x, z + 12) > 9.8 and np.hypot(x + 4, z + 32) > 9 and level(T, x, z), 2.0) for dx, dz in r.normal(size=(4, 2)) * .5]; susuki(g, S_, 1.15)

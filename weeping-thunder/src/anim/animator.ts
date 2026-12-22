@@ -1,11 +1,14 @@
 // Clips on one shared skeleton: sampled, cross-faded, layered, and written straight to the bones.
 import * as THREE from 'three/webgpu';
+import { grab, grabJson } from '../core/net';
 export const NB = 22;
 export type Clip = { name: string; n: number; fps: number; dur: number; loop: boolean; p: Float32Array; q: Int16Array; c: Uint8Array; ev: any };
 export const CLIPS: Record<string, Clip> = {}; export let BONES: string[] = []; export let HIP = 1;
 export const BI: Record<string, number> = {};
-export async function loadClips(base = './anims/clips') {
-  if (BONES.length) return; const [j, b] = await Promise.all([fetch(base + '.json').then(r => r.json()), fetch(base + '.bin').then(r => r.arrayBuffer())]); BONES = j.bones; HIP = j.hip; BONES.forEach((n, i) => BI[n] = i);
+let loading: Promise<void> | null = null;
+export const loadClips = (base = 'anims/clips') => loading ??= readClips(base).catch(e => { loading = null; throw e; });
+async function readClips(base: string) {
+  const [j, b] = await Promise.all([grabJson(base + '.json'), grab(base + '.bin')]); BONES = j.bones; HIP = j.hip; BONES.forEach((n, i) => BI[n] = i);
   for (const [name, c] of Object.entries<any>(j.clips)) { let o = c.o; const p = new Float32Array(b, o, c.n * 3); o += c.n * 12; const q = new Int16Array(b, o, c.n * NB * 4); o += c.n * NB * 8; CLIPS[name] = { name, n: c.n, fps: c.f, dur: c.d, loop: !!c.l, p, q, c: new Uint8Array(b, o, c.n * 2), ev: c.e || {} }; }
 }
 export type Pose = { q: Float32Array; p: Float32Array; c: Float32Array };

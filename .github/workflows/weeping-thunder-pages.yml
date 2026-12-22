@@ -1,0 +1,51 @@
+name: Publish Weeping Thunder
+# Puts the game at <site>/weeping-thunder/ and leaves the front page as it is: Vowbreaker, built from its own branch
+# exactly as its own workflow does. GitHub Pages holds one site at a time, so both go up together.
+on:
+  push:
+    branches: [claude/gallant-hawking-byrb5q]
+    paths: ['weeping-thunder/**', '.github/workflows/weeping-thunder-pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}weeping-thunder/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/nifty-davinci-5qpe3q
+          path: front-page
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build the front page (Vowbreaker)
+        working-directory: front-page
+        run: npm ci && npm run vowbreaker:build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Weeping Thunder
+        working-directory: weeping-thunder
+        run: npm ci && npm run build
+      - name: Put them side by side
+        run: |
+          mkdir -p site/weeping-thunder
+          cp -r front-page/dist-vowbreaker/. site/
+          cp -r weeping-thunder/dist/. site/weeping-thunder/
+          du -sh site site/weeping-thunder
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

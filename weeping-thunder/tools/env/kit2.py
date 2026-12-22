@@ -4,12 +4,43 @@ IRON, GREEN, CREAM, BRASS = 0x2c3038, 0x24453a, 0xd8c79a, 0xc09a48
 
 
 def bench(g, w=1.7, tint=0x7a5236): g.box(w, .06, .38, (0, .42, 0), 'planks', tint, .012); [g.box(.07, .42, .32, (x, 0, 0), 'beam', DARK, .012) for x in (-w * .4, w * .4)]
+def maple_shape(c, s, a):
+    """One maple leaf, drawn in seven pointed fingers."""
+    from shapely.geometry import Polygon
+    F = [(0, 1.0), (.62, .92), (1.22, .74), (1.98, .42)]; fs = [(t, l) for t, l in F] + [(-t, l) for t, l in F[1:]]; fs.sort(); pts = []
+    for i, (t, l) in enumerate(fs):
+        pts += [(t - .16, l * .55), (t - .10, l * .62), (t, l), (t + .10, l * .62), (t + .16, l * .55)]
+        if i < len(fs) - 1: pts.append(((t + fs[i + 1][0]) / 2, .26))
+    pts += [(2.7, .16), (3.09, .05), (3.14, .52), (3.19, .05), (-2.7, .16)]; P = np.array([(np.sin(t + a) * l, np.cos(t + a) * l) for t, l in pts]) * s + c; return Polygon(P).buffer(0)
+def floor_paint(g, R, y, bw, n):
+    """A ring and nine maple leaves painted on the boards, one for each day she danced: worn thin where feet have been."""
+    from shapely.geometry import Point, box as rect
+    from shapely.ops import unary_union
+    from trimesh.creation import triangulate_polygon
+    ring = lambda a, b: Point(0, 0).buffer(b, 96).difference(Point(0, 0).buffer(a, 96)); S = [(ring(9.0, 9.42), 0xa82a20), (ring(8.74, 8.86), 0xd8a848), (ring(3.10, 3.22), 0xd8a848), (ring(2.62, 2.98), 0xa82a20)]
+    S.append((unary_union([maple_shape(np.array([np.sin(a), np.cos(a)]) * 6.0, 1.75, a + (.25 if i % 2 else -.2)) for i, a in enumerate(np.arange(9) * TAU / 9)]), 0xb8402a)); S.append((unary_union([maple_shape(np.array([np.sin(a), np.cos(a)]) * .78, 1.45, a) for a in np.arange(3) * TAU / 3 + .3]), 0xc8902e))
+    for i in range(n):
+        x0 = -R + i * bw + .016; strip = rect(x0, -R, x0 + bw - .032, R)
+        for sh, col in S:
+            q = sh.intersection(strip)
+            for p in getattr(q, 'geoms', [q]):
+                if p.is_empty or p.geom_type != 'Polygon' or p.area < .0015: continue
+                p = p.segmentize(.5); V, F = triangulate_polygon(p, engine='earcut'); k = NZ(np.array([[p.centroid.x, 0, p.centroid.y]]), .5, 2)[0]; P3 = np.stack([V[:, 0], np.full(len(V), y + .0045), V[:, 1]], 1); a, b, c = P3[F[:, 0]], P3[F[:, 1]], P3[F[:, 2]]; up = np.cross(b - a, c - a)[:, 1] > 0; F = np.where(up[:, None], F, F[:, ::-1]); w = np.clip(.30 + .35 * k, .06, .6)
+                g.add(P3, np.tile([0, 1., 0], (len(V), 1)), V[:, [0, 1]] / SC['planks'], F, rgb(col) * (1 - w) + rgb(0x9a6a44) * w, 'planks', 0., 0., .05)
 def stage(g, R=12.6, y=1.0, tint=0x9a6a44):
     """An eight-sided dancing floor standing in the water, boards running to the back."""
     n = int(2 * R / .42); co = np.cos(TAU / 16)
     for i in range(n):
         x = -R + (i + .5) * 2 * R / n; ax = abs(x) / R; L = R if ax < np.tan(TAU / 16) else R * (1 + np.tan(TAU / 16)) - abs(x)
-        if L > .3: g.box(2 * R / n - .012, .12, 2 * L, (x, y - .12, 0), 'planks', rgb(tint) * g.r.uniform(.84, 1.14), .012, seg=2.5)
+        if L > .3: # boards butt together, never level with their neighbours
+            z = -L; ends = [-L]
+            while z < L - 3.2: z += g.r.uniform(2.6, 5.2) if len(ends) > 1 else g.r.uniform(1.2, 4.6); ends.append(z)
+            ends = [e for e in ends if e < L - .9] + [L]; bw = 2 * R / n - .012
+            for z0, z1 in zip(ends[:-1], ends[1:]):
+                g.box(bw, .12, z1 - z0 - .010, (x, y - .12 + g.r.uniform(-.003, .003), (z0 + z1) / 2), 'planks', rgb(tint) * g.r.uniform(.78, 1.18) * (1 + g.r.uniform(-.05, .05, 3)), .010, seg=1.6)
+                for zz in (z0 + .10, z1 - .10):
+                    for sx in (-1, 1): g.lathe([(0, .008), (.016, .006), (.020, 0)], (x + sx * bw * .32, y + .001, zz), 6, 'metal', 0x2c2624)
+    floor_paint(g, R, y, 2 * R / n, n)
     P = [np.array([np.sin(a), 0, np.cos(a)]) * R / co * .995 for a in np.linspace(0, TAU, 9) + TAU / 16]
     for a, b in zip(P[:-1], P[1:]):
         g.beam(a + [0, y - .34, 0], b + [0, y - .34, 0], .26, .3, 'planks', RED); front = abs((a + b)[0]) < 1 and (a + b)[2] > 0; back = abs((a + b)[0]) < 1 and (a + b)[2] < 0

@@ -1,12 +1,11 @@
 // Loads one place: painted chunks, ground, leaves, water, grass, lamps, marks, and the map of where feet can go.
 import * as THREE from 'three/webgpu';
-import { paintMaterial, leafMaterial, groundMaterial, Ground, paintInit } from '../render/paint'; import { makeGrass, GrassOpt } from '../render/grass'; import { waterMaterial, WaterOpt } from '../render/water'; import { uniform, uniformArray } from '../render/tsl'; import { lights, U, PLight } from '../render/env'; import { SunShadow } from '../render/shadow';
+import { paintMaterial, leafMaterial, groundMaterial, Ground, paintInit } from '../render/paint'; import { makeGrass, GrassOpt } from '../render/grass'; import { waterMaterial, WaterOpt } from '../render/water'; import { uniform, uniformArray } from '../render/tsl'; import { lights, U, PLight } from '../render/env'; import { SunShadow } from '../render/shadow'; import { inflate } from '../core/net';
 export type Mark = { p: [number, number, number]; ry: number; [k: string]: any };
 let pm: any, lm: any;
-async function inflate(url: string) { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return new Uint8Array(await new Response(r.body!.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()); }
 export class Place {
   root = new THREE.Group(); marks: Record<string, Mark> = {}; lamps: PLight[] = []; head: any; walk: any; hTex: THREE.DataTexture | null = null; ext: any = uniform(new THREE.Vector4(0, 0, 1, 0)); grass: any[] = []; water: THREE.Mesh | null = null; waterY = -999; rings = uniformArray(Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 9, 0)), 'vec4'); private ringI = 0; terrain: any = null; private mats: THREE.Material[] = []; groups: Record<string, THREE.Group> = {};
-  static async load(name: string, sun: SunShadow, q: { grass: number; size?: number }) { await paintInit(sun, q.size || 512); const P = new Place(); await P.build(await inflate(`./env/${name}.bin`), sun, q); return P; }
+  static async load(name: string, sun: SunShadow, q: { grass: number; size?: number }) { await paintInit(sun, q.size || 512); const P = new Place(); await P.build(await inflate(`env/${name}.bin`), sun, q); return P; }
   private async build(b: Uint8Array, sun: SunShadow, q: { grass: number }) {
     const dv = new DataView(b.buffer, b.byteOffset); if (String.fromCharCode(...b.subarray(0, 4)) !== 'WTL1') throw new Error('bad place file'); const hl = dv.getUint32(4, true), H = this.head = JSON.parse(new TextDecoder().decode(b.subarray(8, 8 + hl))), B = b.slice(8 + hl).buffer; this.marks = H.marks; pm ||= paintMaterial(); lm ||= leafMaterial();
     for (const c of H.chunks) {

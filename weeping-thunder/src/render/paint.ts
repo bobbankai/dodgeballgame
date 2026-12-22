@@ -3,23 +3,22 @@
 // decided here from the shape itself.
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, int, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, cameraPosition, normalize, dot, cross, mix, smoothstep, saturate, max, min, abs, round, pow, exp2, mrt, sin, dFdx, dFdy, fwidth, length, reflect, modelWorldMatrix, sign, log2, screenUV, step, floor, fract, inverseSqrt, select } from './tsl';
-import { U } from './env'; import { ambient, lampLight, lampShape, throughAir, tilt } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky';
+import { U } from './env'; import { ambient, lampLight, lampShape, throughAir, tilt } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky'; import { grabImage } from '../core/net';
 export const LAYERS = ['planks', 'beam', 'bark', 'ceramic', 'plaster', 'rock', 'masonry', 'paving', 'dirt', 'grass', 'moss', 'thatch', 'metal', 'snow', 'litter', 'gravel', 'kawara', 'tatami', 'barrel', 'cloth'];
 const LI = (n: string) => LAYERS.indexOf(n), COLS = 5;
 export const lin = (c: any) => c.mul(c).mul(c.mul(.305306).add(.682171)).add(c.mul(.012523));
 let paint: THREE.DataArrayTexture, relief: THREE.DataArrayTexture, leaves: THREE.Texture, sun: SunShadow; export const mirrorTex = { node: null as any, on: uniform(0) };
-async function bitmap(url: string) { const r = await fetch('./' + url); if (!r.ok) throw new Error(url + ' ' + r.status); return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
 const array = (d: Uint8Array, s: number, n: number) => { const t = new THREE.DataArrayTexture(d as any, s, s, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ANISO(8); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; return t; };
 export async function paintInit(s: SunShadow, size = 512) {
   sun = s; if (paint) return; const dir = size > 512 ? 'hi' : 'lo', n = LAYERS.length, B = size * size * 4;
   const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d', { willReadFrequently: true })!; const A = new Uint8Array(B * n), R = new Uint8Array(B * n);
   // one sheet at a time, so a phone never holds them all decoded at once
-  const read = async (url: string, fn: (i: number, p: Uint8ClampedArray) => void) => { const b = await bitmap(url), w = b.width / COLS; for (let i = 0; i < n; i++) { x.drawImage(b, (i % COLS) * w, Math.floor(i / COLS) * w, w, w, 0, 0, size, size); fn(i * B, x.getImageData(0, 0, size, size).data); } b.close(); };
+  const read = async (url: string, fn: (i: number, p: Uint8ClampedArray) => void) => { const b = await grabImage(url), w = b.width / COLS; for (let i = 0; i < n; i++) { x.drawImage(b, (i % COLS) * w, Math.floor(i / COLS) * w, w, w, 0, 0, size, size); fn(i * B, x.getImageData(0, 0, size, size).data); } b.close(); };
   await read(`env/${dir}/paint.webp`, (o, p) => { for (let k = 0; k < B; k += 4) { A[o + k] = p[k]; A[o + k + 1] = p[k + 1]; A[o + k + 2] = p[k + 2]; } });
   await read(`env/${dir}/relief.jpg`, (o, p) => { for (let k = 0; k < B; k += 4) { R[o + k] = p[k]; R[o + k + 1] = p[k + 1]; R[o + k + 2] = p[k + 2]; } });
   await read('env/lo/form.jpg', (o, p) => { for (let k = 0; k < B; k += 4) { A[o + k + 3] = p[k]; R[o + k + 3] = p[k + 1]; } });
   paint = array(A, size, n); relief = array(R, size, n);
-  const [l, la] = await Promise.all(['env/leaves.webp', 'env/leaves_a.webp'].map(bitmap)); const lc = document.createElement('canvas'); lc.width = l.width; lc.height = l.height; const lx = lc.getContext('2d', { willReadFrequently: true })!; lx.drawImage(l, 0, 0); const L = lx.getImageData(0, 0, l.width, l.height); lx.drawImage(la, 0, 0); const M = lx.getImageData(0, 0, l.width, l.height).data; for (let k = 0; k < M.length; k += 4) L.data[k + 3] = M[k]; l.close(); la.close();
+  const [l, la] = await Promise.all(['env/leaves.webp', 'env/leaves_a.webp'].map(grabImage)); const lc = document.createElement('canvas'); lc.width = l.width; lc.height = l.height; const lx = lc.getContext('2d', { willReadFrequently: true })!; lx.drawImage(l, 0, 0); const L = lx.getImageData(0, 0, l.width, l.height); lx.drawImage(la, 0, 0); const M = lx.getImageData(0, 0, l.width, l.height).data; for (let k = 0; k < M.length; k += 4) L.data[k + 3] = M[k]; l.close(); la.close();
   const T = leaves = new THREE.DataTexture(new Uint8Array(L.data.buffer), l.width || lc.width, l.height || lc.height, THREE.RGBAFormat); T.magFilter = THREE.LinearFilter; T.minFilter = THREE.LinearMipmapLinearFilter; T.generateMipmaps = true; T.anisotropy = ANISO(4); T.needsUpdate = true;
 }
 /** Colour (times two) and height. */
@@ -40,9 +39,9 @@ function light(o: { base: any; N: any; N0: any; P: any; V: any; ao: any; cav: an
   const ao = o.ao.mul(float(1).sub(dark.mul(.45))).toVar(), nl = dot(N, U.sunDir).toVar(), sh = smoothstep(.12, .88, sun.at(P, N0)).toVar();
   // light keeps climbing as a face turns to the sun, so carving shows on the bright side too
   const lit = mix(saturate(nl.mul(1.12)), smoothstep(-.03, .46, nl), .42).mul(sh).toVar(), sunE = U.sunCol.mul(U.sunPow).toVar();
-  const lum = dot(base, vec3(.3, .59, .11)), rich = mix(vec3(lum), base, 1.16).max(0).toVar();
+  const lum = dot(base, vec3(.3, .59, .11)), rich = mix(vec3(lum), base, 1.10).max(0).toVar();
   const occ = pow(ao, 1.15).toVar(), amb = ambient(N).mul(mix(U.shadeN.mul(.26), vec3(1), occ)).toVar();
-  const col = rich.mul(amb).mul(mix(mix(vec3(1), U.shadeN, .42), vec3(1), lit)).add(base.mul(sunE).mul(lit).mul(occ.mul(.35).add(.65))).toVar();
+  const col = rich.mul(amb).mul(mix(mix(vec3(1), U.shadeN, .34), vec3(1), lit)).add(base.mul(sunE).mul(lit).mul(occ.mul(.35).add(.65))).toVar();
   col.addAssign(base.mul(sunE).mul(vec3(1, .42, .18)).mul(sh.mul(float(1).sub(sh))).mul(saturate(nl)).mul(.9)); // the warm seam where shadow ends
   col.addAssign(base.mul(U.fogSun).mul(U.sunPow).mul(saturate(N.y.negate().mul(.5).add(.5))).mul(occ).mul(.06));
   const sp = exp2(gloss.mul(7).add(2.5)).toVar(), L = lampShape(P, N, N0, V, sp), bk = o.baked.mul(U.lampK).mul(L.shape).toVar(); bk.divAssign(max(bk.r, max(bk.g, bk.b)).mul(.30).add(1)); // near a lamp the eye closes a little
@@ -69,7 +68,7 @@ export function paintMaterial() {
     const wet = U.wet.mul(float(1).sub(sn)).mul(smoothstep(-.3, .6, N0.y).mul(.55).add(.45)).toVar(); base.mulAssign(mix(1, .70, wet)); const gloss = mix(r.w, float(.74).sub(s.a.mul(.22)), wet.mul(.85)).mul(float(1).sub(sn.mul(.6))).mul(float(1).sub(ms.mul(.6))).toVar();
     const L = light({ base, N, N0, P, V, ao: cA.a, cav, baked: lA.rgb.mul(lA.rgb).mul(2), gloss }), col = L.col;
     const fr = pow(float(1).sub(saturate(dot(N, V))), 4).mul(.9).add(.05); col.addAssign(reflection(P, N, V, float(.05)).mul(fr).mul(L.gloss).mul(L.occ).mul(.62));
-    col.addAssign(lin(cA.rgb).mul(vec3(1, .86, .68)).mul(glow.mul(glow)).mul(s.r.mul(.7).add(.65)).mul(3.1).mul(pow(saturate(dot(N0, V)).mul(.55).add(.45), 1.4)));
+    col.addAssign(lin(cA.rgb).mul(vec3(1, .86, .68)).mul(pow(vec3(1, .90, .78), glow.mul(1.2))).mul(glow.mul(glow)).mul(s.r.mul(1.1).add(.45)).mul(nz(vec2(P.x.add(P.z), P.y).mul(.21)).g.mul(1.5).add(.42)).mul(2.15).mul(pow(saturate(dot(N0, V)).mul(.55).add(.45), 1.4)));
     return vec4(sane(throughAir(col, P)), 1);
   })();
   m.mrtNode = auxOf(ID.env); return m;
