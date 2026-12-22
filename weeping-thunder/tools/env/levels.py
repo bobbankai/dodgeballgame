@@ -15,7 +15,7 @@ def l1():
         ch = np.exp(-((Z + 43.5 - 2.5 * np.sin(X * .08)) / 3.1) ** 4); y = y * (1 - ch) + (-1.7 + .4 * n) * ch
         dd = np.minimum(d, 99); y += .10 * n * (1 - st * flat) * smooth(0, 4, dd); return y
     T = Terrain(210, 281, h, 0, -72); X, Z = T.X, T.Z; d, s = seg_d(X, Z, road); n = NZ(np.stack([X, 0 * X, Z], -1), .11, 3); W = T.W
-    st = (Z < -51) & (Z > -111) & (np.abs(X) < 13); cy = np.hypot(X, Z + 141); W[..., 1] = np.clip(np.where(st, 1, 0) + (1 - smooth(1.5, 2.6, d + n)) * (Z < -34) + (1 - smooth(15, 17.5, cy + n * 2)) + (np.abs(X) < 6.6) * (np.abs(Z + 162.5) < 5), 0, 1); W[..., 2] = np.clip((1 - smooth(1.6, 3.6, d + n * 1.6)) * (Z >= -40), 0, 1); W[..., 0] = np.clip(smooth(2.2, 4.5, d + n * 2) * (1 - W[..., 1]), 0, 1); W[..., 3] = np.clip(smooth(7, 15, d + n * 6) * .8 * (1 - W[..., 1]), 0, 1); T.C[:] = .5
+    st = (Z < -51) & (Z > -111) & (np.abs(X) < 13); cy = np.hypot(X, Z + 141); W[..., 1] = np.clip(np.where(st, 1, 0) + (1 - smooth(1.5, 2.6, d + n)) * (Z < -34) + (1 - smooth(15, 17.5, cy + n * 2)) + (np.abs(X) < 6.6) * (np.abs(Z + 162.5) < 5) + (1 - smooth(1.7, 2.5, np.abs(X) + .5 * n)) * (Z < -117) * (Z > -128), 0, 1); W[..., 2] = np.clip((1 - smooth(1.6, 3.6, d + n * 1.6)) * (Z >= -40), 0, 1); W[..., 0] = np.clip(smooth(2.2, 4.5, d + n * 2) * (1 - W[..., 1]), 0, 1); W[..., 3] = np.clip(smooth(7, 15, d + n * 6) * .8 * (1 - W[..., 1]), 0, 1); T.C[:] = .5
     G = lambda x, z: float(T.at(np.array(x, float), np.array(z, float)))
     # road through the cedars
     with g.at(0, G(0, 2), 2): torii(g, 4.6, 5.0); c = g.at(0, 3.62, .2); c.__enter__(); shimenawa(g, 3.9, .09, .28); c.__exit__()
@@ -268,6 +268,22 @@ def gtrain():
     g = Geo(35); loco(g)
     with g.at(0, 0, -18.4): car_pass(g, 16)
     finish(g, OUT + 'gtrain.bin')
+
+
+def gbench():
+    """A festival bench under red felt, and a tray of persimmons, for the afternoon two boys shared one."""
+    g = Geo(77); r = g.r; bench(g, 1.96, 0x7a5236)
+    u = np.linspace(-1.03, 1.03, 49); pr = np.array([(.245, .235), (.245, .30), (.243, .38), (.236, .468), (.222, .484), (.10, .487), (-.02, .487), (-.14, .487), (-.192, .484), (-.206, .468), (-.213, .38), (-.215, .30), (-.215, .25)]); lo = np.clip((.47 - pr[:, 1]) / .235, 0, 1)
+    U, K = np.meshgrid(u, np.arange(len(pr)), indexing='ij'); wav = .016 * np.sin(U * 17 + 1.3) + .010 * np.sin(U * 31); Z = pr[K, 0] + wav * lo[K] * np.sign(pr[K, 0]); Y = pr[K, 1] + .006 * np.sin(U * 9) * lo[K]; V = np.stack([U, Y, Z], -1); L = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pr, axis=0).T))])
+    g.grid(V, uv=np.stack([U / SC['cloth'], L[K] / SC['cloth']], -1), layer='cloth', tint=0xb42c26, two=True)
+    for i, z in ((0, 1), (len(pr) - 1, -1)): e = V[:, i]; W = np.stack([e + [0, .030, .0035 * z], e + [0, .016, .0035 * z]], 1); g.grid(W, layer='cloth', tint=0xe0b050, two=True)
+    with g.at(.0, .487, .03, .12): # between them
+        g.box(.30, .014, .22, (0, 0, 0), 'planks', 0x3a2620, .004); [g.box(*q, 'planks', 0x3a2620, .003) for q in ((.30, .024, .010, (0, .012, .108)), (.30, .024, .010, (0, .012, -.108)), (.010, .024, .22, (.146, .012, 0)), (.010, .024, .22, (-.146, .012, 0)))]
+        for x, z, y in ((-.072, -.03, 0), (.008, -.045, 0), (-.03, .042, 0), (-.034, -.008, .052)):
+            g.lathe([(0, .056), (.018, .060), (.034, .054), (.0405, .036), (.036, .014), (.020, .003), (0, .003)], (x, y + .013, z), n=14, layer='ceramic', tint=[0xf07a1e, 0xea6a18, 0xf58a2a][int(r.integers(0, 3))])
+            [g.box(.020, .003, .012, (x + np.cos(a) * .011, y + .072, z + np.sin(a) * .011), 'cloth', 0x5a7a34, .001, rot=ry(-a)) for a in np.arange(4) * TAU / 4 + .4]; g.box(.005, .012, .005, (x, y + .072, z), 'bark', 0x4a3a28, .001)
+        g.lathe([(.034, .058), (.040, .058), (.037, .030), (.022, .004), (.020, 0), (0, 0)], (.098, .014, .045), n=16, layer='ceramic', tint=0x44624a)
+    finish(g, OUT + 'gbench.bin')
 
 
 def l4():

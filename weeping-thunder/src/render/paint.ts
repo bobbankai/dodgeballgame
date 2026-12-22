@@ -9,7 +9,7 @@ const LI = (n: string) => LAYERS.indexOf(n), COLS = 5;
 /** An attribute with something packed in its fourth number. three shares attributes by name, so without a name of its own `normal` as xyz anywhere in the shader would cut the w off everywhere. */
 const packed = (n: string) => { const a: any = attribute(n, 'vec4'); a.getHash = () => n + '.xyzw'; return a; };
 export const lin = (c: any) => c.mul(c).mul(c.mul(.305306).add(.682171)).add(c.mul(.012523));
-let paint: THREE.DataArrayTexture, relief: THREE.DataArrayTexture, leaves: THREE.Texture, sun: SunShadow; export const mirrorTex = { node: null as any, on: uniform(0), size: uniform(new THREE.Vector2(4, 4)) };
+let paint: THREE.DataArrayTexture, relief: THREE.DataArrayTexture, leaves: THREE.Texture, sun: SunShadow; export const mirrorTex = { node: null as any, on: uniform(0), size: uniform(new THREE.Vector2(4, 4)), /** the eye the picture was made for */ mat: uniform(new THREE.Matrix4()) };
 const array = (d: Uint8Array, s: number, n: number) => { const t = new THREE.DataArrayTexture(d as any, s, s, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ANISO(8); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; return t; };
 export async function paintInit(s: SunShadow, size = 512) {
   sun = s; if (paint) return; const dir = size > 512 ? 'hi' : 'lo', n = LAYERS.length, B = size * size * 4;
@@ -35,11 +35,16 @@ const drops = (p: any, t: any) => { const q = p.mul(2.6), i = floor(q), f = frac
 const rings2 = (p: any) => drops(p, U.time).add(drops(p.mul(1.37).add(.43), U.time.add(.5)));
 /** Slopes of the rings in xy. Further off they are drawn larger, and give way before they are finer than the picture (z: how much is left). */
 export const rainRipple = (p: any) => { const a = dFdx(p), b = dFdy(p), f = sqrt(max(dot(a, a), dot(b, b))).toVar(), big = smoothstep(.006, .014, f), k = smoothstep(.034, .016, f).toVar(); return vec3(mix(rings2(p), rings2(p.mul(.42)).mul(.8), big).mul(k), k).mul(U.rain); };
-/** The mirrored world at a point of the screen. Rough water smears it, mostly downwards; where ripples bend it faster than
+/** The mirrored world as a point of the surface shows it. The mirror's picture may be a frame or two old, so the point is looked up
+ *  where that picture has it; otherwise reflections swim whenever the eye turns. Rough water smears it, mostly downwards; where ripples bend it faster than
  *  there are pixels to show it, the smaller copies answer, so it never breaks into specks. */
-export const mirrored = (suv: any, smear: any) => { const p = vec2(suv.x.oneMinus(), suv.y).toVar(), a = dFdx(suv).mul(mirrorTex.size), b = dFdy(suv).mul(mirrorTex.size), lod = log2(max(max(dot(a, a), dot(b, b)), 1e-4)).mul(.5).add(.35).max(smear.mul(3.2)).clamp(0, 5).toVar(), o = vec2(0, smear.mul(.030)); return mirrorTex.node(p, lod).mul(.44).add(mirrorTex.node(p.add(o), lod.add(.5)).mul(.28)).add(mirrorTex.node(p.sub(o), lod.add(.5)).mul(.28)); };
+export const mirrored = (P: any, bend: any, smear: any, sky: any, much: any) => {
+  const c = mirrorTex.mat.mul(vec4(P.x, U.waterY.mul(2).sub(P.y), P.z, 1)).toVar(), at = c.xy.div(c.w).mul(vec2(.5, -.5)).add(.5), p = at.add(vec2(bend.x.negate(), bend.y)).toVar(), a = dFdx(p).mul(mirrorTex.size), b = dFdy(p).mul(mirrorTex.size), lod = log2(max(max(dot(a, a), dot(b, b)), 1e-4)).mul(.5).add(.35).max(smear.mul(3.2)).clamp(0, 5).toVar(), o = vec2(0, smear.mul(.030));
+  const out = max(abs(p.x.sub(.5)), abs(p.y.sub(.5))).sub(.5); // past the edge of that picture only the sky is known
+  return mix(sky, mirrorTex.node(p, lod).mul(.44).add(mirrorTex.node(p.add(o), lod.add(.5)).mul(.28)).add(mirrorTex.node(p.sub(o), lod.add(.5)).mul(.28)), smoothstep(.06, 0, out).mul(mirrorTex.on).mul(much));
+};
 /** What a wet or still surface gives back. */
-export const reflection = (P: any, N: any, V: any, rough: any, smear: any = float(.25)) => { const R = reflect(V.negate(), N); const s = skyColor(normalize(vec3(R.x, max(R.y, .02), R.z))); if (!mirrorTex.node) return s; const suv = vec2(screenUV.x, screenUV.y).add(vec2(N.x, N.z).mul(rough)); const near = smoothstep(.55, .1, abs(P.y.sub(U.waterY))).mul(mirrorTex.on); return mix(s, mirrored(suv, smear), near); };
+export const reflection = (P: any, N: any, V: any, rough: any, smear: any = float(.25)) => { const R = reflect(V.negate(), N), s = skyColor(normalize(vec3(R.x, max(R.y, .02), R.z))); return mirrorTex.node ? mirrored(P, N.xz.mul(rough), smear, s, smoothstep(.55, .1, abs(P.y.sub(U.waterY)))) : s; };
 /** Shared last step: light a painted surface. `cav` runs from crevice (-1) to worn edge (+1). */
 function light(o: { base: any; N: any; N0: any; P: any; V: any; ao: any; cav: any; baked: any; gloss: any }) {
   const { N, N0, P, V, cav } = o, gloss = saturate(o.gloss).toVar(), dark = max(cav.negate(), 0).toVar(), edge = max(cav, 0).toVar(); const base = o.base.mul(edge.mul(.30).add(1)).toVar();

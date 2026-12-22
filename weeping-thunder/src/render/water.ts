@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, vec2, vec3, vec4, float, uniform, texture, positionWorld, positionView, cameraPosition, normalize, dot, mix, smoothstep, saturate, pow, mrt, screenUV, length, abs, reflect, max, sin } from './tsl';
+import { Fn, vec2, vec3, vec4, float, uniform, texture, positionWorld, positionView, cameraPosition, normalize, dot, mix, smoothstep, saturate, pow, mrt, length, abs, reflect, max, sin } from './tsl';
 import { U } from './env'; import { sane, nz, brush } from './noise'; import { ID, gbuf } from './gbuf'; import { mirrorTex, mirrored, rainRipple } from './paint'; import { skyColor } from './sky'; import { lampLight, throughAir } from './lit'; import { SunShadow } from './shadow';
 export type WaterOpt = { deep: number; shallow: number; calm?: number; foam?: number; clear?: number };
 /** Rings from feet and blades: xyz = centre and age, w = strength. */
@@ -12,7 +12,7 @@ export function waterMaterial(o: WaterOpt, hTex: THREE.Texture | null, ext: any,
     w.addAssign(rainRipple(q).xy.mul(.16));
     for (let i = 0; i < 6; i++) { const r = rings.element(i), v = q.sub(r.xy), l = length(v), R = r.z.mul(2.6); w.addAssign(v.div(l.add(.02)).mul(sin(l.sub(R).mul(16)).mul(smoothstep(.55, 0, abs(l.sub(R)))).mul(r.w))); }
     const N = normalize(vec3(w.x, 1, w.y)).toVar(); const dep = hTex ? U.waterY.sub(texture(hTex, q.sub(ext.xy).div(ext.z).add(.5)).level(0).r).toVar() : float(3).toVar();
-    const far = smoothstep(12, 70, d); const suv = screenUV.add(vec2(N.x, N.z.mul(.7)).mul(mix(float(.16), float(.05), far))); const R = reflect(V.negate(), N); const sky = skyColor(normalize(vec3(R.x, abs(R.y).max(.02), R.z))); const mir = mirrorTex.node ? mix(sky, mirrored(suv, smoothstep(6, 60, d).mul(.35).add(.08)), mirrorTex.on) : sky;
+    const far = smoothstep(12, 70, d); const R = reflect(V.negate(), N); const sky = skyColor(normalize(vec3(R.x, abs(R.y).max(.02), R.z))); const mir = mirrorTex.node ? mirrored(P, vec2(N.x, N.z.mul(.7)).mul(mix(float(.16), float(.05), far)), smoothstep(6, 60, d).mul(.35).add(.08), sky, float(1)) : sky;
     const sh = sun.at(P, vec3(0, 1, 0)); const amb = mix(U.ambBot, U.ambTop, .85).mul(U.ambPow), E = amb.add(U.sunCol.mul(U.sunPow).mul(sh.mul(.6).add(.1))); const k = smoothstep(0, o.clear ?? 1.2, dep); const body = mix(vec3(S.r, S.g, S.b), vec3(D.r, D.g, D.b), k).mul(brush(q.mul(.11).add(w)).b.mul(.25).add(.88)).mul(E).toVar();
     const lamp = lampLight(P, N, V, float(0), float(.6), float(1), float(120)); body.addAssign(vec3(S.r, S.g, S.b).mul(lamp.rgb).mul(.5));
     const fr = pow(float(1).sub(saturate(dot(N, V))), 3.4).mul(.92).add(.06).toVar(); const col = mix(body, mir, fr).toVar(); col.addAssign(lamp.rgb.add(.001).normalize().mul(lamp.a).mul(.7)); const H = normalize(U.sunDir.add(V)); col.addAssign(U.sunCol.mul(U.sunPow).mul(sh).mul(smoothstep(.55, .9, pow(saturate(dot(N, H)), 220))).mul(1.6));

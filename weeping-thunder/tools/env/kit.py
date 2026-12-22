@@ -111,7 +111,7 @@ def toro(g, h=1.9, lit=True, col=0xffb468, tint=0x8a8d94):
     with g.at(k=k):
         g.lathe([(0, .95), (.12, .95), (.125, .85), (.155, .82), (.155, .76), (.125, .73), (.135, .30), (.21, .24), (.21, .2)], n=12, layer=L, tint=tint); g.lathe([(0, 1.12), (.31, 1.12), (.33, 1.08), (.26, 1.0), (.14, .94)], n=6, layer=L, tint=tint, flat=True)
         for i in range(6): a = i * TAU / 6 + TAU / 12; g.box(.055, .30, .055, (np.sin(a) * .215, 1.12, np.cos(a) * .215), L, tint, .01, rot=ry(a))
-        if lit: g.lathe([(.15, 1.13), (.165, 1.27), (.15, 1.41)], n=8, layer='plaster', tint=PAPER if col == 0xffb468 else col, glow=1.); lamp(g, 0, 1.3, 0, col, 3.2, 7)
+        if lit: g.lathe([(.15, 1.41), (.165, 1.27), (.15, 1.13)], n=8, layer='plaster', tint=PAPER if col == 0xffb468 else col, glow=1.); lamp(g, 0, 1.3, 0, col, 3.2, 7)
         g.lathe([(0, 1.66), (.07, 1.66), (.13, 1.58), (.30, 1.50), (.46, 1.42), (.47, 1.38), (.2, 1.40), (0, 1.41)], n=6, layer=L, tint=tint, flat=True); g.lathe([(0, 1.90), (.035, 1.87), (.085, 1.77), (.095, 1.71), (.06, 1.66), (.1, 1.64)], n=10, layer=L, tint=tint)
 
 
@@ -144,10 +144,10 @@ def chochin(g, y=0., r=.20, h=.5, tint=0xff9a58, col=0xff9a50, pw=3.2, rad=7., l
     """Paper lantern hanging from the origin."""
     n = 11; t = np.linspace(0, 1, n * 2 + 1); pr = [(r * (np.sin(np.pi * (.12 + .76 * u)) ** .6) * (1 - .045 * (i % 2)), y - .10 - h * u) for i, u in enumerate(t)]
     with g.mode('over'):
-        g.lathe(pr[::-1], n=12, layer='plaster', tint=tint, glow=.95, sway=.12); q = pr[0][0]
-        for yy in (y - .10, y - .10 - h - .05): g.lathe([(0, yy + .05), (q * 1.02, yy + .05), (q * 1.05, yy), (q * .9, yy - .01), (0, yy - .01)][::1], n=12, layer='metal', tint=0x1a1618, sway=.12)
+        g.lathe(pr, n=12, layer='plaster', tint=tint, glow=.95, sway=.12); q = pr[0][0]
+        for yy in (y - .10, y - .10 - h - .05): g.lathe([(0, yy + .05), (q * 1.02, yy + .05), (q * 1.05, yy), (q * .9, yy - .01), (0, yy - .01)], n=12, layer='metal', tint=0x1a1618, sway=.12)
         g.tube([[0, y, 0], [0, y - .08, 0]], .008, 4, 'metal', 0x1a1618, 1)
-        if band: g.lathe([(r * 1.02, y - .10 - h * .62), (r * 1.03, y - .10 - h * .5), (r * 1.02, y - .10 - h * .38)][::-1][::-1], n=12, layer='ceramic', tint=band, glow=.35, sway=.12)
+        if band: g.lathe([(r * 1.02, y - .10 - h * .62), (r * 1.03, y - .10 - h * .5), (r * 1.02, y - .10 - h * .38)][::-1], n=12, layer='ceramic', tint=band, glow=.35, sway=.12)
     if light: lamp(g, 0, y - .10 - h * .5, 0, col, pw, rad)
 
 
@@ -331,7 +331,7 @@ def bridge(g, L=12., w=3.2, rise=1.1, tint=RED, rail=True, n=None):
     for t in (.24, .76): [g.box(.26, 3.2, .26, (s * w * .4, f(t) - 3.4, L * (t - .5)), 'beam', DARK, .02) for s in (-1, 1)]; g.box(w, .2, .2, (0, f(t) - .62, L * (t - .5)), 'beam', DARK, .02)
 
 
-def well(g): g.lathe([(.55, .8), (.72, .8), (.74, .74), (.76, 0)], n=16, layer='masonry', tint=0x868a92); g.lathe([(.55, .8), (.53, .1)][::-1], n=16, layer='masonry', tint=0x4a4e58); g.lathe([(0, .3), (.55, .3)][::-1][::-1], n=12, layer='metal', tint=0x101622); [g.box(.13, 2.3, .13, (x, 0, 0), 'beam', DARK, .014) for x in (-.8, .8)]; g.box(1.9, .13, .13, (0, 2.05, 0), 'beam', DARK, .014); g.st.append(g.st[-1]); roof(g, 1.4, .8, 2.3, .5, .3, .35, .2, .05, 0x7a5236, 0, 'planks', rafters=False, thick=.05); g.st.pop(); g.tube([[0, 2.0, .0], [0, .9, 0]], .018, 5, 'thatch', ROPE, 1); g.lathe([(.16, .26), (.14, 0), (0, 0)], (0, .72, 0), 10, 'planks', 0x8a6440)
+def well(g): g.lathe([(.55, .8), (.72, .8), (.74, .74), (.76, 0)], n=16, layer='masonry', tint=0x868a92); g.lathe([(.55, .8), (.53, .1)][::-1], n=16, layer='masonry', tint=0x4a4e58); g.lathe([(0, .3), (.55, .3)], n=12, layer='metal', tint=0x101622); [g.box(.13, 2.3, .13, (x, 0, 0), 'beam', DARK, .014) for x in (-.8, .8)]; g.box(1.9, .13, .13, (0, 2.05, 0), 'beam', DARK, .014); g.st.append(g.st[-1]); roof(g, 1.4, .8, 2.3, .5, .3, .35, .2, .05, 0x7a5236, 0, 'planks', rafters=False, thick=.05); g.st.pop(); g.tube([[0, 2.0, .0], [0, .9, 0]], .018, 5, 'thatch', ROPE, 1); g.lathe([(.16, .26), (.14, 0), (0, 0)], (0, .72, 0), 10, 'planks', 0x8a6440)
 def grave(g, h=1.3, tint=0x868a92, tilt=0.):
     with g.at(roll=tilt): g.box(.9, .2, .9, (0, -.05, 0), 'rock', tint, .03); g.box(.62, .25, .62, (0, .15, 0), 'rock', tint, .03); g.box(.36, h - .4, .34, (0, .4, 0), 'rock', rgb(tint) * 1.05, .03, wob=.006); g.box(.03, h * .4, .01, (0, .55, .172), 'metal', 0x2a2c34, .003); [g.lathe([(.045, .2), (.05, .1), (.035, 0)], (s * .24, .4, .24), 8, 'ceramic', 0x6a7480) for s in (-1, 1)]
 def sotoba(g, h=1.8): g.box(.12, h, .02, (0, -.1, 0), 'planks', 0xb79a70, .004, rot=rz(g.r.normal() * .06)); [g.box(.05, .03, .004, (0, h * .4 + i * .13, .013), 'metal', 0x2a2420, .001) for i in range(6)]

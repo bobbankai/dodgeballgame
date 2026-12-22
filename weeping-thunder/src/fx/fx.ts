@@ -72,8 +72,9 @@ class Planes {
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; void floor; void min; void saturate; void uv; void uniform; void dot;
   }
   add(o: Partial<Plane> & { p: THREE.Vector3; r: number }) { if (this.list.length >= this.n) this.list.shift(); const c: Plane = { r1: -1, x: new THREE.Vector3(1, 0, 0), n: new THREE.Vector3(0, 1, 0), a: 1, k: 0, t: 0, life: .4, m: [1, 1, .5, Math.random() * 9], ...o, c: o.c ? o.c.clone() : new THREE.Color(1, 1, 1), p: o.p.clone() } as Plane; this.list.push(c); return c; }
-  update(dt: number) {
-    const L = this.list; let j = 0; for (const c of L) { c.t += dt; if (c.t < c.life) L[j++] = c; } L.length = j; const { pp, px, pn, pc, pm } = this.A; for (let i = 0; i < j; i++) { const c = L[i], u = c.t / c.life, r = c.r1 < 0 ? c.r : c.r + (c.r1 - c.r) * (1 - (1 - u) ** 2.2); if (c.follow) { c.follow.getWorldPosition(c.p); if (c.off) c.p.add(c.off); } pp.array.set([c.p.x, c.p.y, c.p.z, r], i * 4); px.array.set([c.x.x, c.x.y, c.x.z, c.k], i * 4); pn.array.set([c.n.x, c.n.y, c.n.z, u], i * 4); pc.array.set([c.c.r, c.c.g, c.c.b, c.a], i * 4); pm.array.set(c.m, i * 4); } for (const k in this.A) this.A[k].needsUpdate = true; this.g.instanceCount = j; this.mesh.visible = j > 0;
+  /** `foe`: the enemies' time, which slows and stops on its own; a warning on the ground keeps it. */
+  update(dt: number, foe = dt) {
+    const L = this.list; let j = 0; for (const c of L) { c.t += c.k === P.warn ? foe : dt; if (c.t < c.life) L[j++] = c; } L.length = j; const { pp, px, pn, pc, pm } = this.A; for (let i = 0; i < j; i++) { const c = L[i], u = c.t / c.life, r = c.r1 < 0 ? c.r : c.r + (c.r1 - c.r) * (1 - (1 - u) ** 2.2); if (c.follow) { c.follow.getWorldPosition(c.p); if (c.off) c.p.add(c.off); } pp.array.set([c.p.x, c.p.y, c.p.z, r], i * 4); px.array.set([c.x.x, c.x.y, c.x.z, c.k], i * 4); pn.array.set([c.n.x, c.n.y, c.n.z, u], i * 4); pc.array.set([c.c.r, c.c.g, c.c.b, c.a], i * 4); pm.array.set(c.m, i * 4); } for (const k in this.A) this.A[k].needsUpdate = true; this.g.instanceCount = j; this.mesh.visible = j > 0;
   }
 }
 // ------------------------------------------------------------------ ribbons
@@ -97,8 +98,8 @@ export class FX {
   add: Cards; mul: Cards; planes: Planes; ground: Planes; trails: Trail[] = []; bolts: Bolt[] = []; private tr: Ribbons; private br: Ribbons; private A = Array.from({ length: SEG }, () => new THREE.Vector3()); private B = Array.from({ length: SEG }, () => new THREE.Vector3());
   constructor(public pipe: Pipeline, k = 1) { const a = pipe.aux; this.add = new Cards(Math.round(420 * k), true, a); this.mul = new Cards(Math.round(260 * k), false, a); this.planes = new Planes(64, true, a); this.ground = new Planes(28, false, a); this.tr = new Ribbons(8, false, a); this.br = new Ribbons(40, true, a); [this.ground.mesh, this.mul.mesh, this.planes.mesh, this.tr.mesh, this.br.mesh, this.add.mesh].forEach((m, i) => { m.renderOrder = i; pipe.fx.add(m); }); }
   clear() { this.add.list.length = this.mul.list.length = this.planes.list.length = this.ground.list.length = this.bolts.length = 0; for (const t of this.trails) { t.tips.length = t.roots.length = 0; } }
-  update(dt: number, cam: THREE.Vector3) {
-    this.add.update(dt); this.mul.update(dt); this.planes.update(dt); this.ground.update(dt); this.tr.begin();
+  update(dt: number, cam: THREE.Vector3, foe = dt) {
+    this.add.update(dt); this.mul.update(dt); this.planes.update(dt, foe); this.ground.update(dt); this.tr.begin();
     for (const t of this.trails) {
       t.a += ((t.on ? 1 : 0) - t.a) * Math.min(1, dt * (t.on ? 40 : 16)); if (t.on || t.tips.length) { if (t.on) { t.obj.updateWorldMatrix(true, false); t.tips.push(t.t1.clone().applyMatrix4(t.obj.matrixWorld)); t.roots.push(t.t0.clone().applyMatrix4(t.obj.matrixWorld)); } if (!t.on || t.tips.length > t.keep) { t.tips.shift(); t.roots.shift(); } }
       const n = t.tips.length; if (n < 3 || t.a < .02) continue; const cr = (L: THREE.Vector3[], u: number, o: THREE.Vector3) => { const i = Math.min(n - 2, Math.floor(u)), f = u - i, a = L[Math.max(0, i - 1)], b = L[i], c = L[i + 1], d = L[Math.min(n - 1, i + 2)]; for (const k of ['x', 'y', 'z'] as const) o[k] = .5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f * f * f); return o; }; for (let i = 0; i < SEG; i++) { const u = i / (SEG - 1) * (n - 1); cr(t.roots, u, this.A[i]); cr(t.tips, u, this.B[i]); } this.tr.strip(this.A, this.B, SEG, t.c, t.a, t.seed, false);

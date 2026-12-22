@@ -11,7 +11,7 @@
 <body>
 <canvas id="c" tabindex="0" aria-label="Weeping Thunder, a game"></canvas>
 <div id="load"><b>哭雷</b><i></i><p>Listening for rain</p></div>
-<script>addEventListener("error",function(e){if(e.target&&e.target.tagName==="SCRIPT"&&!/[?&]r=/.test(location.search))location.replace(location.pathname+(location.search?location.search+"&":"?")+"r="+Date.now())},true)</script>
+<script>if(self===top)addEventListener("error",function(e){if(e.target&&e.target.tagName==="SCRIPT"&&!/[?&]r=/.test(location.search))location.replace(location.pathname+(location.search?location.search+"&":"?")+"r="+Date.now())},true)</script>
 <script type="module" src="./src/main.ts"></script>
 </body>
 </html>
