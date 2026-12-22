@@ -1,7 +1,7 @@
 // Hair, coats, scarves: chains of bones that lag, swing, catch the wind and stay out of the legs.
 import * as THREE from 'three/webgpu';
 type Joint = { bone: THREE.Bone; len: number; axis: THREE.Vector3; cur: THREE.Vector3; prev: THREE.Vector3 };
-type Chain = { joints: Joint[]; parent: THREE.Object3D; k: number; drag: number; g: number; r: number; kind: string; seed: number; r0: THREE.Vector3; ride: { leg: THREE.Object3D; w: number }[] };
+type Chain = { joints: Joint[]; parent: THREE.Object3D; k: number; drag: number; g: number; r: number; kind: string; seed: number; r0: THREE.Vector3; ride: { leg: THREE.Object3D; w: number; way: number }[] };
 export type Capsule = { a: THREE.Object3D; b: THREE.Object3D; r: number; off?: THREE.Vector3 };
 const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), q4 = new THREE.Quaternion(), pw = new THREE.Vector3(), n = new THREE.Vector3(), t = new THREE.Vector3(), d = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), rest = new THREE.Vector3(), loc = new THREE.Vector3(), s0 = new THREE.Vector3();
 export class Springs {
@@ -19,7 +19,7 @@ export class Springs {
   reset() { this.warm = 0; }
   /** The front of a skirt rides on the thighs and the back of it on the hamstrings: strips hung from the hips turn part of the way with whichever leg is under them. */
   rideOn(hips: THREE.Object3D, legs: THREE.Object3D[]) {
-    for (const c of this.chains) { if (c.kind !== 'cloth' || c.parent !== hips) continue; const a = Math.atan2(c.r0.x, c.r0.z); for (const leg of legs) { const s = Math.sign(leg.position.x) || 1, w = Math.max(0, Math.min(1, 1.25 - Math.abs(a * s - .6) / 1.05)); if (w > .02) c.ride.push({ leg, w }); } }
+    for (const c of this.chains) { if (c.kind !== 'cloth' || c.parent !== hips) continue; const a = Math.atan2(c.r0.x, c.r0.z); for (const leg of legs) { const s = Math.sign(leg.position.x) || 1; for (const way of [1, -1]) { const q = a * s - (way > 0 ? .6 : 2.45), w = Math.max(0, Math.min(1, 1.25 - Math.abs(Math.atan2(Math.sin(q), Math.cos(q))) / 1.05)); if (w > .02) c.ride.push({ leg, w, way }); } } }
   }
   update(dt: number, time: number) {
     this.bank += dt; if (this.bank < .0045 && this.warm) return; dt = this.bank; this.bank = 0; // in a hit-pause or deep slow motion the moments are saved up: cloth simply stays where it is on the body
@@ -40,7 +40,7 @@ export class Springs {
       const gust = .55 + .45 * Math.sin(time * 1.9 + c.seed) + .3 * Math.sin(time * 5.3 + c.seed * 2.3); const wx = this.wind.x * gust, wy = this.wind.y * gust, wz = this.wind.z * gust; const wk = scarf ? 1.5 : cloth ? .5 : .16, vk = scarf ? 1.05 : cloth ? .24 : .11; let ax = wx * wk - this.vel.x * vk, az = wz * wk - this.vel.z * vk; const ay = wy * wk - this.vel.y * vk * .6;
       if (scarf) { d.set(0, 0, 1).applyQuaternion(q0); const dl = Math.hypot(d.x, d.z) || 1, fx = d.x / dl, fz = d.z / dl, over = ax * fx + az * fz + .35 * Math.hypot(ax, az); if (over > 0) { ax -= fx * over; az -= fz * over; } } // whatever the weather, a hero's scarf streams behind him and never through his chest
       const A = Math.hypot(ax, az), fl = scarf ? Math.min(A, 7) * .55 : cloth ? Math.min(A, 5) * .22 : 0, ux = A > .01 ? -az / A : 0, uz = A > .01 ? ax / A : 0;
-      const pq = q1.copy(q0); q2.identity(); if (c.ride.length) { const B = c.joints[0].bone; B.position.copy(c.r0); for (const { leg, w } of c.ride) { d.set(0, -1, 0).applyQuaternion(leg.quaternion); const f = w * .88 * Math.max(0, Math.min(1, d.z * 2.2)); if (f < .004) continue; q3.identity().slerp(leg.quaternion, f); B.position.sub(leg.position).applyQuaternion(q3).add(leg.position); q2.premultiply(q3); } } const Pm = c.parent.matrixWorld; let depth = 0, hx = 0, hy = 0, hz = 0;
+      const pq = q1.copy(q0); q2.identity(); if (c.ride.length) { const B = c.joints[0].bone; B.position.copy(c.r0); for (const { leg, w, way } of c.ride) { d.set(0, -1, 0).applyQuaternion(leg.quaternion); const f = w * .88 * Math.max(0, Math.min(1, d.z * way * 2.2)); if (f < .004) continue; q3.identity().slerp(leg.quaternion, f); B.position.sub(leg.position).applyQuaternion(q3).add(leg.position); q2.premultiply(q3); } } const Pm = c.parent.matrixWorld; let depth = 0, hx = 0, hy = 0, hz = 0;
       loc.copy(c.joints[0].bone.position).applyMatrix4(Pm);
       for (const j of c.joints) {
         q4.copy(pq); if (!depth) q4.multiply(q2); rest.copy(j.axis).applyQuaternion(q4); const L = j.len * sc; depth++;

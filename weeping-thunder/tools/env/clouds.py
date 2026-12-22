@@ -64,8 +64,25 @@ def deck():
     st = lambda a: np.clip((a - np.percentile(a, 1)) / (np.percentile(a, 99) - np.percentile(a, 1)), 0, 1); return np.stack([st(px), st(top), st(nx)], -1).transpose(1, 0, 2), np.stack([st(pz), np.clip(soft, 0, 1), st(nz)], -1).transpose(1, 0, 2)
 
 
+
+def tidy(A, B, scrap=2600, hole=2400):
+    """Sweep the panorama: lone scraps of cloud go, pin-holes in a cloud are closed with the light around them."""
+    from scipy.ndimage import label
+    A, B = A.copy(), B.copy(); g = B[..., 1]; W = g.shape[1]; lab = lambda m: label(np.concatenate([m, m], 1))[0]  # laid out twice: the picture wraps
+    def small(m, n):
+        L = lab(m); c = np.bincount(L.ravel()); keep = (c < n) & (np.arange(len(c)) > 0); q = keep[L]; return q[:, :W] & q[:, W:] & m
+    s = small(g > .16, scrap); s = gaussian_filter(s.astype(np.float32), 2.5, mode=('nearest', 'wrap')); g *= 1 - np.clip(s * 3, 0, 1)
+    from scipy.ndimage import binary_closing; y = np.arange(g.shape[0])[:, None]; r = 13; disk = np.hypot(*np.mgrid[-r:r + 1, -r:r + 1]) <= r; t = np.concatenate([g, g, g], 1) > .5; notch = binary_closing(t, disk)[:, W:2 * W] & (g < .8) & (y > g.shape[0] * .77)
+    h = small(g < .80, hole) | notch; f = np.clip(gaussian_filter(h.astype(np.float32), 2., mode=('nearest', 'wrap')) * 3, 0, 1); w = np.clip(g - .6, 0, 1) * (1 - f) + 1e-6; m = ('nearest', 'wrap')
+    for P, ks in ((A, (0, 1, 2)), (B, (0, 2))):
+        for k in ks: b = sum(gaussian_filter(P[..., k] * w, q, mode=m) / gaussian_filter(w, q, mode=m) for q in (5, 11)) / 2; P[..., k] = P[..., k] * (1 - f) + b * f
+    B[..., 1] = np.maximum(g, f); return A, B
+
+
 if __name__ == '__main__':
-    n = sys.argv[1]; A, B = globals()[n](); save(n, A, B)
+    n = sys.argv[1]
+    if n == 'tidy': A, B = [np.asarray(Image.open(OUT + f'sky_heap_{q}.webp').convert('RGB')).astype(np.float32) / 255 for q in 'ab']; save('heap', *tidy(A, B)); sys.exit()
+    A, B = globals()[n](); A, B = tidy(A, B) if n == 'heap' else (A, B); save(n, A, B)
     if len(sys.argv) > 2:
         lit = lambda w: np.clip(w[0] * A[..., 0] + w[1] * A[..., 1] + w[2] * A[..., 2] + w[3] * B[..., 0] + w[4] * B[..., 2], 0, 1)[..., None]; a = np.clip((B[..., 1:2] - .25) / .35, 0, 1); a = a * a * (3 - 2 * a); rows = []
         for w, s, l, d in (((.35, .45, 0, 0, .2), (.30, .55, .86), (1., .98, .94), (.50, .60, .82)), ((0, .1, .75, .1, .05), (.90, .62, .50), (1., .80, .55), (.46, .36, .56)), ((0, .25, 0, .7, .05), (.10, .14, .30), (.45, .55, .85), (.06, .08, .18))): c = np.array(d) + (np.array(l) - np.array(d)) * lit(w); rows.append(np.array(s) * (1 - a) + c * a)
