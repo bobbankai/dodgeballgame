@@ -25,7 +25,7 @@ export type Mood = {
   skyTop: number; skyMid: number; skyHor: number; glow: number; moss?: number; puddle?: number; lampK?: number; stars?: number; cloud?: number; cloudLit?: number; cloudDark?: number;
   cloudSh?: number; heap?: number; fog: number; fogSun: number; fogDen: number; fogBase?: number; fogFall?: number; fogStart?: number; fogMax?: number; rays?: number;
   fill?: number; fillPow?: number; rim?: number; rimPow?: number; wind?: number; wet?: number; snow?: number; exposure?: number;
-  grade?: { sat?: number; con?: number; lift?: number; gain?: number; tint?: number; vig?: number; bloom?: number; bloomTh?: number; /** local exposure: how far dark places open, bright ones close, and fine contrast is pushed */ shadows?: number; highs?: number; detail?: number };
+  grade?: { sat?: number; con?: number; /** Where contrast pivots: about the median of the picture, 0..1 as displayed. */ mid?: number; lift?: number; gain?: number; tint?: number; vig?: number; bloom?: number; bloomTh?: number; /** local exposure: how far dark places open, bright ones close, and fine contrast is pushed */ shadows?: number; highs?: number; detail?: number };
 };
 const _c = new THREE.Color();
 const moodCols: [keyof Mood, keyof typeof U][] = [['sunCol', 'sunCol'], ['ambTop', 'ambTop'], ['ambBot', 'ambBot'], ['shade', 'shadeTint'], ['skyTop', 'skyTop'], ['skyMid', 'skyMid'], ['skyHor', 'skyHor'], ['glow', 'skyGlow'], ['fog', 'fogCol'], ['fogSun', 'fogSun'], ['cloudLit', 'cloudLit'], ['cloudDark', 'cloudDark'], ['fill', 'fill'], ['rim', 'rimCol']];

@@ -25,7 +25,7 @@ class Body:
         BC = [(1, 0, 0), (.5, .5, 0), (0, .5, .5), (.5, 0, .5), (.34, .33, .33), (.7, .15, .15), (.15, .7, .15), (.15, .15, .7)]
         s.c = c; s.pos = np.concatenate([sum(p.pos[p.tris[:, k]] * b[k] for k in range(3)) for p in ps for b in BC]); near = [int(np.argmax(b)) for b in BC]
         s.j = np.concatenate([p.joints[p.tris[:, k]] for p in ps for k in near]); s.w = np.concatenate([p.weights[p.tris[:, k]] for p in ps for k in near])
-        nm = np.array([b[0] for b in c.bones]); s.dom = nm[s.j[np.arange(len(s.j)), s.w.argmax(1)]]
+        nm = np.array(['upperChest' if 'Bust' in b[0] else b[0] for b in c.bones]); s.dom = nm[s.j[np.arange(len(s.j)), s.w.argmax(1)]]
         sk = np.array([n.startswith(('s_', 'h_')) for n in nm]); s.ok = ~sk[s.j[np.arange(len(s.j)), s.w.argmax(1)]]
 
     def ring(s, y, th, bones=TORSO, cz=0., cx=0., dy=.014, wedge=.30, xmax=.17, axis='y'):
@@ -130,23 +130,44 @@ class Tailor:
     def torso(s, y, th, off):
         return s.b.ring(y, th, cz=s.cz) + off
 
-    def coat(s, name, image, hem, top=None, off=.022, flare=.16, open=(.30, .5), rows=34, cols=52, fold=.014, chains=9, joints=4, stiff=.35, drag=.4, grav=.8, region='cloth', wrap=False, hemvar=.0, seed=1, ao=1., waist=None, back=0., out=.0, hipout=.02):
-        """Open or wrapped body panel from the neck to `hem` (fraction of hip height). Below the hips it hangs on chains."""
+    def coat(s, name, image, hem, top=None, off=.022, flare=.16, open=(.30, .5), rows=34, cols=52, fold=.014, chains=9, joints=4, stiff=.35, drag=.4, grav=.8, region='cloth', wrap=False, hemvar=.0, seed=1, ao=1., waist=None, back=0., out=.0, hipout=.02, cut=None, rise=.032, belt=.13):
+        """Open or wrapped body panel from the neck to `hem` (fraction of hip height). Below the hips it hangs on chains.
+        cut: how the front is cut. 'v' crosses over the chest (robes), 'open' falls straight from the sides of the neck,
+        'shut' closes down to the belt; with a cut the neckline climbs `rise` toward the nape and sits close to the neck."""
         k = s.k; ytop = (s.neck[1] + .012 * k) if top is None else top; yh = s.hip[1] - .02 * k; yb = hem * s.hip[1]; ym = s.sh[1] - .05 * k; lv = np.concatenate([np.linspace(ytop, ym, 9)[:-1], np.linspace(ym, yh, 9)[:-1], np.linspace(yh, yb, rows - 16)] if ytop > ym else [np.linspace(ytop, yh, 17)[:-1], np.linspace(yh, yb, rows - 16)])
         R = len(lv); G = np.zeros((R, cols, 3)); TH = np.zeros((R, cols)); hipR = None
         full = np.linspace(-np.pi, np.pi, 73)
         prof = np.stack([s.torso(max(y, yh), full, off) for y in lv]);
         for _ in range(2): prof[1:-1] = (prof[:-2] + prof[1:-1] * 2 + prof[2:]) / 4
         prof = np.stack([np.convolve(np.concatenate([p[-4:-1], p, p[1:4]]), [.1, .2, .4, .2, .1], 'same')[3:-3] for p in prof]); raw = np.stack([s.torso(max(y, yh), full, off * .75) for y in lv]); prof = np.maximum(prof, raw)
+        if cut:  # the same body measured on a fine grid, so the neckline may rise and fall
+            yg = np.arange(yh - .02 * k, ytop + .075 * k, .010 * k); pg = np.stack([s.torso(max(y, yh), full, off) for y in yg]); rg = pg - off * .25
+            for _ in range(4): pg[1:-1] = (pg[:-2] + pg[1:-1] * 2 + pg[2:]) / 4
+            pg = np.stack([np.convolve(np.concatenate([p[-4:-1], p, p[1:4]]), [.1, .2, .4, .2, .1], 'same')[3:-3] for p in pg]); pg = np.maximum(pg, rg)
+            def rad(y, a):
+                a = (np.asarray(a, float) + np.pi) % TAU - np.pi; fy = np.clip((np.asarray(y, float) - yg[0]) / (yg[1] - yg[0]), 0, len(yg) - 1.001); fa = (a + np.pi) / TAU * 72; i0 = fy.astype(int); j0 = np.clip(fa.astype(int), 0, 71); u, v = fy - i0, fa - j0
+                return (pg[i0, j0] * (1 - v) + pg[i0, j0 + 1] * v) * (1 - u) + (pg[i0 + 1, j0] * (1 - v) + pg[i0 + 1, j0 + 1] * v) * u
+            def at_x(y, x):  # the angle at which the cloth stands x to the side of the middle
+                a = np.arcsin(np.clip(x / .1, -.9, .9))
+                for _ in range(12): a = a * .5 + .5 * np.arcsin(np.clip(x / float(rad(y, a)), -.97, .97))
+                return float(a)
+            yw = s.hip[1] + belt * k; x0 = float(rad(ytop + rise * .3 * k, 1.2)) * np.sin(1.2)
+        wide = (-.62, TAU + .52)
         for i, y in enumerate(lv):
-            t = np.clip((yh - y) / max(yh - yb, 1e-3), 0, 1); up = np.clip((ytop - y) / (ytop - yh), 0, 1); o = open[0] + (open[1] - open[0]) * max(up * .35, t) if not wrap else 0
-            a0, a1 = (o, TAU - o) if not wrap else (-.55 - .15 * (1 - up), TAU + .18 + .1 * (1 - up)); th = np.linspace(a0, a1, cols); TH[i] = th
-            r = np.interp((th + np.pi) % TAU - np.pi, full, prof[i]); 
+            t = np.clip((yh - y) / max(yh - yb, 1e-3), 0, 1); up = np.clip((ytop - y) / (ytop - yh), 0, 1); o = open[0] + (open[1] - open[0]) * (t if cut == 'shut' else max(up * .35, t)) if not wrap else 0
+            a0, a1 = (o, TAU - o) if not wrap else (-.55 - .15 * (1 - up), TAU + .18 + .1 * (1 - up)); yy = np.full(cols, y)
+            if cut in ('v', 'open'):
+                q = np.clip((ytop - y) / (ytop - (yw if cut == 'v' else ytop - .16 * k)), 0, 1); e = 1 - (1 - q) ** 1.5
+                if cut == 'v': a0, a1 = (-.58, TAU + .48) if q >= 1 else (at_x(y, x0 + (float(rad(yw, -.58)) * np.sin(-.58) - x0) * e), TAU + at_x(y, -x0 + (float(rad(yw, .48)) * np.sin(.48) + x0) * e))
+                elif q < 1: xe = float(rad(ytop - .16 * k, o)) * np.sin(o); a0 = at_x(y, x0 + (xe - x0) * e); a1 = TAU - a0
+            th = np.linspace(a0, a1, cols); TH[i] = th
+            if cut: yy = y + rise * k * (.5 - .5 * np.cos(th)) ** .8 * np.clip(1 - i / 8, 0, 1) ** 1.5; r = rad(np.maximum(yy, yh), th)
+            else: r = np.interp((th + np.pi) % TAU - np.pi, full, prof[i])
             if waist and y < s.sh[1] - .1 * k: wv = np.exp(-((y - (s.hip[1] + .07 * k)) / (.07 * k)) ** 2); r = r * (1 - wv) + (r - off + waist) * wv
-            if wrap: r = r + .010 * k * np.clip(((th - np.pi) / np.pi), -1, 1) * (1 + t)
+            if wrap: r = r + (.013 if cut else .010) * k * np.clip(((th - np.pi) / np.pi), -1, 1) * (1 + t)
             r = r + hipout * k * np.clip((s.hip[1] + .06 * k - y) / (.12 * k), 0, 1) + flare * k * t ** 1.15 * (1 + back * np.cos(th - np.pi).clip(0)) + out * up
             f = fold * k * (t ** .8 + .12 * up) * (np.sin(th * 9 + seed + 1.2 * np.sin(t * 2.2)) + .55 * np.sin(th * 17 + seed * 2.3 + t)); r = r + f
-            yy = y + hemvar * k * t ** 3 * noise1(th * 1.3, seed)
+            yy = yy + hemvar * k * t ** 3 * noise1(th * 1.3, seed)
             G[i] = np.stack([r * np.sin(th), np.full(cols, 0) + yy, s.cz + r * np.cos(th)], 1)
         P = G.reshape(-1, 3); q = P.copy(); q[:, 1] = np.maximum(q[:, 1], yh - .03); J, W = s.b.weights(q, bones=[b for b in TORSO if 'UpperLeg' not in b])
         if yb < yh - .12:
@@ -159,9 +180,21 @@ class Tailor:
             f = u - np.floor(u); f = np.where(u >= chains - 1, 1., f) if not wrap else f; g = np.clip(tt * joints - .5, 0, joints - 1.001); g0 = g.astype(int); gf = g - g0
             for q2, (ch, fw) in enumerate(((i0, 1 - f), (i1, f))): J2[:, q2 * 2] = B[ch, g0]; W2[:, q2 * 2] = fw * (1 - gf); J2[:, q2 * 2 + 1] = B[ch, np.minimum(g0 + 1, joints - 1)]; W2[:, q2 * 2 + 1] = fw * gf
             J, W = mixw(J, W, J2, W2, np.clip(tt * joints * 1.1, 0, 1))
-        s.last = dict(G=G, J=J.reshape(R, cols, 4), W=W.reshape(R, cols, 4), lv=lv)
-        occ = np.ones((R, cols)) * ao
-        return sheet(s.c, name, G, image, J, W, region, outline=1.15, ao=occ, uv=np.stack([np.tile(np.linspace(0, 1, cols), R), np.repeat((lv[0] - lv) / (lv[0] - lv[-1]), cols)], 1))
+        occ = np.ones((R, cols)) * ao; uu = np.clip((TH - wide[0]) / (wide[1] - wide[0]), 0, 1).ravel() if cut == 'v' else np.tile(np.linspace(0, 1, cols), R)
+        p = sheet(s.c, name, G, image, J, W, region, outline=1.15, ao=occ, uv=np.stack([uu, np.repeat((lv[0] - lv) / (lv[0] - lv[-1]), cols)], 1)); s.last = dict(part=p, G=G, J=J.reshape(R, cols, 4), W=W.reshape(R, cols, 4), N=p.nrm.reshape(R, cols, 3), TH=TH, lv=lv); return p
+
+    def hide(s, low=None, gap=.034):
+        """Drop what the coat always covers: a body that is not there cannot poke through its clothes."""
+        G, TH, k = s.last['G'], s.last['TH'], s.k; ys = G[..., 1].mean(1); R = len(ys); nm = np.array(['upperChest' if 'Bust' in b[0] else b[0] for b in s.c.bones]); low = s.hip[1] - .01 * k if low is None else low
+        for p in s.c.parts:
+            if not (p.name == 'suit' or (p.region == REGION['skin'] and p.group == 'body')): continue
+            d = np.isin(nm[p.joints[np.arange(len(p.pos)), p.weights.argmax(1)]], ('hips', 'spine', 'chest', 'upperChest'))[p.tris].all(1); P = p.pos[p.tris]; ok = np.zeros(len(P), int)
+            for v in range(3):
+                x, y, z = P[:, v, 0], P[:, v, 1], P[:, v, 2] - s.cz; th = np.arctan2(x, z) % TAU; i = np.clip(np.round(np.interp(-y, -ys, np.arange(R))), 0, R - 1).astype(int); m = gap * k / np.maximum(np.hypot(x, z), .03); a, b = TH[i, 0] + m, TH[i, -1] - m; top = np.array([np.interp(t, TH[0], G[0, :, 1]) for t in th]) - .045 * k
+                ok += ((((th > a) & (th < b)) | ((th + TAU > a) & (th + TAU < b)) | ((th - TAU > a) & (th - TAU < b))) & (y < top) & (y > low))
+            m = d & (ok == 3)
+            if m.any() and not m.all(): p.keep(~m)
+        return s
 
     def under(s, pick='Skirt', gap=.014, thigh=.42):
         """A dress worn under the coat hangs from the coat's own cloth bones, a little inside it, and its front rides on the
@@ -177,7 +210,9 @@ class Tailor:
         c.springs = [q for q in c.springs if pick not in q['bones'][0]]; return s
 
     def lapel(s, name, image, width=.045, lift=.006, upto=None):
-        """The collar band that runs up one front edge, round the neck and down the other."""
+        """The collar band that runs up one front edge, round the neck and down the other. It follows a smoothed line, so it
+        turns the corner at the neck the way folded cloth does, and both its edges tuck into the coat."""
+        if s.last.get('N') is not None: return s.eri(name, image, width, lift, upto)
         G, J, W = s.last['G'], s.last['J'], s.last['W']; R, C = G.shape[:2]; n = R if upto is None else upto; k = s.k
         eL = [(i, 0) for i in range(n - 1, -1, -1)]; top = [(0, j) for j in range(1, C - 1, 2)]; eR = [(i, C - 1) for i in range(n)]; path = eL + top + eR; P = np.array([G[a] for a in path])
         inn = np.array([G[min(i + (0 if j in (0, C - 1) else 2), R - 1), (min(3, C - 1) if j == 0 else C - 4 if j == C - 1 else j)] for i, j in path]); d = inn - P; d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-5)
@@ -186,22 +221,67 @@ class Tailor:
         JJ = np.array([J[a] for a in path]); WW = np.array([W[a] for a in path])
         return sheet(s.c, name, Q, image, np.tile(JJ, (3, 1, 1)).reshape(-1, 4), np.tile(WW, (3, 1, 1)).reshape(-1, 4), outline=.9, uv=np.stack([np.tile(np.linspace(0, 1, len(path)), 3), np.repeat([0, .5, 1], len(path))], 1))
 
-    def sleeves(s, name, image, x0=.0, x1=.78, drop=(.07, .17), off=.016, width=(.0, .03), rows=20, cols=30, fold=.006, chain=True, joints=3, puff=0., stiff=.3, ao=1.):
-        """Wide sleeves: tight over the arm, falling below it. x0/x1 are fractions from shoulder to wrist."""
-        c = s.c; k = s.k
+    def eri(s, name, image, width=.045, lift=.006, upto=None, inner=.34, shift=0., nape=.6, thick=1.):
+        G, J, W, N = (s.last[q] for q in 'GJWN'); R, C = G.shape[:2]; n = R if upto is None else upto; k = s.k; TH = s.last['TH']; n1 = next((i + 1 for i in range(n) if TH[i, -1] - TH[i, 0] > TAU + .5), n)  # under the other panel nobody sees it, and it could poke through
+        ids = [(i, 0) for i in range(n1 - 1, -1, -1)] + [(0, j) for j in range(1, C - 1)] + [(i, C - 1) for i in range(n)]; P = np.array([G[a] for a in ids]); Q = np.array([N[a] for a in ids]); JJ = np.array([J[a] for a in ids]); WW = np.array([W[a] for a in ids])
+        L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; m = max(30, int(L[-1] / (.013 * k))); f = np.interp(np.linspace(0, L[-1], m), L, np.arange(len(L))); a = np.minimum(f.astype(int), len(L) - 2); f = f - a; p = P[a] * (1 - f[:, None]) + P[a + 1] * f[:, None]; q = Q[a] * (1 - f[:, None]) + Q[a + 1] * f[:, None]
+        for it in range(14):
+            if it < 7: p[1:-1] = p[1:-1] * .5 + (p[:-2] + p[2:]) * .25
+            q[1:-1] = q[1:-1] * .5 + (q[:-2] + q[2:]) * .25
+        nz = lambda v: v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9); t = nz(np.gradient(p, axis=0)); b = nz(np.cross(t, q))
+        for _ in range(4): b[1:-1] = b[1:-1] * .5 + (b[:-2] + b[2:]) * .25
+        b = nz(b); h = nz(np.cross(b, t)); back = np.clip((s.cz + .01 * k - p[:, 2]) / (.05 * k), 0, 1)[:, None]; w = width * k; l = lift * k * (1 + back * nape)
+        if not shift:  # the raw edge of the coat is drawn in under the band, or slivers of it show where the band rounds a corner
+            at = np.interp(L, np.linspace(0, L[-1], m), np.arange(m)); i0 = np.minimum(at.astype(int), m - 2); g = (at - i0)[:, None]; s.last['part'].pos[[i * C + j for i, j in ids]] = ((p[i0] + b[i0] * w * .22 - h[i0] * .001) * (1 - g) + (p[i0 + 1] + b[i0 + 1] * w * .22 - h[i0 + 1] * .001) * g).astype(np.float32)
+        prof = [(-inner, -.4), (-inner + .03, .75 * thick), (-inner + .16, 1.15 * thick), (.5 - inner, 1.2 * thick), (1 - inner - .12, 1.05 * thick), (1 - inner - .02, .7 * thick), (1 - inner, -.5)]; Gn = np.stack([p + b * (o * w + shift * k) + h * (z * l) for o, z in prof]); K = len(prof)
+        j, ww = mixw(JJ[a], WW[a], JJ[a + 1], WW[a + 1], f); return sheet(s.c, name, Gn, image, np.tile(j, (K, 1)), np.tile(ww, (K, 1)), outline=.9, uv=np.stack([np.tile(np.linspace(0, 1, m), K), np.repeat([.0, .06, .2, .5, .82, .95, 1.], m)], 1))
+
+    def stand(s, name, image, h=.036, off=.004, lean=.006, thick=.005):
+        """A soldier's collar: a stiff band standing on the neckline, its two rounded ends nearly meeting at the throat."""
+        G, J, W = s.last['G'], s.last['J'], s.last['W']; k = s.k; p = G[0].copy(); C = len(p); u = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; d = np.minimum(u, u[-1] - u)
+        for _ in range(5): p[1:-1] = p[1:-1] * .5 + (p[:-2] + p[2:]) * .25
+        o = np.stack([p[:, 0], p[:, 1] * 0, p[:, 2] - s.cz], 1); o /= np.maximum(np.linalg.norm(o, axis=1, keepdims=True), 1e-6); y = np.array([0, 1., 0]); e = np.clip(d / (.014 * k), 0, 1); hh = (h * k * (1 - .42 * (1 - np.sqrt(1 - (1 - e) ** 2))))[:, None]; T = thick * k; L = lean * k
+        Gn = np.stack([p + o * (off * k + T) - y * .010 * k, p + o * (off * k + T) + y * hh * .1, p + o * (off * k + T + L * .5) + y * hh * .55, p + o * (off * k + T + L) + y * hh * .93, p + o * (off * k + T * .5 + L) + y * hh, p + o * (off * k + L) + y * hh * .93, p + o * (off * k + L * .4) + y * hh * .4, p + o * (off * k) - y * .004 * k]); K = len(Gn)
+        return sheet(s.c, name, Gn, image, np.tile(J[0], (K, 1)), np.tile(W[0], (K, 1)), outline=.8, uv=np.stack([np.tile(u / u[-1], K), np.repeat([1, .9, .5, .12, .02, .02, .5, .9], C)], 1))
+
+    def boards(s, name, image, x0=.068, x1=.150, width=.052, lift=.007, thick=.006):
+        """Shoulder boards laid on the cloth itself: every point finds the coat below it."""
+        k = s.k; T = np.concatenate([p.pos[p.tris] for p in s.c.parts if p.name.startswith(('coat', 'sleeve'))]).astype(float); A, B, C = T[:, 0], T[:, 1], T[:, 2]; D = (B[:, 2] - C[:, 2]) * (A[:, 0] - C[:, 0]) + (C[:, 0] - B[:, 0]) * (A[:, 2] - C[:, 2]); D = np.where(np.abs(D) < 1e-12, 1e-12, D)
+        def top(x, z):
+            a = ((B[:, 2] - C[:, 2]) * (x - C[:, 0]) + (C[:, 0] - B[:, 0]) * (z - C[:, 2])) / D; b = ((C[:, 2] - A[:, 2]) * (x - C[:, 0]) + (A[:, 0] - C[:, 0]) * (z - C[:, 2])) / D; m = (a > -1e-6) & (b > -1e-6) & (a + b < 1 + 1e-6); y = a * A[:, 1] + b * B[:, 1] + (1 - a - b) * C[:, 1]; y = y[m & (y > s.sh[1] - .04 * k)]; return y.max() if len(y) else np.nan
+        n = 9; zz = s.sh[2]
         for side, sg in (('left', 1), ('right', -1)):
-            A, H = c.bp(side + 'UpperArm'), c.bp(side + 'Hand'); E = c.bp(side + 'LowerArm'); ax = np.linspace(x0, x1, rows); bones = (side + 'UpperArm', side + 'LowerArm', side + 'Shoulder', side + 'Hand'); m = np.isin(s.b.dom, bones); Q = s.b.pos[m]; G = np.zeros((rows, cols, 3)); ph = np.linspace(0, TAU, cols)
+            us = np.linspace(0, 1, n); H = np.array([max((v for v in (top(sg * (x0 + (x1 - x0) * u) * k, zz + v * width * k) for v in (-.5, -.25, 0, .25, .5)) if v == v), default=np.nan) for u in us]); ok = ~np.isnan(H); H = np.interp(us, us[ok], H[ok])
+            for _ in range(2): H[1:-1] = np.maximum(H[1:-1], (H[:-2] + H[2:]) / 2)
+            row = []
+            for v, up in ((-.5, -1.4), (-.5, .6), (-.42, 1), (0, 1.25), (.42, 1), (.5, .6), (.5, -1.4)): row.append(np.stack([sg * (x0 + (x1 - x0) * us) * k, H + (lift + thick * up) * k, zz + v * width * k * np.where(us < .12, .55 + us / .12 * .45, 1)], 1))
+            G = np.stack(row, 1); end = G[-1:].copy(); end[..., 1] = np.minimum(end[..., 1], H[-1] + (lift - thick * 1.4) * k); beg = G[:1].copy(); beg[..., 1] = np.minimum(beg[..., 1], H[0] + (lift - thick * 1.4) * k); G = np.concatenate([beg, G, end]); r, c2 = G.shape[:2]; J, W = s.b.weights(G.reshape(-1, 3) - np.array([0, .02 * k, 0]), bones=(side + 'Shoulder', 'upperChest')); vv = np.r_[0, us, 1]
+            sheet(s.c, f'{name}_{side}', G, image, J, W, 'cloth', outline=.8, flip=sg < 0, uv=np.stack([np.tile([0, .02, .08, .5, .92, .98, 1], r), np.repeat(vv, c2)], 1))
+
+    def sleeves(s, name, image, x0=.0, x1=.78, drop=(.07, .17), off=.016, width=(.0, .03), rows=20, cols=30, fold=.006, chain=True, joints=3, puff=0., stiff=.3, ao=1., root=.16):
+        """Wide sleeves: tight over the arm, falling below it. x0/x1 are fractions from shoulder to wrist. The first rings lie
+        inside the coat and stay with the shoulder (`root`), so a lowered arm never opens a hole at the top."""
+        c = s.c; k = s.k; n0 = 4 if root else 0; rows0 = rows; rows = rows + n0
+        for side, sg in (('left', 1), ('right', -1)):
+            A, H = c.bp(side + 'UpperArm'), c.bp(side + 'Hand'); E = c.bp(side + 'LowerArm'); ax = np.concatenate([np.linspace(x0 - root, x0, n0 + 1)[:-1], np.linspace(x0, x1, rows0)]) if n0 else np.linspace(x0, x1, rows); bones = (side + 'UpperArm', side + 'LowerArm', side + 'Shoulder', side + 'Hand'); m = np.isin(s.b.dom, bones); Q = s.b.pos[m]; G = np.zeros((rows, cols, 3)); ph = np.linspace(0, TAU, cols)
             for i, t in enumerate(ax):
-                o = A + (H - A) * t; near = Q[np.abs(Q[:, 0] - o[0]) < .016 * k]; rad = np.percentile(np.hypot(near[:, 1] - o[1], near[:, 2] - o[2]), 85) if len(near) > 5 else .035 * k; u = (t - x0) / (x1 - x0)
-                w = rad + off * k + (width[0] + (width[1] - width[0]) * u) * k + puff * np.sin(u * np.pi) * k; dr = (drop[0] + (drop[1] - drop[0]) * u ** 1.2) * k
+                o = A + (H - A) * t; near = Q[np.abs(Q[:, 0] - o[0]) < .016 * k]; rad = np.percentile(np.hypot(near[:, 1] - o[1], near[:, 2] - o[2]), 85) if len(near) > 5 else .035 * k; u = max((t - x0) / (x1 - x0), 0); g = max((x0 - t) / max(root, 1e-6), 0)
+                w = rad + off * k + (width[0] + (width[1] - width[0]) * u) * k + puff * np.sin(u * np.pi) * k; dr = (drop[0] + (drop[1] - drop[0]) * u ** 1.2) * k; w = w * (1 - .26 * g); o = o - np.array([0, .016 * k * g, 0]) if g else o
                 cy, sz = np.cos(ph), np.sin(ph); y = np.where(cy > 0, cy * w, -np.abs(cy) ** .8 * max(dr, w)); z = np.sign(sz) * np.abs(sz) ** .85 * w * np.where(cy < 0, 1 - .45 * np.abs(cy) * min(1, dr / w / 3), 1); f = fold * k * (.3 + u) * np.sin(ph * 7 + u * 5 + (sg > 0)) + fold * k * .8 * np.sin(u * 19 + ph * 2)
                 G[i] = np.stack([np.full(cols, o[0]) + sg * .006 * k * np.sin(ph * 3) * u, o[1] + y + f * np.sign(y), o[2] + z + f * np.sign(z) * .5], 1)
             P = G.reshape(-1, 3); q = P.copy(); q[:, 1] = np.maximum(q[:, 1], A[1] - .05 * k); J, W = s.b.weights(q, bones=bones[:3])
             if chain and drop[1] > .1:
                 xc = A[0] + (H[0] - A[0]) * (x0 + (x1 - x0) * .72); L = drop[1] * k; B = s.chains(f'{name}_{side[0]}', side + 'LowerArm', [(xc, A[1] - .045 * k, A[2])], [(0, -1, 0)], joints, L / joints, stiff=stiff, drag=.4, grav=1.2, rad=.02 * k)
-                t = np.clip((A[1] - .05 * k - P[:, 1]) / (L - .03 * k), 0, 1); uu = np.repeat((ax - x0) / (x1 - x0), cols); g = np.clip(t * joints - .3, 0, joints - 1.001); g0 = g.astype(int); gf = g - g0; J2 = np.zeros((len(P), 4), int); W2 = np.zeros((len(P), 4), np.float32); J2[:, 0] = B[0][g0]; W2[:, 0] = 1 - gf; J2[:, 1] = B[0][np.minimum(g0 + 1, joints - 1)]; W2[:, 1] = gf
+                t = np.clip((A[1] - .05 * k - P[:, 1]) / (L - .03 * k), 0, 1); uu = np.repeat(np.clip((ax - x0) / (x1 - x0), 0, 1), cols); g = np.clip(t * joints - .3, 0, joints - 1.001); g0 = g.astype(int); gf = g - g0; J2 = np.zeros((len(P), 4), int); W2 = np.zeros((len(P), 4), np.float32); J2[:, 0] = B[0][g0]; W2[:, 0] = 1 - gf; J2[:, 1] = B[0][np.minimum(g0 + 1, joints - 1)]; W2[:, 1] = gf
                 J, W = mixw(J, W, J2, W2, np.clip(t * 1.6, 0, 1) * np.clip(uu * 1.8, 0, 1))
-            sheet(c, f'{name}_{side}', G, image, J, W, outline=1.1, flip=sg > 0, ao=ao, uv=np.stack([np.tile(np.linspace(0, 1, cols), rows), np.repeat(np.linspace(0, 1, rows), cols)], 1))
+            sheet(c, f'{name}_{side}', G, image, J, W, outline=1.1, flip=sg > 0, ao=ao, uv=np.stack([np.tile(np.linspace(0, 1, cols), rows), np.repeat(np.clip((ax - x0) / (x1 - x0), 0, 1), cols)], 1))
+
+    def neckband(s, name, image, y0=.018, y1=.046, off=.005):
+        """The rib of a high-necked shirt: a clean edge where cloth ends and skin begins."""
+        k = s.k; th = np.linspace(-np.pi, np.pi, 33); nz = s.neck[2] + .006 * k; G = []
+        for y, o in ((y0, .4), (y0 + .004, 1.3), ((y0 + y1) / 2, 1.5), (y1 - .004, 1.35), (y1, .9), (y1 + .001, .1), (y1 - .006, -.6)):
+            tilt = -.012 * k * np.cos(th); r = np.stack([s.b.ring(s.neck[1] + y * k + d, th, bones=('neck', 'head', 'upperChest') if y < .03 else ('neck', 'head'), cz=nz, wedge=.4) for d in (-.012 * k, 0, .012 * k)]); r = np.array([np.interp(q, (-.012 * k, 0, .012 * k), r[:, i]) for i, q in enumerate(tilt)]); r = np.convolve(np.concatenate([r[-4:-1], r, r[1:4]]), np.ones(5) / 5, 'same')[3:-3]; r = np.clip(r, .03 * k, .072 * k) + off * o * k; G.append(np.stack([r * np.sin(th), s.neck[1] + y * k + tilt, nz + r * np.cos(th)], 1))
+        G = np.stack(G); J, W = s.b.weights(G.reshape(-1, 3), bones=('neck', 'upperChest')); return sheet(s.c, name, G, image, J, W, outline=.7, uv=np.stack([np.tile(np.linspace(0, 1, 33) * 3 % 1.0001, len(G)), np.repeat(np.linspace(0, .3, len(G)), 33)], 1))
 
     def ring_band(s, name, image, y0, y1, off=.03, cols=48, rows=5, region='cloth', bulge=.004, flare=0., ao=1.):
         th = np.linspace(-np.pi, np.pi, cols); G = []

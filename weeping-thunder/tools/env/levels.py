@@ -11,11 +11,11 @@ def l1():
     def h(X, Z):
         d, s = seg_d(X, Z, road); n = NZ(np.stack([X, 0 * X, Z], -1), .05, 4); rise = smooth(5, 26, d) * (5 + 5 * n) + smooth(20, 60, d) * 9; base = 2.2 * smooth(-30, -8, Z); y = base + rise
         st = smooth(-51, -54, Z) * smooth(-108, -100, Z); flat = smooth(17, 11.5, np.abs(X)); y = y * (1 - st * flat) + st * flat * (-.02 + .05 * n); sq = np.hypot(X, Z + 101); y = np.where(sq < 14, y * smooth(11.5, 14, sq) + (-.03 + .04 * n) * (1 - smooth(11.5, 14, sq)), y)
-        cy = np.hypot(X, Z + 141); up = 1 - smooth(18, 24, cy); up = np.maximum(up, smooth(-113, -124, Z) * smooth(-150, -141, Z) * (1 - smooth(5, 9, np.abs(X)))); y = y * (1 - up) + 4.6 * up; hill = smooth(-114, -128, Z) * smooth(19, 40, cy); y = y + hill * 5
+        cy = np.hypot(X, Z + 141); up = 1 - smooth(18, 24, cy); up = np.maximum(up, smooth(-113, -124, Z) * smooth(-150, -141, Z) * (1 - smooth(5, 9, np.abs(X)))); y = y * (1 - up) + 4.6 * up; pad = (1 - smooth(7.5, 12, np.abs(X))) * (1 - smooth(6, 10, np.abs(Z + 162.5))); y = y * (1 - pad) + 4.6 * pad; hill = smooth(-114, -128, Z) * smooth(19, 40, cy) * (1 - pad); y = y + hill * 5
         ch = np.exp(-((Z + 43.5 - 2.5 * np.sin(X * .08)) / 3.1) ** 4); y = y * (1 - ch) + (-1.7 + .4 * n) * ch
         dd = np.minimum(d, 99); y += .10 * n * (1 - st * flat) * smooth(0, 4, dd); return y
     T = Terrain(210, 281, h, 0, -72); X, Z = T.X, T.Z; d, s = seg_d(X, Z, road); n = NZ(np.stack([X, 0 * X, Z], -1), .11, 3); W = T.W
-    st = (Z < -51) & (Z > -111) & (np.abs(X) < 13); cy = np.hypot(X, Z + 141); W[..., 1] = np.clip(np.where(st, 1, 0) + (1 - smooth(1.5, 2.6, d + n)) * (Z < -34) + (1 - smooth(15, 17.5, cy + n * 2)), 0, 1); W[..., 2] = np.clip((1 - smooth(1.6, 3.6, d + n * 1.6)) * (Z >= -40), 0, 1); W[..., 0] = np.clip(smooth(2.2, 4.5, d + n * 2) * (1 - W[..., 1]), 0, 1); W[..., 3] = np.clip(smooth(7, 15, d + n * 6) * .8 * (1 - W[..., 1]), 0, 1); T.C[:] = .5
+    st = (Z < -51) & (Z > -111) & (np.abs(X) < 13); cy = np.hypot(X, Z + 141); W[..., 1] = np.clip(np.where(st, 1, 0) + (1 - smooth(1.5, 2.6, d + n)) * (Z < -34) + (1 - smooth(15, 17.5, cy + n * 2)) + (np.abs(X) < 6.6) * (np.abs(Z + 162.5) < 5), 0, 1); W[..., 2] = np.clip((1 - smooth(1.6, 3.6, d + n * 1.6)) * (Z >= -40), 0, 1); W[..., 0] = np.clip(smooth(2.2, 4.5, d + n * 2) * (1 - W[..., 1]), 0, 1); W[..., 3] = np.clip(smooth(7, 15, d + n * 6) * .8 * (1 - W[..., 1]), 0, 1); T.C[:] = .5
     G = lambda x, z: float(T.at(np.array(x, float), np.array(z, float)))
     # road through the cedars
     with g.at(0, G(0, 2), 2): torii(g, 4.6, 5.0); c = g.at(0, 3.62, .2); c.__enter__(); shimenawa(g, 3.9, .09, .28); c.__exit__()

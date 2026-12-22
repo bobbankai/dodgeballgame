@@ -41,7 +41,7 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: TH
     const edge = lit.mul(float(1).sub(lit)).mul(4).mul(mix(float(1), shE, .6));
     col.addAssign(base.mul(mix(U.shadeTint.mul(.2), vec3(1, .22, .1).mul(.55), skin)).mul(sunE).mul(edge).mul(.55));
     // --- lamps, lightning, and a soft key that follows the camera so nobody is lost in the dark
-    const lamp = lampLight(P, N, V, float(.8), mix(float(.25), float(.5), skin), max(metal, max(leather.mul(.35), gloss.mul(.55))), float(40)).toVar(); col.addAssign(rich.mul(lamp.rgb).add(lamp.rgb.div(max(lamp.r, max(lamp.g, lamp.b)).add(.001)).mul(lamp.a).mul(.5)));
+    const lamp = lampLight(P, N, V, float(.8), mix(float(.25), float(.5), skin), max(metal, max(leather.mul(.35), gloss.mul(.55))), float(40)).toVar(); { const pk = max(lamp.r, max(lamp.g, lamp.b)), lk = float(1.32).div(pk.mul(.62).add(1)); lamp.assign(vec4(mix(vec3(dot(lamp.rgb, vec3(.3, .59, .11))), lamp.rgb, .74).mul(lk), lamp.a.mul(lk))); } /* under a hundred lanterns blue cloth is still blue */ col.addAssign(rich.mul(lamp.rgb).add(lamp.rgb.div(max(lamp.r, max(lamp.g, lamp.b)).add(.001)).mul(lamp.a).mul(.5)));
     const camK = smoothstep(.38, .72, dot(N, normalize(V.add(vec3(0, .35, 0)))).mul(.5).add(.5)); col.addAssign(rich.mul(U.fill).mul(U.fillPow).mul(camK.mul(.75).add(.25)));
     // --- hair band, metal, leather
     const ring = pow(saturate(dot(N, normalize(V.add(vec3(0, .55, 0)).add(L.mul(.3))))), 9);

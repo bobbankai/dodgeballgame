@@ -18,7 +18,7 @@ class Part:
         s.image, s.region, s.morphs, s.mask, s.group = image, region, morphs or {}, mask, group
         n = len(pos)
         s.outline = np.full(n, outline, np.float32) if np.isscalar(outline) else outline
-        s.ao = np.ones(n, np.float32) if ao is None else ao
+        s.ao = np.full(n, 1. if ao is None else ao, np.float32) if ao is None or np.isscalar(ao) else ao
         s.reg = None  # optional per-vertex region override
 
     def keep(s, tmask):

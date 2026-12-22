@@ -5,7 +5,7 @@ type Chain = { joints: Joint[]; parent: THREE.Object3D; k: number; drag: number;
 export type Capsule = { a: THREE.Object3D; b: THREE.Object3D; r: number; off?: THREE.Vector3 };
 const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), q4 = new THREE.Quaternion(), pw = new THREE.Vector3(), n = new THREE.Vector3(), t = new THREE.Vector3(), d = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), rest = new THREE.Vector3(), loc = new THREE.Vector3(), s0 = new THREE.Vector3();
 export class Springs {
-  chains: Chain[] = []; /** Neighbouring strips of one garment. */ private links: [Chain, Chain][] = []; caps: Capsule[] = []; wind = new THREE.Vector3(); /** How fast the whole body is moving: cloth feels the wind against that. */ vel = new THREE.Vector3(); scale = 1; weight = 1; floor = -99; private warm = 0; private cw: { ax: number; ay: number; az: number; bx: number; by: number; bz: number; r: number }[] = [];
+  chains: Chain[] = []; /** Neighbouring strips of one garment. */ private links: [Chain, Chain][] = []; caps: Capsule[] = []; wind = new THREE.Vector3(); /** How fast the whole body is moving: cloth feels the wind against that. */ vel = new THREE.Vector3(); scale = 1; weight = 1; floor = -99; private warm = 0; private lastH = 1 / 60; private bank = 0; private cw: { ax: number; ay: number; az: number; bx: number; by: number; bz: number; r: number }[] = [];
   constructor(root: THREE.Object3D, defs: any[]) {
     const get = (k: string) => root.getObjectByName(k) as THREE.Bone; let i = 0;
     for (const f of defs) {
@@ -22,9 +22,11 @@ export class Springs {
     for (const c of this.chains) { if (c.kind !== 'cloth' || c.parent !== hips) continue; const a = Math.atan2(c.r0.x, c.r0.z); for (const leg of legs) { const s = Math.sign(leg.position.x) || 1, w = Math.max(0, Math.min(1, 1.25 - Math.abs(a * s - .6) / 1.05)); if (w > .02) c.ride.push({ leg, w }); } }
   }
   update(dt: number, time: number) {
+    this.bank += dt; if (this.bank < .0045 && this.warm) return; dt = this.bank; this.bank = 0; // in a hit-pause or deep slow motion the moments are saved up: cloth simply stays where it is on the body
     if (dt <= 0) return; const steps = dt > .024 ? 2 : 1, h = Math.min(dt, .05) / steps; const cw = this.cw; cw.length = this.caps.length;
     this.caps.forEach((c, i) => { a.setFromMatrixPosition(c.a.matrixWorld); b.setFromMatrixPosition(c.b.matrixWorld); if (c.off) { q0.setFromRotationMatrix(c.a.matrixWorld); d.copy(c.off).applyQuaternion(q0); a.add(d); b.add(d); } cw[i] = { ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z, r: c.r * this.scale }; });
-    const first = this.warm < 1; this.warm++;
+    const first = this.warm < 1; this.warm++; if (first) this.lastH = h;
+    const carry = h / this.lastH, hf = h * h * 60, top = (this.vel.length() + 7.5) * h; this.lastH = h; // speeds are per second: cloth slows with slow motion, stops in a hit-pause, and moves alike at 60 and 120 frames
     // the cloth stretched between two strips keeps a knee out as well as the strips do
     if (!first) for (const [A, B] of this.links) {
       const n0 = Math.min(A.joints.length, B.joints.length), R0 = A.r * A.parent.matrixWorld.getMaxScaleOnAxis() * .5;
@@ -35,17 +37,21 @@ export class Springs {
     }
     for (const c of this.chains) {
       c.parent.matrixWorld.decompose(pw, q0, s0); const sc = s0.x; const cloth = c.kind !== 'hair', scarf = c.kind === 'scarf';
-      const gust = .55 + .45 * Math.sin(time * 1.9 + c.seed) + .3 * Math.sin(time * 5.3 + c.seed * 2.3); const wx = this.wind.x * gust, wy = this.wind.y * gust, wz = this.wind.z * gust; const wk = scarf ? 1.5 : cloth ? .5 : .16, vk = scarf ? 1.05 : cloth ? .24 : .11; const ax = wx * wk - this.vel.x * vk, ay = wy * wk - this.vel.y * vk * .6, az = wz * wk - this.vel.z * vk, A = Math.hypot(ax, az), fl = scarf ? Math.min(A, 7) * .55 : cloth ? Math.min(A, 5) * .22 : 0, ux = A > .01 ? -az / A : 0, uz = A > .01 ? ax / A : 0;
-      const pq = q1.copy(q0); q2.identity(); if (c.ride.length) { const B = c.joints[0].bone; B.position.copy(c.r0); for (const { leg, w } of c.ride) { d.set(0, -1, 0).applyQuaternion(leg.quaternion); const f = w * .88 * Math.max(0, Math.min(1, d.z * 2.2)); if (f < .004) continue; q3.identity().slerp(leg.quaternion, f); B.position.sub(leg.position).applyQuaternion(q3).add(leg.position); q2.premultiply(q3); } } let px = pw.x, py = pw.y, pz = pw.z; void px; const Pm = c.parent.matrixWorld; let depth = 0;
+      const gust = .55 + .45 * Math.sin(time * 1.9 + c.seed) + .3 * Math.sin(time * 5.3 + c.seed * 2.3); const wx = this.wind.x * gust, wy = this.wind.y * gust, wz = this.wind.z * gust; const wk = scarf ? 1.5 : cloth ? .5 : .16, vk = scarf ? 1.05 : cloth ? .24 : .11; let ax = wx * wk - this.vel.x * vk, az = wz * wk - this.vel.z * vk; const ay = wy * wk - this.vel.y * vk * .6;
+      if (scarf) { d.set(0, 0, 1).applyQuaternion(q0); const dl = Math.hypot(d.x, d.z) || 1, fx = d.x / dl, fz = d.z / dl, over = ax * fx + az * fz + .35 * Math.hypot(ax, az); if (over > 0) { ax -= fx * over; az -= fz * over; } } // whatever the weather, a hero's scarf streams behind him and never through his chest
+      const A = Math.hypot(ax, az), fl = scarf ? Math.min(A, 7) * .55 : cloth ? Math.min(A, 5) * .22 : 0, ux = A > .01 ? -az / A : 0, uz = A > .01 ? ax / A : 0;
+      const pq = q1.copy(q0); q2.identity(); if (c.ride.length) { const B = c.joints[0].bone; B.position.copy(c.r0); for (const { leg, w } of c.ride) { d.set(0, -1, 0).applyQuaternion(leg.quaternion); const f = w * .88 * Math.max(0, Math.min(1, d.z * 2.2)); if (f < .004) continue; q3.identity().slerp(leg.quaternion, f); B.position.sub(leg.position).applyQuaternion(q3).add(leg.position); q2.premultiply(q3); } } const Pm = c.parent.matrixWorld; let depth = 0, hx = 0, hy = 0, hz = 0;
       loc.copy(c.joints[0].bone.position).applyMatrix4(Pm);
       for (const j of c.joints) {
         q4.copy(pq); if (!depth) q4.multiply(q2); rest.copy(j.axis).applyQuaternion(q4); const L = j.len * sc; depth++;
         if (first) { j.cur.copy(loc).addScaledVector(rest, L); j.prev.copy(j.cur); }
         for (let s = 0; s < steps; s++) {
-          const dr = Math.pow(1 - c.drag, h * 60 * .55); t.copy(j.cur).sub(j.prev).multiplyScalar(dr); const w1 = fl * Math.sin(time * 12.5 - depth * 1.3 + c.seed), w2 = fl * .8 * Math.cos(time * 9.1 - depth * 1.05 + c.seed * 1.7); const st = c.k * h * (cloth ? 1.7 : 3.4) * sc, g = c.g * h * (cloth ? 1.5 : .5) * sc;
-          n.copy(j.cur).add(t).addScaledVector(rest, st); n.y += (ay + w2) * h - g; n.x += (ax + ux * w1) * h; n.z += (az + uz * w1) * h;
+          const dr = Math.pow(1 - c.drag, h * 60 * .55); t.copy(j.cur).sub(j.prev).multiplyScalar(s ? dr : dr * carry); const tl = t.length(); if (tl > top) t.multiplyScalar(top / tl); const w1 = fl * Math.sin(time * 12.5 - depth * 1.3 + c.seed), w2 = fl * .8 * Math.cos(time * 9.1 - depth * 1.05 + c.seed * 1.7); const st = c.k * hf * (cloth ? 1.7 : 3.4) * sc, g = c.g * hf * (cloth ? 1.5 : .5) * sc;
+          n.copy(j.cur).add(t).addScaledVector(rest, st); n.y += (ay + w2) * hf - g; n.x += (ax + ux * w1) * hf; n.z += (az + uz * w1) * hf;
           const lm = cloth ? Infinity : L * 1.2; if (n.distanceTo(loc) > lm * 4) n.copy(loc).addScaledVector(rest, L);
-          n.sub(loc).setLength(L).add(loc);
+          n.sub(loc).setLength(L);
+          if (cloth && !scarf) { const lim = (depth > 1 ? .22 : .10) * L, c0 = n.dot(rest); if (c0 < lim) { n.addScaledVector(rest, -c0); const p = n.length(); if (p > 1e-5) n.multiplyScalar(Math.sqrt(L * L - lim * lim) / p).addScaledVector(rest, lim); else n.copy(rest).multiplyScalar(L); } } // a skirt may fly level with the belt, never over it
+          n.add(loc); hx = n.x; hy = n.y; hz = n.z;
           if (cloth) for (const k of cw) {
             const ex = k.bx - k.ax, ey = k.by - k.ay, ez = k.bz - k.az, ll = ex * ex + ey * ey + ez * ez || 1e-6; let u = ((n.x - k.ax) * ex + (n.y - k.ay) * ey + (n.z - k.az) * ez) / ll; u = u < 0 ? 0 : u > 1 ? 1 : u; const cx = k.ax + ex * u, cy = k.ay + ey * u, cz = k.az + ez * u; const dx = n.x - cx, dy = n.y - cy, dz = n.z - cz, D = Math.sqrt(dx * dx + dy * dy + dz * dz), R = k.r + c.r * sc * .5; if (D < R && D > 1e-5) { const f = R / D; n.set(cx + dx * f, cy + dy * f, cz + dz * f); n.sub(loc).setLength(L).add(loc); }
           }
@@ -53,11 +59,10 @@ export class Springs {
             const mx = (n.x + loc.x) / 2, my = (n.y + loc.y) / 2, mz = (n.z + loc.z) / 2, ex = k.bx - k.ax, ey = k.by - k.ay, ez = k.bz - k.az, ll = ex * ex + ey * ey + ez * ez || 1e-6; let u = ((mx - k.ax) * ex + (my - k.ay) * ey + (mz - k.az) * ez) / ll; u = u < 0 ? 0 : u > 1 ? 1 : u; const dx = mx - k.ax - ex * u, dy = my - k.ay - ey * u, dz = mz - k.az - ez * u, D = Math.sqrt(dx * dx + dy * dy + dz * dz), R = k.r + c.r * sc * .35; if (D < R && D > 1e-5) { const f = (R - D) / D * 1.8; n.x += dx * f; n.y += dy * f; n.z += dz * f; n.sub(loc).setLength(L).add(loc); }
           }
           if (cloth && n.y < this.floor + .02) { n.y = this.floor + .02; n.sub(loc).setLength(L).add(loc); }
-          j.prev.copy(j.cur); j.cur.copy(n);
+          j.prev.copy(j.cur); if (cloth) { j.prev.x += (n.x - hx) * .7; j.prev.y += (n.y - hy) * .7; j.prev.z += (n.z - hz) * .7; } j.cur.copy(n); // a knee moves the cloth aside, it does not kick it
         }
         d.copy(j.cur).sub(loc).normalize(); q0.setFromUnitVectors(rest, d); if (this.weight < 1) q0.slerp(new THREE.Quaternion(), 1 - this.weight);
         const wq = q0.multiply(q4); j.bone.quaternion.copy(pq).invert().multiply(wq); pq.copy(wq); const nx = c.joints[depth]; if (nx) { loc.add(d.copy(nx.bone.position).multiplyScalar(sc).applyQuaternion(pq)); }
-        px = loc.x; py = loc.y; pz = loc.z; void py; void pz;
       }
     }
   }

@@ -6,6 +6,8 @@ import { Fn, vec2, vec3, vec4, float, int, uniform, texture, uv, attribute, norm
 import { U } from './env'; import { ambient, lampLight, lampShape, throughAir, tilt } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky'; import { grabImage } from '../core/net';
 export const LAYERS = ['planks', 'beam', 'bark', 'ceramic', 'plaster', 'rock', 'masonry', 'paving', 'dirt', 'grass', 'moss', 'thatch', 'metal', 'snow', 'litter', 'gravel', 'kawara', 'tatami', 'barrel', 'cloth'];
 const LI = (n: string) => LAYERS.indexOf(n), COLS = 5;
+/** An attribute with something packed in its fourth number. three shares attributes by name, so without a name of its own `normal` as xyz anywhere in the shader would cut the w off everywhere. */
+const packed = (n: string) => { const a: any = attribute(n, 'vec4'); a.getHash = () => n + '.xyzw'; return a; };
 export const lin = (c: any) => c.mul(c).mul(c.mul(.305306).add(.682171)).add(c.mul(.012523));
 let paint: THREE.DataArrayTexture, relief: THREE.DataArrayTexture, leaves: THREE.Texture, sun: SunShadow; export const mirrorTex = { node: null as any, on: uniform(0) };
 const array = (d: Uint8Array, s: number, n: number) => { const t = new THREE.DataArrayTexture(d as any, s, s, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ANISO(8); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; return t; };
@@ -54,7 +56,7 @@ function light(o: { base: any; N: any; N0: any; P: any; V: any; ao: any; cav: an
 const auxOf = (id: number, n: any = normalView) => mrt({ aux: gbuf(n, id, positionView.z.negate()) });
 const SNOW = vec3(.82, .87, .95);
 export function paintMaterial() {
-  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'paint'; const nA = attribute('normal', 'vec4'), pA = attribute('position', 'vec4'), cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4');
+  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'paint'; const nA = packed('normal'), pA = packed('position'), cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4');
   const R = modelWorldMatrix.mul(vec4(1, 0, 0, 0)).x; m.positionNode = positionLocal.add(windAt(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, pA.w.mul(pA.w).mul(.55)).div(R));
   m.colorNode = Fn(() => {
     const P = positionWorld.toVar(), N0 = normalize(normalWorld).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), layer = round(nA.w.mul(127)).toVar(), q = uv();
@@ -63,7 +65,8 @@ export function paintMaterial() {
     const t = r.xy.mul(2).sub(1).add(dab.rg.sub(.5).mul(.16)).mul(mix(float(1), float(.25), lamp)).toVar(), cav = r.z.mul(2).sub(1).mul(mix(float(1), float(.2), lamp)).toVar(), N = tilt(N0, P, q, t).toVar();
     const base = lin(cA.rgb).mul(mix(s.rgb.mul(2), vec3(1), lamp.mul(.7))).toVar(); base.mulAssign(dab.b.sub(.5).mul(.16).add(1)); base.mulAssign(mix(vec3(.86, .90, 1.08), vec3(1.12, 1.03, .88), big.r));
     base.mulAssign(mix(vec3(.70, .66, .70), vec3(1), smoothstep(.2, .75, cA.a.add(big.g.sub(.5).mul(.3))))); // grime where things meet
-    const up = N0.y.mul(.6).add(N.y.mul(.4)).add(s.a.sub(.5).mul(.5)).add(big.g.sub(.5).mul(.9)); const ms = smoothstep(.66, .98, up).mul(U.moss).mul(float(1).sub(lamp)).toVar(); base.assign(mix(base, U.mossCol.mul(pt(P.xz.mul(.42), LI('moss')).rgb.mul(2)), ms.mul(.85)));
+    // moss starts in the joints and where things meet, and spreads from there in patches
+    const mp = nz(P.xz.mul(.17).add(P.y.mul(.11))).r.add(float(.5).sub(s.a).mul(.42)).add(float(1).sub(cA.a).mul(.40)), ms = smoothstep(.58, .92, N0.y.mul(.6).add(N.y.mul(.4))).mul(smoothstep(.50, .68, mp)).mul(U.moss).mul(float(1).sub(lamp)).toVar(); base.assign(mix(base, U.mossCol.mul(pt(P.xz.mul(.42), LI('moss')).rgb.mul(2)), ms.mul(.85)));
     const sn = smoothstep(.42, .60, N0.y.add(s.a.sub(.5).mul(.30)).add(big.g.sub(.5).mul(.55))).mul(U.snow).mul(smoothstep(.12, .45, cA.a)).toVar(); base.assign(mix(base, SNOW.mul(pt(P.xz.mul(.2), LI('snow')).rgb.mul(2)), sn)); N.assign(normalize(mix(N, N0, sn.mul(.7)))); cav.mulAssign(float(1).sub(max(sn, ms.mul(.6)).mul(.8)));
     const wet = U.wet.mul(float(1).sub(sn)).mul(smoothstep(-.3, .6, N0.y).mul(.55).add(.45)).toVar(); base.mulAssign(mix(1, .70, wet)); const gloss = mix(r.w, float(.74).sub(s.a.mul(.22)), wet.mul(.85)).mul(float(1).sub(sn.mul(.6))).mul(float(1).sub(ms.mul(.6))).toVar();
     const L = light({ base, N, N0, P, V, ao: cA.a, cav, baked: lA.rgb.mul(lA.rgb).mul(2), gloss }), col = L.col;
@@ -74,11 +77,11 @@ export function paintMaterial() {
   m.mrtNode = auxOf(ID.env); return m;
 }
 export function leafMaterial() {
-  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'leaf'; m.side = THREE.DoubleSide; m.alphaToCoverage = true; const pA = attribute('position', 'vec4'), cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4');
+  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'leaf'; m.side = THREE.DoubleSide; m.alphaToCoverage = true; const pA = packed('position'), cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4');
   const wp = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, R = modelWorldMatrix.mul(vec4(1, 0, 0, 0)).x; const flut = sin(U.time.mul(7).add(wp.x.mul(7)).add(wp.y.mul(9)).add(wp.z.mul(8))).mul(.022).mul(pA.w).mul(U.wind.z.add(.3)); m.positionNode = positionLocal.add(windAt(wp, pA.w.mul(.42)).add(vec3(flut, flut.mul(.6), flut.negate())).div(R));
   const t = texture(leaves, uv()), lod = max(0, log2(length(fwidth(uv().mul(vec2(2048, 1536)))).max(1e-4))), a = t.a.mul(lod.mul(.2).add(1)); m.maskNode = a.greaterThan(.30);
   m.colorNode = Fn(() => {
-    const P = positionWorld.toVar(), N = normalize(attribute('normal', 'vec4').xyz).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), L = U.sunDir; const cell = floor(uv().x.mul(4)).add(floor(uv().y.mul(3)).mul(4)), own = [2, 5, 6, 9, 11].map(k => smoothstep(.5, 0, abs(cell.sub(k)))).reduce((a: any, b: any) => max(a, b)); // blossoms and plumes carry their own colour
+    const P = positionWorld.toVar(), N = normalize(packed('normal').xyz).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), L = U.sunDir; const cell = floor(uv().x.mul(4)).add(floor(uv().y.mul(3)).mul(4)), own = [2, 5, 6, 9, 11].map(k => smoothstep(.5, 0, abs(cell.sub(k)))).reduce((a: any, b: any) => max(a, b)); // blossoms and plumes carry their own colour
     const drawn = lin(t.rgb).toVar(), val = dot(drawn, vec3(.3, .59, .11)).toVar(), base = lin(cA.rgb).mul(mix(vec3(1), drawn.mul(mix(1.8, .95, own)), .94)).toVar(), br = brush(P.xz.add(P.y).mul(.23)).b.sub(.5).toVar(); base.mulAssign(br.mul(.3).add(1));
     N.assign(normalize(N.add(vec3(br, val.sub(.35).mul(1.1), br.negate()).mul(.42)))); // each painted leaf leans its own way
     const sh = smoothstep(.2, .8, sun.at(P, N)).toVar(), nl = dot(N, L).mul(.5).add(.5), lit = smoothstep(.36, .82, nl).mul(sh).toVar(), ao = cA.a.toVar(), occ = ao.mul(ao.mul(.35).add(.65)).toVar();
@@ -102,10 +105,12 @@ export function groundMaterial(g: Ground) {
     const r = texture(relief, q.div(sc).add(of)).depth(int(lay)).grad(dFdx(q).div(sc), dFdy(q).div(sc)).toVar(), cav = r.z.mul(2).sub(1).toVar(), t = r.xy.mul(2).sub(1).add(dab.rg.sub(.5).mul(.14)).mul(1.15).toVar();
     const base = col0.mul(lin(cA.rgb).mul(4.67)).toVar(); base.mulAssign(br.b.sub(.5).mul(.16).add(dab.b.sub(.5).mul(.12)).add(1)); base.mulAssign(mix(vec3(.84, .90, 1.10), vec3(1.14, 1.03, .84), big.r).mul(wide.r.mul(.5).add(.75)));
     const N = normalize(vec3(t.x, 0, t.y).add(N0.mul(max(float(1).sub(dot(t, t)), .1).sqrt()))).toVar();
-    const sn = U.snow.mul(smoothstep(.2, .5, big.g.mul(.5).add(.5).add(h.mul(-.35)).add(cA.a.sub(.6)))).mul(float(1).sub(wA.y.mul(.55))).toVar(), sr = rl(q.mul(.23), LI('snow')).toVar(); base.assign(mix(base, SNOW.mul(pt(q.mul(.23), LI('snow')).rgb.mul(2)), sn)); const st = sr.xy.mul(2).sub(1); N.assign(normalize(mix(N, vec3(st.x, 1, st.y).add(N0.sub(vec3(0, 1, 0))), sn))); cav.mulAssign(float(1).sub(sn.mul(.8)));
+    const sn = U.snow.mul(smoothstep(.2, .5, big.g.mul(.5).add(.5).add(h.mul(-.35)).add(cA.a.sub(.6)))).mul(float(1).sub(wA.y.mul(.55))).toVar(), sr = rl(q.mul(.23), LI('snow')).toVar(); base.assign(mix(base, SNOW.mul(pt(q.mul(.23), LI('snow')).rgb.mul(2)), sn)); const st = sr.xy.mul(2).sub(1).mul(1.7); N.assign(normalize(mix(N, vec3(st.x, 1, st.y).add(N0.sub(vec3(0, 1, 0))), sn))); cav.mulAssign(float(1).sub(sn.mul(.8)));
     const wet = U.wet.mul(float(1).sub(sn)).toVar(); const pud = smoothstep(.62, .40, h.add(big.g.sub(.5).mul(.7)).add(nz(q0.mul(.013)).r.sub(.5).mul(.9))).mul(smoothstep(.96, .995, N0.y)).mul(U.puddle).mul(float(1).sub(sn)).toVar(); base.mulAssign(mix(1, .66, wet)); base.assign(mix(base, base.mul(.55), pud)); cav.mulAssign(pud.oneMinus());
     const rp = rainRipple(q0).mul(U.rain).mul(smoothstep(16, 5, d)); N.assign(normalize(mix(N, normalize(vec3(rp.x.mul(.32), 1, rp.y.mul(.32))), pud)));
     const gloss = max(mix(r.w, float(.70).sub(h.mul(.25)), wet.mul(.8)).mul(sn.oneMinus()).add(sr.w.mul(sn).mul(.8)), pud.mul(.94)).toVar(); const L = light({ base, N, N0, P, V, ao: cA.a, cav, baked: lA.rgb.mul(lA.rgb).mul(2), gloss }), col = L.col;
+    // fresh snow glitters: single crystals that flash as the eye moves past them
+    const cr = hash12(floor(q0.mul(74))), tw = fract(cr.mul(19.7).add(dot(V, vec3(7.1, 4.3, 5.9)))); col.addAssign(U.sunCol.mul(U.sunPow).mul(.6).add(L.bk).add(.12).mul(smoothstep(.93, 1, tw).mul(step(.86, cr)).mul(smoothstep(11, 3, d)).mul(sn).mul(2.4)));
     const fr = pow(float(1).sub(saturate(dot(N, V))), 4).mul(.86).add(.05); col.assign(mix(col, reflection(P, N, V, float(.10)), fr.mul(max(pud.mul(.95), L.gloss.mul(.34).mul(L.occ))))); return vec4(sane(throughAir(col, P)), 1);
   })();
   m.mrtNode = auxOf(ID.env); return m;

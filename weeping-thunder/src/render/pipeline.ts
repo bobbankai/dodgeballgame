@@ -22,7 +22,7 @@ export class Pipeline {
   /** Things that can be given up one by one when a machine cannot keep pace. */
   lite = { ao: true, rays: true };
   u = {
-    exposure: uniform(.6), bloom: uniform(.5), bloomTh: uniform(1.2), sat: uniform(1.06), con: uniform(1.04), lift: uniform(new THREE.Color(0x0a0e20)), gain: uniform(new THREE.Color(0xffffff)), tint: uniform(new THREE.Color(0xffffff)), vig: uniform(.12), grain: uniform(.012), sharp: uniform(.75),
+    exposure: uniform(.6), bloom: uniform(.5), bloomTh: uniform(1.2), sat: uniform(1.06), con: uniform(1.04), punch: uniform(1.45), mid: uniform(.36), lift: uniform(new THREE.Color(0x0a0e20)), gain: uniform(new THREE.Color(0xffffff)), tint: uniform(new THREE.Color(0xffffff)), vig: uniform(.12), grain: uniform(.012), sharp: uniform(.75),
     shadows: uniform(.34), highs: uniform(.26), detail: uniform(.32),
     ca: uniform(0), radial: uniform(0), radC: uniform(new THREE.Vector2(.5, .5)), impact: uniform(0), impactA: uniform(new THREE.Color(0xffffff)), impactB: uniform(new THREE.Color(0x05030a)), lines: uniform(0), fade: uniform(0), fadeCol: uniform(new THREE.Color(0)), desat: uniform(0), sepia: uniform(0),
     focus: uniform(6), focusR: uniform(3), dof: uniform(0), ao: uniform(1), ink: uniform(.6), edge: uniform(1), hurt: uniform(0), debug: uniform(0), warp: uniform(0), out: uniform(new THREE.Vector2(1, 1)), leSize: uniform(new THREE.Vector2(1, 1)), airOn: uniform(1),
@@ -129,7 +129,9 @@ export class Pipeline {
       const pk = max(c.r, max(c.g, c.b)).max(1e-4), t1 = gt(c), t2 = c.div(pk).mul(gt(vec3(pk)).x); const t = mix(t1, t2, .45).toVar();
       const l = dot(t, vec3(.2126, .7152, .0722)).toVar(); t.assign(mix(vec3(l), t, u.sat.mul(float(1).sub(u.desat))).max(0)); t.addAssign(u.lift.mul(float(1).sub(l)).mul(float(1).sub(l))); t.mulAssign(mix(vec3(1), u.gain, l)); t.mulAssign(u.tint);
       t.assign(mix(t, vec3(1.08, .9, .68).mul(pow(l, .92)).add(vec3(.03, .015, .0)), u.sepia));
-      const s = pow(saturate(t), vec3(1 / 2.2)).toVar(); s.assign(mix(s, s.mul(s).mul(float(3).sub(s.mul(2))), u.con.sub(1).mul(2)));
+      const s = pow(saturate(t), vec3(1 / 2.2)).toVar();
+      // contrast turns about the middle of the picture: blacks go down to black, lights come up, what lies between stays put
+      const ck = u.con.mul(u.punch), cp = u.mid, S1 = (x: any) => mix(cp.mul(pow(x.div(cp), ck)), float(1).sub(cp.oneMinus().mul(pow(max(x.oneMinus(), 0).div(cp.oneMinus()), ck))), step(cp, x)), sl = dot(s, vec3(.3, .59, .11)).max(.002).toVar(); s.assign(saturate(mix(s.mul(S1(sl).div(sl)), vec3(S1(s.x), S1(s.y), S1(s.z)), .45)));
       const q = uv().sub(.5); s.mulAssign(float(1).sub(u.vig.mul(smoothstep(.3, .95, length(q.mul(vec2(1.15, 1)))).mul(1.1)))); s.assign(mix(s, vec3(.55, .02, .04), u.hurt.mul(smoothstep(.3, .85, length(q))).mul(.65)));
       // drawn speed lines
       const pol = vec2(atan(cv.y, cv.x.mul(asp)).mul(9), length(cv)); const ln = smoothstep(.62, .8, nz(vec2(pol.x.mul(.11), floor(U.realTime.mul(24)).mul(.37))).g).mul(smoothstep(float(.62).sub(u.lines.mul(.32)), .8, length(cv.mul(vec2(1.15, 1))))).mul(u.lines); s.assign(mix(s, vec3(1), saturate(ln).mul(.85)));

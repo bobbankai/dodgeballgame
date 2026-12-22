@@ -374,7 +374,12 @@ def kasa(g, r=.62, tint=0xb8372a, h=.0, tilt=0., yaw=0., glow=0., inner=0xd8c8a0
     with g.at(yaw=yaw, pitch=tilt):
         L = r * 1.45; pr = [(0, L), (.03, L - .005), (r * .5, L - r * .13), (r, L - r * .40)]; n = 16
         with g.mode('over'):
-            g.lathe(pr[::-1][::-1], n=n, layer='cloth', tint=tint, sway=sway, glow=glow, flat=False); g.lathe([(r * .985, L - r * .405), (r * .5, L - r * .15), (.03, L - .03)], n=n, layer='cloth', tint=inner, sway=sway, glow=glow * .8)
+            # oiled paper over bamboo: a dark crown, the old white ring, a rim, and a fold at every rib
+            nr = 12; e = .16; th = np.concatenate([[(i - e) * TAU / nr, i * TAU / nr, (i + e) * TAU / nr] for i in range(nr)] + [[TAU - e * TAU / nr]]); rib = np.concatenate([[0., 1., 0.]] * nr + [[0.]]); c0 = rgb(tint) if isinstance(tint, int) else np.asarray(tint, float); cream = rgb(0xf2e8d4); dark = c0 * .30
+            rings = [(0, dark), (.05, dark), (.055, c0 * .82), (.40, c0 * .92), (.405, cream), (.60, cream), (.605, c0), (.955, c0 * 1.08), (.96, dark), (1., dark)]
+            V = np.array([[[np.sin(t) * u * r, L - r * .40 * u ** 1.6 - (1 - k) * .030 * r * u, np.cos(t) * u * r] for t, k in zip(th, rib)] for u, _ in rings]); C = np.array([[c * (1 - .55 * k * min(1, u * 6)) for k in rib] for u, c in rings]); uv = np.stack(np.broadcast_arrays(th[None] * r * .6, np.array([u * r for u, _ in rings])[:, None]), -1) / 1.4
+            g.grid(V, uv, 'cloth', C.reshape(-1, 3), sway=sway, glow=glow, flip=True)
+            g.grid(V * [.985, 1, .985] - [0, .012, 0], uv, 'cloth', (C * .55 + rgb(inner) * .34 * (1 - .4 * rib)[None, :, None]).reshape(-1, 3), sway=sway, glow=glow * .8)  # and the light comes through it
             [g.beam([0, L - .04, 0], [np.sin(i * TAU / 8) * r * .98, L - r * .405, np.cos(i * TAU / 8) * r * .98], .012, tint=0x8a6a40, bev=.001, seg=9, sway=sway) for i in range(8)]
             if handle: g.tube([[0, 0, 0], [0, L, 0]], .013, 6, 'beam', 0x6a4a2c, 1, sway=sway)
 def doll(g, y=0.):

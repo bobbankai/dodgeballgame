@@ -43,6 +43,7 @@ class Sheet:
                 for i in range(4): s.fold(W * (.5 + sg * U(.19, .25)), H * (.05 + .035 * i), W * (.5 + sg * U(.02, .10)), H * U(.20, .33), .008, U(.016, .026), U(.004, .007) * k, sg * U(.04, .14), U(.4, .9), .7)
                 for i in range(3): s.fold(W * (.5 + sg * .26), H * (.09 + .05 * i), W * (.5 + sg * U(.36, .44)), H * U(.17, .30), .007, .018, .005 * k, -sg * U(.05, .15), U(.4, .8), .7)
         elif s.kind == 'sleeve':  # u runs round the arm (0 = top), v along it
+            k = k * .58; U0 = U; U = lambda a, b: U0(a, b) * (.55 if (a, b) == (.4, 1) else 1)
             for i in range(9): y = H * (.10 + .80 * i / 8) + U(-.012, .012); x = W * U(.04, .16); s.fold(x, y, x + W * U(.28, .42), y + U(-.03, .05), .005, U(.012, .022), U(.004, .008) * k, U(-.12, .12), U(.4, 1), .7)
             for i in range(9): y = H * (.12 + .78 * i / 8) + U(-.012, .012); x = W * U(.84, .96); s.fold(x, y, x - W * U(.28, .42), y + U(-.03, .05), .005, U(.012, .022), U(.004, .008) * k, U(-.12, .12), U(.4, 1), .7)
             for i in range(5): x = W * U(.36, .64); s.fold(x, H * U(.45, .6), x + U(-.04, .04), H * 1.02, .006, .022, .006 * k, U(-.08, .08), .7, .3)
@@ -96,7 +97,7 @@ class Sheet:
         px = s.mw / s.w; py = s.mh / s.h; sg = (.011 / py, .011 / px); hb = gaussian_filter(s.H, sg, mode=('nearest', 'wrap')); d = (s.H - hb) / .0042; gy, gx = np.gradient(s.H, py, px); t = np.clip(d * .62 - gx * .55 - gy * .30, -1, 1) * paint
         C = s.C; lum = C.mean(-1, keepdims=True) / max(s.base.mean(), 1); dk = s.dark * lum; lt = np.clip(s.light * lum, 0, 255); T = t[..., None]; out = np.where(T > 0, C + (lt - C) * T * .85, C + (dk - C) * np.clip(-T * 1.25, 0, 1))
         for a, m in s.over: q = np.clip(1 + t * .34, .55, 1.25)[..., None]; out += (a * q - out) * m[..., None]
-        k = (np.clip(s.ink, 0, 1) * .62 * paint)[..., None]; out += (out * np.array([.34, .32, .46]) - out) * k
+        k = (np.clip(s.ink, 0, 1) * .62 * paint)[..., None]; out += (out * np.array([.42, .38, .54]) - out) * k
         im = Image.fromarray(np.concatenate([np.clip(out, 0, 255), s.A[..., None]], -1).astype(np.uint8), 'RGBA'); hs = gaussian_filter(s.H, .8); gy, gx = np.gradient(hs, py, px); im.relief = Image.fromarray((np.clip(np.stack([-gx * .5 + .5, -gy * .5 + .5, s.sheen if sheen is None else np.maximum(s.sheen, sheen)], -1), 0, 1) * 255).astype(np.uint8), 'RGB'); return im
 
 

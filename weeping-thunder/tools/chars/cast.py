@@ -9,7 +9,9 @@ from outfit import *
 import dye as D
 from dye import Sheet, tup
 from build import base, FACE, MORPHS, OUT
-SZ = {'_Body_': (512, 512), 'HAIRB': (256, 512), 'HAIR': (512, 1024), 'Hair': (512, 1024), 'Shoes': (256, 256), 'coat': (1024, 1024), 'sleeve': (512, 512), 'lapel': (512, 64), 'suit': (256, 256), 'hak': (512, 512), 'obi': (512, 128), 'scarf_loop': (512, 128), 'scarf_tail': (256, 512), 'wrap': (128, 256), 'bell': (64, 64), 'skirt': (1024, 1024), 'rib': (128, 512), 'Tops': (1024, 1024), 'Bottoms': (512, 512), 'Accessory': (128, 128)}
+SZ = {'_Body_': (512, 512), 'HAIRB': (256, 512), 'HAIR': (512, 1024), 'Hair': (512, 1024), 'Shoes': (256, 256), 'coat': (1024, 1024), 'sleeve': (512, 512), 'lapel': (512, 64), 'collar': (512, 64), 'board': (64, 128), 'suit': (256, 256), 'hak': (512, 512), 'obi': (512, 128), 'scarf_loop': (512, 128), 'scarf_tail': (256, 512), 'wrap': (128, 256), 'bell': (64, 64), 'skirt': (1024, 1024), 'rib': (128, 512), 'Tops': (1024, 1024), 'Bottoms': (512, 512), 'Accessory': (128, 128)}
+
+SIZES = dict(hina={'Tops': (512, 512)}, mio={'HairBack': (256, 512), 'HAIR_03': (256, 512), 'HAIR_02': (512, 512)})
 
 
 def drop(c, *subs): c.parts = [p for p in c.parts if not any(s in p.name for s in subs)]
@@ -102,10 +104,10 @@ def hero_base(c, T, hair, streak, eyes=None):
 
 def swordsman(c, coat, sleeve, lapel, suit, hak, obi, wrap, shoes, scarf=None, scarf_t=None, hem=.40, obi_off=.03, coatkw={}, sash=None, bell=True):
     drop(c, 'Tops', 'Bottoms', 'Accessory'); T = Tailor(c); k = T.k; c.springs = [s for s in c.springs if s['kind'] == 'hair']
-    T.undersuit('suit', suit, ('hips', 'spine', 'chest', 'upperChest', 'leftShoulder', 'rightShoulder', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm', 'neck'), lim=lambda q: q[:, 1] < T.neck[1] + .03 * k)
+    T.undersuit('suit', suit, ('hips', 'spine', 'chest', 'upperChest', 'leftShoulder', 'rightShoulder', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm', 'neck'), lim=lambda q: q[:, 1] < T.neck[1] + .034 * k); T.neckband('suit_rib', suit)
     T.hakama('hak', hak, hem=.36, puff=.062, ao=.92); T.limb_wrap('wrap_leg', wrap, None, .085, .39, off=.008); T.limb_wrap('wrap_arm', wrap, None, .35, .97, off=.007, arm=True)
     T.ring_band('obi', obi, T.hip[1] + .015 * k, T.hip[1] + .115 * k, off=obi_off)
-    T.coat('coat', coat, hem=hem, off=.03, flare=.15, open=(.34, .62), **coatkw); T.lapel('lapel', lapel, width=.030, lift=.004); T.sleeves('sleeve', sleeve, x0=-.02, x1=.70, drop=(.08, .20), off=.020, width=(.012, .040))
+    T.coat('coat', coat, hem=hem, off=.03, flare=.15, open=(.34, .62), cut='open', **coatkw); T.hide(); T.lapel('lapel', lapel, width=.036, lift=.005); T.sleeves('sleeve', sleeve, x0=-.02, x1=.70, drop=(.08, .20), off=.020, width=(.012, .040))
     if sash: T.strips('rib', sash, 'hips', [(.10 * k, T.hip[1] + .06 * k, T.cz + .13 * k), (.125 * k, T.hip[1] + .05 * k, T.cz + .10 * k)], [(.12, -1, .22), (.25, -1, .1)], .42, .055, taper=.25)
     if scarf is not None: T.scarf('scarf', scarf, scarf_t if scarf_t is not None else scarf)
     recolor(c, 'Shoes', lambda im: gradmap(im, shoes))
@@ -156,9 +158,9 @@ def raincoat(sleeve=False):
 
 
 def hina():
-    c = base('Vivi'); recolor(c, 'Tops', lambda im: gradmap(im, [(0, 0x3a4a78), (.5, 0xb8c6e6), (1, 0xffffff)], .12)); recolor(c, 'Shoes', lambda im: gradmap(im, [(0, 0x7a1a14), (1, 0xff6a4a)])); recolor(c, 'EyeIris', lambda im: gradmap(im, [(0, 0x0a1a3a), (.5, 0x3a86d8), (1, 0xc8f0ff)], .2)); T = Tailor(c, ('Tops',)); y = raincoat()
+    c = base('Vivi', 1.); recolor(c, 'Tops', lambda im: gradmap(im, [(0, 0x3a4a78), (.5, 0xb8c6e6), (1, 0xffffff)], .12)); recolor(c, 'Shoes', lambda im: gradmap(im, [(0, 0x7a1a14), (1, 0xff6a4a)])); recolor(c, 'EyeIris', lambda im: gradmap(im, [(0, 0x0a1a3a), (.5, 0x3a86d8), (1, 0xc8f0ff)], .2)); T = Tailor(c, ('Tops',)); y = raincoat()
     T.undersuit('tights', cloth(256, 256, 0x2c3a68, dark=0x1a2446), ('hips', 'leftUpperLeg', 'rightUpperLeg', 'leftLowerLeg', 'rightLowerLeg'), off=.003)
-    T.coat('coat', y, hem=.62, off=.022, flare=.13, open=(.10, .34), hipout=.05, fold=.010, chains=7, joints=3); T.under(); c.springs = [q for q in c.springs if 'Sleeve' not in q['bones'][0]]; T.lapel('lapel', cloth(512, 64, 0xffffff, dark=0xb0b8d8)); T.sleeves('sleeve', raincoat(True), x0=-.02, x1=.80, drop=(.05, .07), off=.018, width=(.006, .016), chain=False)
+    T.coat('coat', y, hem=.62, off=.022, flare=.13, open=(.05, .34), hipout=.05, fold=.010, chains=7, joints=3, cut='shut', rise=.026); T.under(); c.springs = [q for q in c.springs if 'Sleeve' not in q['bones'][0]]; T.lapel('lapel', cloth(512, 64, 0xffffff, dark=0xb0b8d8), width=.034, lift=.004); T.sleeves('sleeve', raincoat(True), x0=-.02, x1=.80, drop=(.05, .07), off=.018, width=(.006, .016), chain=False)
     Vb, Tb, uv = lathe([(0, .021), (.006, .021), (.012, .017), (.017, .008), (.0185, 0), (.0195, -.002), (.0185, -.004), (.016, -.012), (.009, -.018), (0, -.019)], 14); T.solid('bell', place(Vb, (0, T.neck[1] - .035, T.neck[2] + .085), scale=.8), Tb, flat(0xe8b24a), 'upperChest', 'metal')
     reshape(c, scale=.80, stretch=dict(leftUpperLeg=.92, rightUpperLeg=.92, leftLowerLeg=.92, rightLowerLeg=.92)); return c, dict(lining=0xffd860)
 
@@ -189,11 +191,11 @@ def leaf_cloth(w, h, a, b, seed, kind='coat'):
     return s.seam(x=W / 2).done() if q else s.band(H * .955, H * 1.0, 0xe8b23a, 0xfff0c0, .6).done()
 
 
-def robe(c, img, simg, lap, obi, hem=.05, flare=.10, sdrop=(.10, .44), sx=.86, obiw=(.0, .16), bow=None, extra=(), fold=.012, back=.5, chains=10):
+def robe(c, img, simg, lap, obi, under=0xf6f4fa, hem=.05, flare=.10, sdrop=(.10, .44), sx=.86, obiw=(.0, .16), bow=None, extra=(), fold=.012, back=.5, chains=10):
     drop(c, 'Tops', 'Bottoms', 'Accessory'); T = Tailor(c, extra); k = T.k; c.springs = [s for s in c.springs if s['kind'] == 'hair']
     T.undersuit('suit', cloth(256, 256, 0xe8e4ee), ('hips', 'spine', 'chest', 'upperChest', 'leftUpperArm', 'rightUpperArm', 'leftShoulder', 'rightShoulder'), lim=lambda q: q[:, 1] < T.neck[1] - .035 * k)
-    T.coat('coat', img, hem=hem, off=.020, flare=flare, wrap=True, rows=38, cols=64, fold=fold, chains=chains, joints=5, hipout=.015, back=back, stiff=.25); T.ring_band('obi', obi, T.hip[1] + obiw[0] * k, T.hip[1] + obiw[1] * k, off=.036, rows=6)
-    G = T.last['G']; T.lapel('lapel', lap, width=.040, upto=14); T.sleeves('sleeve', simg, x0=-.02, x1=sx, drop=sdrop, off=.016, width=(.010, .030), joints=4)
+    T.coat('coat', img, hem=hem, off=.020, flare=flare, wrap=True, rows=38, cols=64, fold=fold, chains=chains, joints=5, hipout=.015, back=back, stiff=.25, cut='v'); T.hide(); T.ring_band('obi', obi, T.hip[1] + obiw[0] * k, T.hip[1] + obiw[1] * k, off=.036, rows=6)
+    T.eri('lapel2', cloth(512, 64, under, dark=0xb4b4d4), width=.042, lift=.002, upto=14, shift=-.011, nape=.2); T.eri('lapel', lap, width=.044, lift=.0075, upto=15); T.sleeves('sleeve', simg, x0=-.02, x1=sx, drop=sdrop, off=.016, width=(.010, .030), joints=4)
     if bow is not None: r = (0, T.hip[1] + .11 * k, T.cz - .165 * k); T.strips('rib', bow, 'spine', [(.05 * k, r[1], r[2]), (-.05 * k, r[1], r[2]), (.10 * k, r[1] + .02, r[2]), (-.10 * k, r[1] + .02, r[2])], [(.12, -1, -.3), (-.12, -1, -.3), (.9, -.5, -.5), (-.9, -.5, -.5)], .55, .11, taper=.2)
     T.limb_wrap('wrap_leg', bands(128, 256, 0xeceaf4, 0xc4c2d8, 7, 2), None, .06, .50, off=.007); T.cut_body(lambda q, d: ~np.isin(d, ('leftUpperLeg', 'rightUpperLeg', 'hips', 'leftLowerLeg', 'rightLowerLeg'))); return T
 
@@ -221,11 +223,26 @@ def uniform(navy, gold, sleeve=False):
     return s.done()
 
 
+def piped(navy, gold, tabs=False, w=512, h=64):
+    """A strip of uniform cloth with a gold cord along its edges; tabs adds the two brass wheels of a soldier's collar."""
+    im = cloth(w, h, navy, dark=0x0c1130, light=0x46609c); d = ImageDraw.Draw(im)
+    for y in ((.10,) if tabs else (.10, .90)): d.rectangle([0, (y - .055) * h, w, (y + .055) * h], fill=tup(0x6a4a18)); d.rectangle([0, (y - .040) * h, w, (y + .030) * h], fill=tup(gold)); d.rectangle([0, (y - .034) * h, w, (y - .012) * h], fill=tup(0xfff2c0))
+    if tabs:
+        for x in (.075, .925): r = .24 * h; cx, cy = x * w, .54 * h; d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=tup(0x6a4a18)); r *= .86; d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=tup(gold)); r *= .56; d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=tup(0x8a6420)); r *= .5; d.ellipse([cx - r, cy - r * 1.1, cx + r * .8, cy + r * .7], fill=tup(0xfff2c0))
+    return im
+
+
+def shoulder_board(navy, gold, w=128, h=256):
+    im = cloth(w, h, navy, dark=0x0c1130, light=0x46609c); d = ImageDraw.Draw(im); d.rectangle([3, 3, w - 4, h - 4], outline=tup(0x6a4a18), width=15); d.rectangle([5, 5, w - 6, h - 6], outline=tup(gold), width=10); d.rectangle([7, 7, w - 8, h - 8], outline=tup(0xfff2c0), width=2)
+    for y in (.70, .80): d.rectangle([14, (y - .022) * h, w - 15, (y + .022) * h], fill=tup(gold)); d.rectangle([14, (y - .018) * h, w - 15, (y - .004) * h], fill=tup(0xfff2c0))
+    d.ellipse([w * .32, h * .14, w * .68, h * .32], fill=tup(0x6a4a18)); d.ellipse([w * .35, h * .15, w * .65, h * .30], fill=tup(gold)); d.ellipse([w * .40, h * .165, w * .54, h * .23], fill=tup(0xfff2c0)); return im
+
+
 def conductor(c, hem=.30, cap=True, off=.024):
     k0 = None; navy, gold = 0x1b2650, 0xe0b048; im, s = uniform(navy, gold), uniform(navy, gold, True)
     drop(c, 'Tops', 'Bottoms', 'Accessory'); T = Tailor(c); k = T.k; c.springs = [q for q in c.springs if q['kind'] == 'hair']; T.undersuit('suit', cloth(256, 256, 0xf0ece4), ('hips', 'spine', 'chest', 'upperChest', 'leftShoulder', 'rightShoulder', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm'), lim=lambda q: q[:, 1] < T.neck[1] + .01 * k)
-    T.hakama('hak', hakama_cloth(0x1a1f38, 0x080a18, 0x3c4674, 0x222848, 6), hem=.30, puff=.02, off=.012, ao=.85); T.coat('coat', im, hem=hem, off=off, flare=.15, open=(.06, .42), fold=.010, joints=4, stiff=.5); T.lapel('lapel', cloth(512, 64, gold, dark=0x7a5218, light=0xffeeb0, sheen=.6), width=.03); T.sleeves('sleeve', s, x0=-.02, x1=.93, drop=(.05, .055), off=.016, width=(.004, .014), chain=False); T.ring_band('obi', bands(512, 128, 0x3a2414, gold, 1, 3), T.hip[1] + .055 * k, T.hip[1] + .095 * k, off=.036, region='leather')
-    for sg in (1, -1): P, Tr = plate(.10, .07, .9, bulge=.01); side = 'left' if sg > 0 else 'right'; A = T.sh; T.solid('bell_ep', place(P, (sg * (A[0] + .012 * k), A[1] + .062 * k, A[2]), rot=[('x', -1.25), ('y', sg * 1.57)], scale=k), Tr, flat(gold), side + 'Shoulder', 'metal')
+    T.hakama('hak', hakama_cloth(0x1a1f38, 0x080a18, 0x3c4674, 0x222848, 6), hem=.30, puff=.02, off=.012, ao=.85); T.coat('coat', im, hem=hem, off=off, flare=.15, open=(.018, .42), fold=.010, joints=4, stiff=.5, cut='shut', rise=.022); T.hide(); T.lapel('lapel', piped(navy, gold), width=.026, lift=.003, upto=None); T.stand('collar', piped(navy, gold, tabs=True)); T.sleeves('sleeve', s, x0=-.02, x1=.93, drop=(.05, .055), off=.016, width=(.004, .014), chain=False); T.ring_band('obi', bands(512, 128, 0x3a2414, gold, 1, 3), T.hip[1] + .055 * k, T.hip[1] + .095 * k, off=.036, region='leather')
+    T.boards('board', shoulder_board(navy, gold))
     if cap:
         top = max(p.pos[:, 1].max() for p in c.parts if p.region == REGION['hair'] and 'coat' not in p.name); hd = c.bp('head'); y = hd[1] + .166 * k
         Vc, Tc, _ = lathe([(0, .085), (.10, .083), (.142, .066), (.146, .052), (.118, .030), (.114, .0), (.112, -.014), (.09, -.012)], 28); T.solid('bell_cap', place(Vc, (hd[0], y, hd[2] + .012 * k), rot=[('x', -.12)], scale=k * 1.10), Tc, flat(navy), 'head', 'cloth')
@@ -235,7 +252,7 @@ def conductor(c, hem=.30, cap=True, off=.024):
 
 
 def mio():
-    c = base('Victoria_Rubin'); recolor(c, 'EyeIris', lambda im: gradmap(im, [(0, 0x0a1440), (.5, 0x4a7ae0), (1, 0xd8f0ff)], .3)); recolor(c, 'Shoes', lambda im: gradmap(im, [(0, 0x14141c), (1, 0x5a5a70)])); conductor(c, off=.050); return c, dict(lining=0xb83a4a)
+    c = base('Victoria_Rubin', .9); recolor(c, 'EyeIris', lambda im: gradmap(im, [(0, 0x0a1440), (.5, 0x4a7ae0), (1, 0xd8f0ff)], .3)); recolor(c, 'Shoes', lambda im: gradmap(im, [(0, 0x14141c), (1, 0x5a5a70)])); conductor(c, off=.030); return c, dict(lining=0xb83a4a)
 
 
 def father():
@@ -333,7 +350,7 @@ def husk(kind='eye', seed=0, arms=1.32, tone=0x3a4256, hemc=0x141824, glow=0x9fd
     drk = cracks(Image.new('RGBA', (512, 512), (128, 128, 128, 255)), [(0, 0x0c0e16), (1, 0x161a26)], 0x2a3448, seed, 30); 
     for p in c.parts: p.image = drk
     reshape(c, stretch=dict(leftUpperArm=arms, rightUpperArm=arms, leftLowerArm=arms, rightLowerArm=arms, leftHand=1.35, rightHand=1.35, neck=1.5, leftLowerLeg=1.06, rightLowerLeg=1.06), bulk=dict(spine=-.012, chest=-.010, leftLowerArm=-.004, rightLowerArm=-.004)); T = Tailor(c); k = T.k
-    T.coat('coat', rags('coat', tone, hemc, seed, .30), hem=.42, off=.03, flare=.10, wrap=True, fold=.016, chains=8, joints=3, hemvar=.06); T.sleeves('sleeve', rags('sleeve', tone, hemc, seed + 1, .30), x0=-.02, x1=.74, drop=(.08, .20), off=.02, width=(.01, .03), joints=2); T.ring_band('obi', rope(0x8a7450, 0x3a2a18, 3, 4), T.hip[1] + .0 * k, T.hip[1] + .06 * k, off=.045)
+    T.coat('coat', rags('coat', tone, hemc, seed, .30), hem=.42, off=.03, flare=.10, wrap=True, fold=.016, chains=8, joints=3, hemvar=.06, cut='v'); T.eri('lapel', cloth(512, 64, hemc, dark=0x07080c, seed=seed), width=.048, lift=.006, upto=17); T.sleeves('sleeve', rags('sleeve', tone, hemc, seed + 1, .30), x0=-.02, x1=.74, drop=(.08, .20), off=.02, width=(.01, .03), joints=2); T.ring_band('obi', rope(0x8a7450, 0x3a2a18, 3, 4), T.hip[1] + .0 * k, T.hip[1] + .06 * k, off=.058)
     hd = c.bp('head'); f = max(p.pos[(p.pos[:, 1] > hd[1]) & (np.abs(p.pos[:, 0]) < .1)][:, 2].max() for p in c.parts if (p.pos[:, 1] > hd[1]).any() and 'Face' in p.name)
     T.strips('rib_mask', paper(256, 512, 0x1a1420, seed, kind), 'head', (hd[0], hd[1] + .185 * k, f - .002), [(0, -1, .10)], .27, .155, joints=2, taper=.06, stiff=1.6, grav=.4, curl=.012)
     cn, Tc, _ = lathe([(0, .175), (.03, .150), (.12, .085), (.21, .03), (.255, 0), (.25, -.006), (.12, .06), (0, .12)], 22)
@@ -383,7 +400,7 @@ def kage():
     for p in c.parts:
         if p.region == REGION['skin']: p.image = drk
     reshape(c, stretch=dict(leftUpperLeg=1.08, rightUpperLeg=1.08, leftLowerLeg=1.1, rightLowerLeg=1.1, leftUpperArm=1.1, rightUpperArm=1.1, leftLowerArm=1.15, rightLowerArm=1.15)); T = Tailor(c); k = T.k; T.undersuit('suit', cloth(256, 256, 0x2a1e40, light=0x5a4484), ('hips', 'spine', 'chest', 'upperChest', 'leftShoulder', 'rightShoulder', 'leftUpperArm', 'rightUpperArm', 'neck')); T.hakama('hak', hakama_cloth(0x241a38, 0x0a0614, 0x52407c, 0x34244e, 6), hem=.34, puff=.035); T.limb_wrap('wrap_leg', bands(128, 256, 0x5a4c78, 0x2a2040, 9, 2), None, .085, .36, off=.007); T.limb_wrap('wrap_arm', bands(128, 256, 0x5a4c78, 0x2a2040, 9, 2), None, .1, .97, off=.006, arm=True); T.ring_band('obi', sash(0x8a2c5a, 0xf07aa4, 0xd85a90, 3), T.hip[1] + .01 * k, T.hip[1] + .09 * k, off=.024)
-    T.coat('coat', haori(0x2c1f46, 0x0c0618, 0x5e4690, 0x6a2050, 0xff7ab0, 0x5a2a5c, None, 9, n=8, tear=.26, size=(.08, .24)), hem=.52, off=.022, flare=.12, open=(.42, .85), chains=7, joints=3); T.scarf('scarf', muffler(0xa83068, 0x3a0c30, 0xff86b4, None, 5), muffler(0xa83068, 0x3a0c30, 0xff86b4, 0xffd0e4, 7, True, .2), length=.9); hd = c.bp('head'); f = max(p.pos[(p.pos[:, 1] > hd[1]) & (np.abs(p.pos[:, 0]) < .06)][:, 2].max() for p in c.parts if 'Face' in p.name and 'HAIR' not in p.name)
+    T.coat('coat', haori(0x2c1f46, 0x0c0618, 0x5e4690, 0x6a2050, 0xff7ab0, 0x5a2a5c, None, 9, n=8, tear=.26, size=(.08, .24)), hem=.52, off=.022, flare=.12, open=(.42, .85), chains=7, joints=3, cut='open'); T.hide(); T.scarf('scarf', muffler(0xa83068, 0x3a0c30, 0xff86b4, None, 5), muffler(0xa83068, 0x3a0c30, 0xff86b4, 0xffd0e4, 7, True, .2), length=.9); hd = c.bp('head'); f = max(p.pos[(p.pos[:, 1] > hd[1]) & (np.abs(p.pos[:, 0]) < .06)][:, 2].max() for p in c.parts if 'Face' in p.name and 'HAIR' not in p.name)
     P, Tr = plate(.155, .19, 1.25, taper=-.45, bulge=.022); m = fox_mask(); uv = np.stack([np.tile(np.linspace(0, 1, 9), 10), np.tile(np.repeat(np.linspace(0, 1, 5), 9), 2)], 1); T.solid('wrap_mask', place(P, (hd[0], hd[1] + .155 * k, f + .012), scale=k), Tr, m, 'head', 'cloth', uv=uv)
     for sg in (1, -1): Vb, Tb, _ = lathe([(0, .008), (.010, .004), (.012, 0), (0, -.006)], 8); T.solid('bell_eye', place(Vb, (hd[0] + sg * .038 * k, hd[1] + .078 * k, f + .012), rot=[('x', 1.4)]), Tb, flat(0xffffff), 'head', 'glow', outline=0.)
     T.cut_body(lambda q, d: ~(np.isin(d, ('leftUpperLeg', 'rightUpperLeg', 'hips')))); return c, dict(lining=0x6a2048, glow=0xff5a9a, husk=1)
@@ -420,5 +437,5 @@ def oni():
 CAST = dict(kaito=kaito, itsuki=itsuki, itsuki_dark=lambda: itsuki(True), kagari=kagari, hina=hina, shigure=shigure, tsubaki=tsubaki, mio=mio, father=father, haru=haru, kaito_young=kaito_young, kokurai=kokurai, shizuku=lambda: husk('eye', 2), shizuku_b=lambda: husk('tear', 5, 1.2, 0x5a4a3a, 0x241a14, 0xffc070), shizuku_c=lambda: husk('spiral', 8, 1.25, 0x4a3a5a, 0x1c1428, 0xd0a0ff), yoroi=yoroi, kage=kage, oni=oni)
 if __name__ == '__main__':
     for n in (sys.argv[1:] or CAST):
-        try: c, ex = CAST[n](); V.write_char(c, OUT + n + '.glb', FACE, {**SZ, 'Tops': (512, 512)} if n == 'hina' else SZ, body_atlas=2048, morph_keep=MORPHS, extras=ex)
+        try: c, ex = CAST[n](); V.write_char(c, OUT + n + '.glb', FACE, {**SIZES.get(n, {}), **{k: v for k, v in SZ.items() if k not in SIZES.get(n, {})}}, body_atlas=2048, morph_keep=MORPHS, extras=ex)
         except Exception as e: import traceback; print('FAILED', n, ''.join(traceback.format_exc().splitlines(True)[-3:]))

@@ -27,7 +27,7 @@ export class Place {
     }
     const hf = new Uint16Array(n * n); for (let i = 0; i < n * n; i++) hf[i] = THREE.DataUtils.toHalfFloat(h[i]); const tex = (d: any, f: any, ty: any) => { const t = new THREE.DataTexture(d, n, n, f, ty); t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
     this.hTex = tex(hf, THREE.RedFormat, THREE.HalfFloatType); this.ext = uniform(new THREE.Vector4(T.x0, T.z0, T.size * n / (n - 1), 0)); const maps = { h: this.hTex, w: tex(new Uint8Array(w), THREE.RGBAFormat, THREE.UnsignedByteType), c: tex(new Uint8Array(c), THREE.RGBAFormat, THREE.UnsignedByteType), l: tex(new Uint8Array(l), THREE.RGBAFormat, THREE.UnsignedByteType), ext: this.ext };
-    if (H.grass && q.grass > 0) for (const o of [H.grass].flat() as GrassOpt[]) { const g = makeGrass(o, maps, sun, q.grass); this.grass.push(g); this.root.add(g); }
+    if (H.grass && q.grass > 0) for (const o of [H.grass].flat() as GrassOpt[]) for (const g of makeGrass({ ...o, soil: H.ground?.tints?.[H.ground.layers.indexOf('grass')] }, maps, sun, q.grass)) { this.grass.push(g); this.root.add(g); }
   }
   ring(x: number, z: number, k = .22) { const r = (this.rings as any).array[this.ringI++ % 6]; r.set(x, z, 0, k); }
   update(dt: number, cam: THREE.Vector3, fwd: THREE.Vector3) { for (const g of this.grass) g.follow(cam, fwd); for (const r of (this.rings as any).array) { r.z += dt; r.w *= Math.exp(-dt * 2.2); } (U.waterY as any).value = this.waterY; }
