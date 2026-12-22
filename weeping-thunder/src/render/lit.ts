@@ -1,5 +1,5 @@
 // The one lighting model. Characters, places, grass and water all call it, so they sit in the same light.
-import { Fn, vec2, vec3, vec4, float, dot, normalize, mix, smoothstep, clamp, saturate, max, min, pow, Loop, int, length, cross, dFdx, dFdy, sign, inverseSqrt, select } from './tsl';
+import { Fn, vec2, vec3, vec4, float, dot, normalize, mix, smoothstep, clamp, saturate, max, min, pow, Loop, int, length, cross, dFdx, dFdy, sign, inverseSqrt, select, cameraPosition } from './tsl';
 import { U } from './env';
 /** Light from the whole sky and back off the ground; the side toward the sun gets more, so shaded walls still have form. */
 export const ambient = (n: any) => mix(U.ambBot, U.ambTop, smoothstep(-.85, .9, n.y)).mul(U.ambPow).mul(dot(n.xz, (U.sunDir as any).xz).mul(.34).add(1));
@@ -37,6 +37,8 @@ export const airAt = Fn(([P, cam]: any) => {
 });
 /** What is left of a colour after the air between it and the eye. */
 export const throughAir = (col: any, P: any) => { const f = airAt(P, U.camPos).toVar(); return mix(col, f.rgb, f.a); };
+/** 0..1: how far something at P stands between the eye and what it looks at. `wide` is the half width of the opening there. */
+export const inSight = (P: any, wide: number, gap = .5) => { const A = U.sight.xyz.sub(cameraPosition), L = length(A).max(.01), q = P.sub(cameraPosition), s = dot(q, A).div(L), r = length(q.sub(A.mul(s.div(L)))); return smoothstep(1.3, .8, r.div(s.div(L).max(0).mul(wide).add(wide * .3))).mul(smoothstep(L.sub(gap), L.sub(gap * 2.2), s)); };
 /** Turn a surface normal by a painted tilt, using how position and texture run across the screen. */
 export const tilt = (N: any, P: any, q: any, t: any) => { const p1 = dFdx(P.mul(64)), p2 = dFdy(P.mul(64)), u1 = dFdx(q.mul(64)), u2 = dFdy(q.mul(64)), a = cross(p2, N).toVar(), b = cross(N, p1).toVar(), s = sign(dot(p1, a)); const T = a.mul(u1.x).add(b.mul(u2.x)).mul(s).toVar(), B = a.mul(u1.y).add(b.mul(u2.y)).mul(s).toVar(), mg = max(dot(T, T), dot(B, B)).toVar(), k = inverseSqrt(max(mg, 1e-10)).mul(smoothstep(1e-10, 4e-10, mg)); return normalize(T.mul(t.x.mul(k)).add(B.mul(t.y.mul(k))).add(N.mul(max(float(1).sub(dot(t, t)), .05).sqrt()))); };
 void vec2; void min;

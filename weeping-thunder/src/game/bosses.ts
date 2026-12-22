@@ -103,7 +103,7 @@ export class Kokurai extends Itsuki {
 }
 /** What it was all along: a grief the size of the sky. */
 export class Storm extends Boss {
-  constructor(g: Game, f: Figure) { super(g, f); f.root.scale.setScalar(3.3); this.tall = 5.6; this.max = this.hp = 2400; this.r = 1.5; this.mass = 40; this.title = 'Kokurai, the Weeping Storm'; this.kind = 'storm'; this.idleC = 'o_idle'; this.runC = 'o_walk'; this.breakC = 'o_stagger'; this.speed = 1.6; this.runSpeed = 3; this.tint = 0x9fe8ff; this.ink = 0x04040a; this.near = 5; this.far = 6; this.phases = [.6, .3]; this.postMax = 280; this.tip.set(0, 0, .9); this.sizeK = 3; this.aggro = 1.8; this.sfxA = 'oni'; }
+  constructor(g: Game, f: Figure) { super(g, f); f.root.scale.setScalar(3.3); f.cu.big.value = 1; this.tall = 5.6; this.max = this.hp = 2400; this.r = 1.5; this.mass = 40; this.title = 'Kokurai, the Weeping Storm'; this.kind = 'storm'; this.idleC = 'o_idle'; this.runC = 'o_walk'; this.breakC = 'o_stagger'; this.speed = 1.6; this.runSpeed = 3; this.tint = 0x9fe8ff; this.ink = 0x04040a; this.near = 5; this.far = 6; this.phases = [.6, .3]; this.postMax = 280; this.tip.set(0, 0, .9); this.sizeK = 3; this.aggro = 1.8; this.sfxA = 'oni'; }
   mid(o = V()) { return o.copy(this.pos).setY(this.pos.y + 1.9); }
   pillar = Itsuki.prototype.pillar.bind(this as any);
   *rainOf(n: number): Script { const g = this.g; this.play('o_roar', { fade: .2 }); yield .7; g.sfx('oni_roar', { pos: this.pos }); g.feel.shake(.6); for (let i = 0; i < n; i++) { this.pillar(i % 3 ? this.around(rnd(1, 7)) : this.P.pos.clone(), .85, 1.6, 14); yield .13; } yield .8; }

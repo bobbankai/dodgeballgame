@@ -3,16 +3,18 @@
 // carry painted relief, so folds, seams and strands turn with the light instead of being fixed in the picture.
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, exp, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, frontFacing, fwidth } from './tsl';
-import { U } from './env'; import { ambient, lampLight, throughAir, tilt } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush } from './noise'; import { ID, gbuf } from './gbuf';
+import { U } from './env'; import { ambient, lampLight, throughAir, tilt, inSight } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush } from './noise'; import { ID, gbuf } from './gbuf';
 const eq = (r: any, k: number) => float(1).sub(step(.5, abs(r.sub(k))));
 export type CharUniforms = ReturnType<typeof charUniforms>;
 /** Each figure carries its own state; the materials read it from the object being drawn, so every copy shares one shader. */
 export function charUniforms() {
   const v = <T,>(value: T) => ({ value });
-  return { flash: v(new THREE.Vector4(1, 1, 1, 0)), dissolve: v(0), disCol: v(new THREE.Color(0x66aaff)), glow: v(new THREE.Vector4(.4, .7, 1, 0)), tint: v(new THREE.Color(1, 1, 1)), ink: v(new THREE.Color(0x120a1c)), inkW: v(1), shade: v(0), emis: v(new THREE.Color(0x66bbff)), emisPow: v(1), ghost: v(0), fade: v(1), lining: v(new THREE.Color(0x888888)) };
+  return { flash: v(new THREE.Vector4(1, 1, 1, 0)), dissolve: v(0), disCol: v(new THREE.Color(0x66aaff)), glow: v(new THREE.Vector4(.4, .7, 1, 0)), tint: v(new THREE.Color(1, 1, 1)), ink: v(new THREE.Color(0x120a1c)), inkW: v(1), shade: v(0), emis: v(new THREE.Color(0x66bbff)), emisPow: v(1), ghost: v(0), fade: v(1), lining: v(new THREE.Color(0x888888)), /** 1 for giants: they open where they would hide the hero, and a blow only lights their edges */ big: v(0) };
 }
 const DEFU = charUniforms();
 const u: any = Object.fromEntries(Object.entries(DEFU).map(([k, d]: any) => [k, uniform(typeof d.value === 'object' ? d.value.clone() : d.value).onObjectUpdate(({ object }: any, self: any) => { const cu = object.userData.cu || DEFU, x = cu[k].value; if (typeof x === 'object') self.value.copy(x); else self.value = x; })]));
+/** While playing, whoever is pressed against the lens is not drawn, and a giant opens like torn ink where he would hide the hero. */
+const giveWay = () => max(inSight(positionWorld, 1.15, .7).mul(u.big), smoothstep(1.25, .7, length(positionWorld.sub(cameraPosition))).mul(u.fade.greaterThan(.99).select(float(1), float(0)))).mul(U.sight.w);
 /** Inner layers of clothing sit a little further along the view ray: same place on screen, always behind what covers them. */
 const layered = (p: any, vc: any) => { const c = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz; const d = normalize(p.sub(c)); return p.add(d.mul(float(1).sub(vc.a).mul(.08).add(saturate(dot(normalize(normalLocal), d)).mul(.014)))); }; // the far wall of a thin fold is also set back a little, so it never shows through the near one
 export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Texture | null, sun: SunShadow, isFace: boolean) {
@@ -20,7 +22,7 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: TH
   const vc = attribute('color', 'vec4'), t = texture(map, uv());
   const disN = nz(positionWorld.xy.mul(.9).add(positionWorld.z.mul(.7))).r.mul(.7).add(nz(positionWorld.zy.mul(3.1)).g.mul(.3));
   const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
-  m.maskNode = t.a.greaterThan(.42).and(disN.greaterThan(u.dissolve.mul(1.12).sub(.06))).and(u.fade.greaterThan(dith.mul(.98).add(.01)));
+  m.maskNode = t.a.greaterThan(.42).and(disN.greaterThan(max(u.dissolve, giveWay()).mul(1.12).sub(.06))).and(u.fade.greaterThan(dith.mul(.98).add(.01)));
   m.positionNode = layered(positionLocal, vc);
   m.colorNode = Fn(() => {
     const reg = round(vc.r.mul(12.75)).toVar(), P = positionWorld.toVar(), V = normalize(cameraPosition.sub(P)).toVar(), Nw = normalize(normalWorld).toVar(), inner = frontFacing.select(float(0), step(0, dot(Nw, V))).toVar(); // a sliver of folded cloth seen edge-on is not its lining: shade it like the outside, or folds grow dotted lines
@@ -59,7 +61,7 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: TH
     const fr = pow(float(1).sub(saturate(dot(N, V))), 2.4).toVar(); const zap = nz(P.xy.mul(1.7).add(vec2(U.time.mul(1.9), U.time.mul(-2.7)))).b; const zz = smoothstep(.8, .93, zap.add(fr.mul(.12)));
     col.addAssign(u.glow.rgb.mul(u.glow.a).mul(fr.mul(1.6).add(zz.mul(2.2))));
     col.assign(mix(col, vec3(.012, .01, .022).add(fr.mul(U.rimCol).mul(.14)), u.shade.mul(float(1).sub(glowR))));
-    col.assign(mix(col, u.flash.rgb.mul(fr.mul(.8).add(1)), u.flash.a));
+    col.assign(mix(col, u.flash.rgb.mul(fr.mul(.8).add(1)), u.flash.a.mul(mix(float(1), fr.mul(1.1).add(.05).min(.8), u.big))));
     const dE = float(1).sub(smoothstep(0, .09, disN.sub(u.dissolve.mul(1.12).sub(.06)))).mul(step(.001, u.dissolve)); col.addAssign(u.disCol.mul(dE).mul(5));
     col.assign(mix(col, u.emis.mul(fr.mul(1.8).add(.25)).add(base.mul(.35)), u.ghost));
     return vec4(sane(throughAir(col, P)), 1);
@@ -73,8 +75,8 @@ export function inkMaterial(map: THREE.Texture) {
   const wp = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, d = length(cameraPosition.sub(wp)); const w = min(max(d.mul(max(.00125, U.projInfo.y.mul(2.3).div(U.res.y))), .0011), .0095).mul(vc.g.mul(2)).mul(u.inkW); // about a pixel wide at least: thinner, a line falls to dots
   m.positionNode = layered(positionLocal.add(normalize(normalLocal).mul(w)), vc);
   const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
-  m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)).and(u.dissolve.lessThan(.02)).and(u.fade.greaterThan(dith.mul(.98).add(.01))).and(u.ghost.lessThan(.5));
-  m.colorNode = Fn(() => { const e = dot(ambient(vec3(0, 1, 0)).add(U.sunCol.mul(U.sunPow).mul(.35)), vec3(.333)); const c = mix(u.ink, t.rgb.mul(t.rgb).mul(.5), .45).mul(e.mul(.55).add(.06)); return vec4(throughAir(mix(c, u.flash.rgb, u.flash.a.mul(.85)).add(u.glow.rgb.mul(u.glow.a).mul(.5)), positionWorld), 1); })();
+  m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)).and(max(u.dissolve, giveWay()).lessThan(.02)).and(u.fade.greaterThan(dith.mul(.98).add(.01))).and(u.ghost.lessThan(.5));
+  m.colorNode = Fn(() => { const e = dot(ambient(vec3(0, 1, 0)).add(U.sunCol.mul(U.sunPow).mul(.35)), vec3(.333)); const c = mix(u.ink, t.rgb.mul(t.rgb).mul(.5), .45).mul(e.mul(.55).add(.06)); return vec4(throughAir(mix(c, u.flash.rgb, u.flash.a.mul(mix(float(.85), float(.4), u.big))).add(u.glow.rgb.mul(u.glow.a).mul(.5)), positionWorld), 1); })();
   m.mrtNode = mrt({ aux: gbuf(normalView, ID.body, positionView.z.negate()) });
   return m;
 }

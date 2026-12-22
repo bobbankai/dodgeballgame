@@ -141,7 +141,8 @@ export class Feel {
   shake(a: number, dir?: THREE.Vector3) { if (!this.enabled) return; this.shakeA = Math.min(1, Math.max(this.shakeA, a)); if (dir) this.kick.addScaledVector(dir, a * .3); }
   slowmo(k: number, t: number) { this.slowTo = k; this.slowT = t; }
   /** Two-ink pictures for a few frames, as in the hand-drawn thing. */
-  impact(n = 3, a = 0xffffff, b = 0x05030a) { const u = this.pipe.u as any; u.impactA.value.set(a); u.impactB.value.set(b); this.impQ = []; for (let i = 0; i < n; i++) this.impQ.push([i % 2 ? 2 : 1, .042]); }
+  /** For eyes that do not like flashing light: no inverted frames, dim lightning. */ soft = false;
+  impact(n = 3, a = 0xffffff, b = 0x05030a) { if (this.soft) return; const u = this.pipe.u as any; u.impactA.value.set(a); u.impactB.value.set(b); this.impQ = []; for (let i = 0; i < n; i++) this.impQ.push([i % 2 ? 2 : 1, .042]); }
   lens(ca: number, rad = 0) { this.caT = Math.max(this.caT, ca); this.rad = Math.max(this.rad, rad); }
   speed(k: number, t = .3) { this.lines = Math.max(this.lines, k); this.linesT = t; }
   update(rdt: number) { // returns how fast the world should run

@@ -12,6 +12,7 @@ export const U = {
   fogCol: C(0x99aacc), fogSun: C(0xffddaa), fogDen: uniform(.012), fogBase: uniform(0), fogFall: uniform(.12), fogStart: uniform(4), fogMax: uniform(1), rays: uniform(1),
   wind: uniform(new THREE.Vector4(1, 0, .5, 0)), wet: uniform(0), snow: uniform(0), rain: uniform(0),
   hero: uniform(new THREE.Vector4(0, 0, 0, .6)), bend: uniformArray(Array.from({ length: 6 }, () => new THREE.Vector4(0, -99, 0, 0)), 'vec4'),
+  /** what the eye is looking at (w: 1 while playing, 0 in a staged shot): things in the way give way */ sight: uniform(new THREE.Vector4(0, -99, 0, 0)),
   fill: C(0xffffff), fillPow: uniform(.25), rimCol: C(0xffffff), rimPow: uniform(1),
   flash: uniform(0), flashCol: C(0xbfd4ff), flashDir: V3(0, 1, 0),
   lightPos: uniformArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 1)), 'vec4'),
