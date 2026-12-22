@@ -3,7 +3,7 @@
 // decided here from the shape itself.
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, int, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, cameraPosition, normalize, dot, cross, mix, smoothstep, saturate, max, min, abs, round, pow, exp2, mrt, sin, dFdx, dFdy, fwidth, length, reflect, modelWorldMatrix, sign, log2, screenUV, step, floor, fract, inverseSqrt, select } from './tsl';
-import { U } from './env'; import { ambient, lampLight, lampShape, throughAir } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky';
+import { U } from './env'; import { ambient, lampLight, lampShape, throughAir, tilt } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky';
 export const LAYERS = ['planks', 'beam', 'bark', 'ceramic', 'plaster', 'rock', 'masonry', 'paving', 'dirt', 'grass', 'moss', 'thatch', 'metal', 'snow', 'litter', 'gravel', 'kawara', 'tatami', 'barrel', 'cloth'];
 const LI = (n: string) => LAYERS.indexOf(n), COLS = 5;
 export const lin = (c: any) => c.mul(c).mul(c.mul(.305306).add(.682171)).add(c.mul(.012523));
@@ -29,8 +29,6 @@ export const rl = (p: any, layer: any) => texture(relief, p).depth(int(layer));
 export const leafTex = () => leaves;
 /** Wind as it crosses the land: long gusts with a shiver on top. */
 export const windAt = (P: any, s: any) => { const w = U.wind, g = nz(P.xz.mul(.021).sub(vec2(w.x, w.y).mul(U.time.mul(.075).mul(w.z.mul(.5).add(.5))))).r; const k = smoothstep(.3, .8, g).mul(1.25).add(.12); const sh = sin(U.time.mul(5.3).add(P.x.mul(1.9)).add(P.y.mul(2.3)).add(P.z.mul(1.7))).mul(.10).add(sin(U.time.mul(2.1).add(P.x.mul(.6)).add(P.z.mul(.8))).mul(.16)); const f = k.add(sh).mul(w.z).mul(s); return vec3(w.x.mul(f), f.abs().mul(-.22), w.y.mul(f)); };
-/** Turn a surface normal by a painted tilt, using how position and texture run across the screen. */
-const tilt = (N: any, P: any, q: any, t: any) => { const p1 = dFdx(P.mul(64)), p2 = dFdy(P.mul(64)), u1 = dFdx(q.mul(64)), u2 = dFdy(q.mul(64)), a = cross(p2, N).toVar(), b = cross(N, p1).toVar(), s = sign(dot(p1, a)); const T = a.mul(u1.x).add(b.mul(u2.x)).mul(s).toVar(), B = a.mul(u1.y).add(b.mul(u2.y)).mul(s).toVar(), k = inverseSqrt(max(max(dot(T, T), dot(B, B)), 1e-12)); return normalize(T.mul(t.x.mul(k)).add(B.mul(t.y.mul(k))).add(N.mul(max(float(1).sub(dot(t, t)), .05).sqrt()))); };
 /** Rings where drops land. */
 const drops = (p: any, t: any) => { const q = p.mul(2.6), i = floor(q), f = fract(q).sub(.5), h = hash12(i), a = fract(t.mul(h.mul(.5).add(.9)).add(h.mul(7))), c = vec2(hash12(i.add(3.1)), hash12(i.add(9.7))).sub(.5).mul(.5), d = f.sub(c), r = length(d); const w = sin(r.sub(a.mul(.42)).mul(62)).mul(smoothstep(.09, 0, abs(r.sub(a.mul(.42))))).mul(float(1).sub(a)); return d.div(r.add(.01)).mul(w); };
 export const rainRipple = (p: any) => drops(p, U.time).add(drops(p.mul(1.37).add(.43), U.time.add(.5)));

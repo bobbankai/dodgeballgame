@@ -17,7 +17,7 @@ export const skyColor = Fn(([rd]: any) => {
 });
 const pick = (k: any, a: any, b: any) => mix(b, a, step(0, k)); // which of two opposite sides the light is on
 /** Shade, body, and lit side, with the step between them kept a little hard, as gouache dries. */
-const wash = (L: any) => { const l = saturate(L).toVar(), mid = mix(U.cloudDark, U.cloudLit, .56); const t = smoothstep(.10, .46, l), h = smoothstep(.44, .86, l); return mix(mix(U.cloudDark, mid, t), U.cloudLit.mul(U.sunPow.mul(.30).add(.95)), h); };
+const wash = (L: any) => { const l = saturate(L).toVar(), mid = mix(U.cloudDark, U.cloudLit, .56); const t = smoothstep(.06, .50, l), h = smoothstep(.40, .92, l); return mix(mix(U.cloudDark, mid, t), U.cloudLit.mul(U.sunPow.mul(.30).add(.95)), h); };
 /** rgb + cover */
 export const cloudAt = Fn(([rd]: any) => {
   const S = U.sunDir, s = saturate(dot(rd, S)).toVar(), fr = nz(rd.xz.mul(5.3).add(rd.y.mul(7.1))).toVar();
@@ -29,8 +29,8 @@ export const cloudAt = Fn(([rd]: any) => {
   // the heaps: a panorama of half the horizon, seen twice round
   const az = atan(rd.x, rd.z), el = asin(rd.y.clamp(-1, 1)).mul(180 / Math.PI); const uv = vec2(az.div(Math.PI).add(U.time.mul(.00016)), float(1).sub(el.add(2).div(60))).toVar(); uv.addAssign(fr.gr.sub(.5).mul(vec2(.0022, .0050)));
   const ha = texture(T.heap_a, uv).level(0).toVar(), hb = texture(T.heap_b, uv).level(0).toVar(); const hz = length(rd.xz).max(1e-3), eaz = vec2(rd.z, rd.x.negate()).div(hz); const a = dot(S.xz, eaz).toVar(), c = dot(S, rd).toVar(), b2 = max(float(1).sub(a.mul(a)).sub(c.mul(c)), 0).toVar();
-  const hl = pick(a, ha.r, ha.b).mul(a.mul(a)).add(ha.g.mul(b2)).add(pick(c, hb.r, hb.b).mul(c.mul(c))).toVar(); const amt = max(tower, U.heap), ht = mix(float(1.05), float(.30), amt).toVar(); const hc = smoothstep(ht, ht.add(.22), hb.g.add(fr.g.sub(.5).mul(.08))).mul(step(-2, el)).mul(smoothstep(58, 50, el)).mul(smoothstep(0, .2, amt)).toVar();
-  const hcol = wash(hl.mul(1.12).add(ha.g.mul(.16)).sub(.06)).toVar(); hcol.addAssign(U.skyGlow.mul(pow(s, 9)).mul(hb.r.mul(1.1).add(float(1).sub(hb.g).mul(.8)))); hcol.assign(mix(hcol, U.skyHor, smoothstep(13, -1, el).mul(.62)));
+  const hl = pick(a, ha.r, ha.b).mul(a.mul(a)).add(ha.g.mul(b2)).add(pick(c, hb.r, hb.b).mul(c.mul(c))).toVar(); const amt = max(tower, U.heap), ht = mix(float(1.05), float(.30), amt).toVar(); const hc = smoothstep(ht, ht.add(.22), hb.g.add(fr.g.sub(.5).mul(.08))).mul(step(-2, el)).mul(smoothstep(58, 50, el)).mul(smoothstep(0, .2, amt)).mul(smoothstep(-1.5, 4.5, el)).toVar();
+  const hcol = wash(hl.mul(1.12).add(ha.g.mul(.16)).sub(.06)).toVar(); hcol.addAssign(U.skyGlow.mul(pow(s, 9)).mul(hb.r.mul(1.1).add(float(1).sub(hb.g).mul(.8)))); hcol.assign(mix(hcol, U.skyHor, smoothstep(15, 0, el).mul(.78)));
   col.assign(mix(col, hcol, hc)); cov.assign(max(cov, hc)); return vec4(col, cov);
 });
 export function makeSky() {

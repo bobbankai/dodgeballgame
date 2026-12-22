@@ -1,8 +1,9 @@
 // Characters: anime cel shading. Two drawn tones with a coloured edge between them, clean faces, a hair light band
-// that follows the eye, stepped lamp light, and an ink shell whose width stays steady on screen.
+// that follows the eye, stepped lamp light, and an ink shell whose width stays steady on screen. Cloth, hair and lacquer
+// carry painted relief, so folds, seams and strands turn with the light instead of being fixed in the picture.
 import * as THREE from 'three/webgpu';
-import { Fn, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, exp, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, faceDirection, frontFacing } from './tsl';
-import { U } from './env'; import { ambient, lampLight, throughAir } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush } from './noise'; import { ID, gbuf } from './gbuf';
+import { Fn, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, exp, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, frontFacing, fwidth } from './tsl';
+import { U } from './env'; import { ambient, lampLight, throughAir, tilt } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush } from './noise'; import { ID, gbuf } from './gbuf';
 const eq = (r: any, k: number) => float(1).sub(step(.5, abs(r.sub(k))));
 export type CharUniforms = ReturnType<typeof charUniforms>;
 /** Each figure carries its own state; the materials read it from the object being drawn, so every copy shares one shader. */
@@ -14,7 +15,7 @@ const DEFU = charUniforms();
 const u: any = Object.fromEntries(Object.entries(DEFU).map(([k, d]: any) => [k, uniform(typeof d.value === 'object' ? d.value.clone() : d.value).onObjectUpdate(({ object }: any, self: any) => { const cu = object.userData.cu || DEFU, x = cu[k].value; if (typeof x === 'object') self.value.copy(x); else self.value = x; })]));
 /** Inner layers of clothing sit a little further along the view ray: same place on screen, always behind what covers them. */
 const layered = (p: any, vc: any) => { const c = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz; return p.add(normalize(p.sub(c)).mul(float(1).sub(vc.a).mul(.08))); };
-export function charMaterial(map: THREE.Texture, mask: THREE.Texture, sun: SunShadow, isFace: boolean) {
+export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Texture | null, sun: SunShadow, isFace: boolean) {
   const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.DoubleSide; m.name = isFace ? 'char-face' : 'char-body';
   const vc = attribute('color', 'vec4'), t = texture(map, uv());
   const disN = nz(positionWorld.xy.mul(.9).add(positionWorld.z.mul(.7))).r.mul(.7).add(nz(positionWorld.zy.mul(3.1)).g.mul(.3));
@@ -22,30 +23,32 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, sun: SunSh
   m.maskNode = t.a.greaterThan(.42).and(disN.greaterThan(u.dissolve.mul(1.12).sub(.06))).and(u.fade.greaterThan(dith.mul(.98).add(.01)));
   m.positionNode = layered(positionLocal, vc);
   m.colorNode = Fn(() => {
-    const reg = round(vc.r.mul(12.75)).toVar(), P = positionWorld.toVar(), N = normalize(normalWorld).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), L = U.sunDir;
+    const reg = round(vc.r.mul(12.75)).toVar(), P = positionWorld.toVar(), N0 = normalize(normalWorld).toVar(), rl = (relief ? texture(relief, uv()).xyz : vec3(.5, .5, 0)).toVar(), N = (relief ? tilt(N0, P, uv(), rl.xy.mul(2).sub(1).mul(1.15)) : N0).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), L = U.sunDir;
     const skin = max(eq(reg, 0), eq(reg, 1)).toVar(), hair = eq(reg, 5).toVar(), eye = eq(reg, 2).toVar(), line = eq(reg, 3).toVar(), metal = eq(reg, 8).toVar(), leather = eq(reg, 9).toVar(), glowR = eq(reg, 10).toVar(), face = eq(reg, 1).toVar(), mouth = eq(reg, 4).toVar();
-    const cloth = eq(reg, 6), back = frontFacing.select(0, 1); const base = mix(t.rgb, u.lining.mul(t.a.mul(.6).add(.4)), cloth.mul(back).mul(.9)).mul(u.tint).toVar(), mk = texture(mask, uv()).toVar();
+    const cloth = eq(reg, 6), back = frontFacing.select(0, 1); const base = mix(t.rgb, u.lining.mul(t.a.mul(.6).add(.4)), cloth.mul(back).mul(.9)).mul(u.tint).toVar(), mk = texture(mask, uv()).toVar(); const gloss = rl.z.mul(cloth.mul(back).oneMinus()).toVar(); base.assign(mix(mix(vec3(.016, .018, .028), vec3(1), base), base, max(eye, line))); // even black cloth keeps its drawing
     // --- the drawn edge between light and shade
-    const half = dot(N, L).mul(.5).add(.5).sub(float(1).sub(vc.b).mul(.42)).toVar();
-    const sh = sun.at(P.add(L.mul(face.mul(.05))), N, float(1).add(face)).toVar(); sh.assign(mix(sh, 1, max(eye, max(line, mouth)).mul(.6)));
-    const shE = smoothstep(.32, .62, sh), soft = mix(float(.022), float(.05), skin);
+    const h0 = dot(N0, L).mul(.5).add(.5).toVar(), h1 = dot(N, L).mul(.5).add(.5).toVar(), fold = h1.sub(h0).toVar(), half = mix(h0, h1, .72).sub(float(1).sub(vc.b).mul(.42)).toVar();
+    const plain = max(max(face, eye), max(line, mouth)).toVar(); const sh = sun.at(P.add(L.mul(plain.mul(.42))), N0, float(1).add(face)).toVar(); // hair does not cut a face to pieces: its shadow is drawn later, in one shape
+    sh.assign(mix(sh, 1, max(eye, max(line, mouth)).mul(.6)));
+    const shE = smoothstep(.32, .62, sh), soft = max(mix(relief ? float(.045) : float(.022), float(.05), skin), fwidth(h0).mul(.8));
     const lit = smoothstep(float(.5).sub(soft), float(.5).add(soft), half).mul(shE).toVar(), deep = smoothstep(.2, .27, half.add(N.y.mul(.06))).toVar();
     // --- colour of the two tones: shade shifts hue instead of going grey
     const amb = ambient(N).toVar(), sunE = U.sunCol.mul(U.sunPow).toVar(), lum = dot(base, vec3(.3, .59, .11));
     const rich = mix(vec3(lum), base, 1.22).max(0);
     const shadeK = mix(U.shadeTint, vec3(1, .66, .62), skin.mul(.72)).toVar(); const shade = rich.mul(shadeK).mul(amb).mul(mix(float(.7), float(1), deep)).toVar();
-    const light = base.mul(amb.mul(.75).add(sunE)).toVar(); const col = mix(shade, light, lit).toVar();
+    const light = base.mul(amb.mul(.75).add(sunE)).toVar(); const col = mix(shade, light, lit).toVar(); col.mulAssign(fold.mul(mix(float(1.5), float(.85), lit)).clamp(-.42, .34).add(1)); // folds read in shade as well as in light
     const edge = lit.mul(float(1).sub(lit)).mul(4).mul(mix(float(1), shE, .6));
     col.addAssign(base.mul(mix(U.shadeTint.mul(.2), vec3(1, .22, .1).mul(.55), skin)).mul(sunE).mul(edge).mul(.55));
     // --- lamps, lightning, and a soft key that follows the camera so nobody is lost in the dark
-    const lamp = lampLight(P, N, V, float(.8), mix(float(.25), float(.5), skin), max(metal, leather.mul(.35)), float(40)).toVar(); col.addAssign(rich.mul(lamp.rgb).add(lamp.rgb.div(max(lamp.r, max(lamp.g, lamp.b)).add(.001)).mul(lamp.a).mul(.5)));
+    const lamp = lampLight(P, N, V, float(.8), mix(float(.25), float(.5), skin), max(metal, max(leather.mul(.35), gloss.mul(.55))), float(40)).toVar(); col.addAssign(rich.mul(lamp.rgb).add(lamp.rgb.div(max(lamp.r, max(lamp.g, lamp.b)).add(.001)).mul(lamp.a).mul(.5)));
     const camK = smoothstep(.38, .72, dot(N, normalize(V.add(vec3(0, .35, 0)))).mul(.5).add(.5)); col.addAssign(rich.mul(U.fill).mul(U.fillPow).mul(camK.mul(.75).add(.25)));
     // --- hair band, metal, leather
     const ring = pow(saturate(dot(N, normalize(V.add(vec3(0, .55, 0)).add(L.mul(.3))))), 9);
     col.addAssign(hair.mul(mk.r).mul(smoothstep(.25, .75, ring)).mul(mix(vec3(1), base.mul(3).add(.25), .45)).mul(sunE.mul(lit.mul(.8).add(.1)).add(amb.mul(.4)).add(lamp.rgb.mul(.5))).mul(.5));
     const H = normalize(L.add(V)), nh = saturate(dot(N, H)); const gl = smoothstep(.35, .75, pow(nh, 90).mul(brush(uv().mul(5)).b.mul(.7).add(.6))).mul(metal).mul(.55).add(smoothstep(.4, .7, pow(nh, 22)).mul(leather).mul(.22));
     col.addAssign(sunE.mul(gl).mul(lit).mul(mix(vec3(1), base.mul(3), .6)));
-    const refl = smoothstep(-.1, .5, N.reflect(V.negate()).y); void refl; col.addAssign(metal.mul(mix(U.ambBot, U.skyMid, smoothstep(-.2, .35, V.negate().reflect(N).y))).mul(base).mul(U.ambPow).mul(.9));
+    col.addAssign(sunE.mul(lit).add(amb.mul(.5)).mul(smoothstep(.30, .62, pow(nh, 14)).mul(.34).add(pow(nh, 60).mul(.5))).mul(gloss).mul(mix(vec3(1), base.mul(2.4).add(.2), .6))); // oilcloth, silk thread, lacquer
+    col.addAssign(metal.mul(mix(U.ambBot, U.skyMid, smoothstep(-.2, .35, V.negate().reflect(N).y))).mul(base).mul(U.ambPow).mul(.9));
     // --- eyes and lines keep their drawing
     const flat = base.mul(max(dot(amb, vec3(.333)).mul(.9).add(dot(sunE, vec3(.333)).mul(mix(float(.35), float(.75), shE))).add(U.fillPow.mul(.6)).add(dot(lamp.rgb, vec3(.2))), .12)); col.assign(mix(col, flat, max(eye, line.mul(.7))));
     // --- a face in full sun stays a drawing: brightness is folded over, never burnt out
@@ -61,9 +64,6 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, sun: SunSh
     return vec4(sane(throughAir(col, P)), 1);
   })();
   m.mrtNode = mrt({ aux: gbuf(normalView, isFace ? ID.face : ID.body, positionView.z.negate()) });
-  if (isFace) { // brows and lids sit over the fringe, as they are drawn
-    const reg = vc.r.mul(12.75), pull = smoothstep(2.4, 2.6, reg).mul(float(1).sub(smoothstep(3.4, 3.6, reg))); void pull;
-  }
   return m;
 }
 export function inkMaterial(map: THREE.Texture) {
@@ -77,4 +77,4 @@ export function inkMaterial(map: THREE.Texture) {
   m.mrtNode = mrt({ aux: gbuf(normalView, ID.body, positionView.z.negate()) });
   return m;
 }
-void brush; void sin;  void faceDirection; void select;
+void sin; void select;

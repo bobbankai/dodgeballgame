@@ -1,5 +1,5 @@
 // The one lighting model. Characters, places, grass and water all call it, so they sit in the same light.
-import { Fn, vec2, vec3, vec4, float, dot, normalize, mix, smoothstep, clamp, saturate, max, min, pow, Loop, int, length } from './tsl';
+import { Fn, vec2, vec3, vec4, float, dot, normalize, mix, smoothstep, clamp, saturate, max, min, pow, Loop, int, length, cross, dFdx, dFdy, sign, inverseSqrt, select } from './tsl';
 import { U } from './env';
 /** Light from the whole sky and back off the ground; the side toward the sun gets more, so shaded walls still have form. */
 export const ambient = (n: any) => mix(U.ambBot, U.ambTop, smoothstep(-.85, .9, n.y)).mul(U.ambPow).mul(dot(n.xz, (U.sunDir as any).xz).mul(.34).add(1));
@@ -29,13 +29,14 @@ export const lampShape = (P: any, N: any, N0: any, V: any, sp: any) => {
 /** Air between the eye and a point: height fog that brightens toward the sun. Returns rgb + amount. */
 export const airAt = Fn(([P, cam]: any) => {
   const d = P.sub(cam).toVar(), dist = length(d).toVar(), rd = d.div(dist.max(1e-3)).toVar();
-  const h0 = cam.y.sub(U.fogBase), k = U.fogFall; const dy = rd.y.mul(dist).mul(k);
-  const f = float(1).sub(dy.negate().exp()).div(select0(dy)); const den = U.fogDen.mul(h0.mul(k).negate().clamp(-6, 3).exp()).mul(f);
+  const h0 = cam.y.sub(U.fogBase), k = U.fogFall; const dy = rd.y.mul(dist).mul(k).toVar(), flat = dy.abs().lessThan(.02); // looking level, the integral is taken by its series: dividing there would draw a line along the horizon
+  const f = select(flat, dy.mul(-.5).add(1), float(1).sub(dy.negate().exp()).div(select(flat, float(1), dy))); const den = U.fogDen.mul(h0.mul(k).negate().clamp(-6, 3).exp()).mul(f);
   const a = float(1).sub(den.mul(max(dist.sub(U.fogStart), 0)).negate().exp()).clamp(0, 1).mul(U.fogMax);
   const s = pow(saturate(dot(rd, U.sunDir).mul(.5).add(.5)), 6);
   return vec4(mix(U.fogCol, U.fogSun, s.mul(.85)), a);
 });
-const select0 = (dy: any) => dy.abs().max(1e-4).mul(dy.greaterThanEqual(0).select(1, -1));
 /** What is left of a colour after the air between it and the eye. */
 export const throughAir = (col: any, P: any) => { const f = airAt(P, U.camPos).toVar(); return mix(col, f.rgb, f.a); };
+/** Turn a surface normal by a painted tilt, using how position and texture run across the screen. */
+export const tilt = (N: any, P: any, q: any, t: any) => { const p1 = dFdx(P.mul(64)), p2 = dFdy(P.mul(64)), u1 = dFdx(q.mul(64)), u2 = dFdy(q.mul(64)), a = cross(p2, N).toVar(), b = cross(N, p1).toVar(), s = sign(dot(p1, a)); const T = a.mul(u1.x).add(b.mul(u2.x)).mul(s).toVar(), B = a.mul(u1.y).add(b.mul(u2.y)).mul(s).toVar(), mg = max(dot(T, T), dot(B, B)).toVar(), k = inverseSqrt(max(mg, 1e-10)).mul(smoothstep(1e-10, 4e-10, mg)); return normalize(T.mul(t.x.mul(k)).add(B.mul(t.y.mul(k))).add(N.mul(max(float(1).sub(dot(t, t)), .05).sqrt()))); };
 void vec2; void min;

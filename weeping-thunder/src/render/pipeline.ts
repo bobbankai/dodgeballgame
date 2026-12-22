@@ -123,7 +123,7 @@ export class Pipeline {
       const rb = vec3(0).toVar(), j = ign(screenCoordinate.xy); for (let i = 1; i <= 6; i++) rb.addAssign(texture(this.hdr.texture, p.sub(cv.mul(u.radial.mul(.16).mul(float(i).add(j).div(6.5))))).level(0).rgb); c.assign(mix(c, rb.div(6), saturate(u.radial.mul(2)).mul(smoothstep(.06, .45, length(cv.mul(vec2(asp, 1)))))));
       c.mulAssign(u.exposure);
       // dark corners are opened, burning ones held back, and the small differences inside each are pushed apart
-      const l0 = log2(dot(c, LUM).add(1e-3)).toVar(), lb = around(p).toVar(), mid = Math.log2(.17), bs = lb.sub(mid).toVar(); const open = select(bs.lessThan(0), bs.mul(u.shadows).negate().min(1.7), bs.mul(u.highs).negate().max(-1.4)); c.mulAssign(exp2(open.add(clamp(l0.sub(lb), -1.6, 1.6).mul(u.detail))));
+      const far = step(2500, depthOf(A(p))).mul(-.75).add(1); const l0 = log2(dot(c, LUM).add(1e-3)).toVar(), lb = around(p).toVar(), mid = Math.log2(.17), bs = lb.sub(mid).toVar(); const open = select(bs.lessThan(0), bs.mul(u.shadows).negate().min(1.7), bs.mul(u.highs).negate().max(-1.4)); c.mulAssign(exp2(open.add(clamp(l0.sub(lb), -1.6, 1.6).mul(u.detail).mul(far))));
       c.addAssign(texture(this.chain[0].texture, p).level(0).rgb.mul(u.bloom));
       // tone: filmic per channel, pulled back toward the true hue so strong colours stay strong
       const pk = max(c.r, max(c.g, c.b)).max(1e-4), t1 = gt(c), t2 = c.div(pk).mul(gt(vec3(pk)).x); const t = mix(t1, t2, .45).toVar();

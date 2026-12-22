@@ -208,15 +208,21 @@ def bias_of(p):
     return 0.
 
 
+def relief_of(im, k=1.):
+    """Relief read back out of a painted texture: what is darker than its surroundings lies lower."""
+    from scipy.ndimage import gaussian_filter
+    a = np.asarray(im.convert('RGB').resize((min(im.width, 1024), min(im.height, 1024)), Image.LANCZOS)).astype(np.float32).mean(-1); h = gaussian_filter(a, .8) - gaussian_filter(a, a.shape[0] / 60); h = np.tanh(h / (np.percentile(np.abs(h), 97) + 1e-3)) * 1.6; gy, gx = np.gradient(h); return Image.fromarray((np.clip(np.stack([.5 - gx * k * .5, .5 - gy * k * .5, np.full_like(gx, .1)], -1), 0, 1) * 255).astype(np.uint8), 'RGB')
+
+
 def pack(parts, size, sizes, pad=6):
     """Shelf-pack every distinct part image; remap UVs. sizes: {name substring: (w,h)}."""
     items = {}
     for p in parts:
         k = id(p.image)
         if k not in items:
-            wh = next((s for n, s in sizes.items() if n in p.name), (256, 256)); items[k] = [p.image, wh, p.mask, None, p.name]
+            wh = next((s for n, s in sizes.items() if n in p.name), (256, 256)); rl = getattr(p.image, 'relief', None); rl = rl if rl is not None else relief_of(p.image, {5: .9, 6: .55, 9: .5}.get(p.region, .2)) if p.region in (5, 6, 7, 9) and min(p.image.size) > 100 else None; items[k] = [p.image, wh, p.mask, None, p.name, rl]
     order = sorted(items.values(), key=lambda x: (-x[1][1], -x[1][0])); x = y = sh = 0
-    atlas = Image.new('RGBA', (size, size), (0, 0, 0, 0)); mask = Image.new('RGB', (size, size), (0, 255, 0))
+    atlas = Image.new('RGBA', (size, size), (0, 0, 0, 0)); mask = Image.new('RGB', (size, size), (0, 0, 0)); relief = Image.new('RGB', (size, size), (128, 128, 15))
     skyline = np.zeros(size, int)
     for it in order:
         w, h = it[1]; best = None
@@ -230,12 +236,13 @@ def pack(parts, size, sizes, pad=6):
         if it[2] is not None:
             m = np.asarray(it[2].convert('RGB').resize((w - 2 * pad, h - 2 * pad), Image.LANCZOS)); m = np.pad(m, ((pad, pad), (pad, pad), (0, 0)), 'edge')
             mask.paste(Image.fromarray(m), (x, y))
+        if it[5] is not None: m = np.pad(np.asarray(it[5].resize((w - 2 * pad, h - 2 * pad), Image.LANCZOS)), ((pad, pad), (pad, pad), (0, 0)), 'edge'); relief.paste(Image.fromarray(m), (x, y))
     for p in parts:
         it = items[id(p.image)]; (w, h), (x, y) = it[1], it[3]
         uv = p.uv - np.floor(p.uv.min(0)) if (p.uv.min() < -.01 or p.uv.max() > 1.01) else p.uv
         uv = np.clip(uv, 0, 1)
         p.auv = np.stack([(x + pad + uv[:, 0] * (w - 2 * pad)) / size, (y + pad + uv[:, 1] * (h - 2 * pad)) / size], 1)
-    return atlas, mask
+    return atlas, mask, relief
 
 
 def face_normals(c, parts):
@@ -284,6 +291,9 @@ class GLB:
         s.j['extensionsUsed'] = sorted(set(s.j.get('extensionsUsed', []) + ['EXT_texture_webp']))
         return len(s.j['textures']) - 1
 
+    def jpeg(s, im, q=90):
+        f = io.BytesIO(); im.save(f, 'JPEG', quality=q, subsampling=0, optimize=True); s.j['images'].append(dict(bufferView=s.view(f.getvalue()), mimeType='image/jpeg')); s.j['textures'].append(dict(sampler=0, source=len(s.j['images']) - 1)); return len(s.j['textures']) - 1
+
     def save(s, path):
         s.j['buffers'][0]['byteLength'] = len(s.b)
         for k in ('skins', 'materials', 'textures', 'images', 'samplers', 'meshes'):
@@ -312,7 +322,7 @@ def write_char(c, path, face_sizes, body_sizes, face_atlas=2048, body_atlas=2048
     stats = {}
     for gname, parts, sizes, asz in (('face', face, face_sizes, face_atlas), ('body', body, body_sizes, body_atlas)):
         if not parts: continue
-        atlas, mask = pack(parts, asz, sizes)
+        atlas, mask, relief = pack(parts, asz, sizes)
         off = 0; T = []; cat = lambda k: np.concatenate([getattr(p, k) for p in parts])
         for p in parts: T.append(p.tris + off); off += len(p.pos)
         T = np.concatenate(T); nv = off
@@ -336,8 +346,8 @@ def write_char(c, path, face_sizes, body_sizes, face_atlas=2048, body_atlas=2048
             for k in names:
                 d = np.concatenate([p.morphs.get(k, np.zeros_like(p.pos)) for p in parts]).astype(np.float32); pr['targets'].append(dict(POSITION=g.acc(d, mm=True)))
             me['extras'] = dict(targetNames=names); me['weights'] = [0] * len(names)
-        ti = g.image(atlas, quality); tm = g.image(mask.resize((asz // 2, asz // 2)), 80)
-        G['materials'].append(dict(name=gname, pbrMetallicRoughness=dict(baseColorTexture=dict(index=ti), metallicFactor=0, roughnessFactor=1), emissiveTexture=dict(index=tm), alphaMode='MASK', alphaCutoff=.5, doubleSided=True))
+        ti = g.image(atlas, quality); tm = g.image(mask.resize((asz // 2, asz // 2)), 80); tr = g.jpeg(relief.resize((asz // 2, asz // 2), Image.LANCZOS)) if gname == 'body' else None
+        G['materials'].append(dict(name=gname, pbrMetallicRoughness=dict(baseColorTexture=dict(index=ti), metallicFactor=0, roughnessFactor=1), emissiveTexture=dict(index=tm), **(dict(normalTexture=dict(index=tr)) if tr is not None else {}), alphaMode='MASK', alphaCutoff=.5, doubleSided=True))
         G['meshes'].append(me); G['nodes'].append(dict(name=gname, mesh=len(G['meshes']) - 1, skin=0)); G['scenes'][0]['nodes'].append(len(G['nodes']) - 1)
         stats[gname] = (len(T), nv)
     G['scenes'][0]['nodes'].append(0)

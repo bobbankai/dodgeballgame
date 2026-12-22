@@ -5,7 +5,7 @@ export const REG = { skin: 0, face: 1, eye: 2, line: 3, mouth: 4, hair: 5, cloth
 const PAL = 64, pal = new Uint8Array(PAL * PAL * 4).fill(255), palTex = new THREE.DataTexture(pal, PAL, PAL); palTex.magFilter = palTex.minFilter = THREE.NearestFilter; palTex.colorSpace = THREE.SRGBColorSpace; palTex.needsUpdate = true; const palIx = new Map<number, number>();
 const maskTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); maskTex.needsUpdate = true;
 function swatch(h: number) { let i = palIx.get(h); if (i === undefined) { i = palIx.size; palIx.set(h, i); pal[i * 4] = h >> 16 & 255; pal[i * 4 + 1] = h >> 8 & 255; pal[i * 4 + 2] = h & 255; palTex.needsUpdate = true; } return [(i % PAL + .5) / PAL, (Math.floor(i / PAL) + .5) / PAL]; }
-let mats: any[] | null = null; export let sunRef: SunShadow; export function propsInit(s: SunShadow) { sunRef = s; mats = [charMaterial(palTex, maskTex, s, false), inkMaterial(palTex)]; }
+let mats: any[] | null = null; export let sunRef: SunShadow; export function propsInit(s: SunShadow) { sunRef = s; mats = [charMaterial(palTex, maskTex, null, s, false), inkMaterial(palTex)]; }
 const m4 = new THREE.Matrix4(), v3 = new THREE.Vector3();
 export class Shape {
   pos: number[] = []; nrm: number[] = []; uv: number[] = []; col: number[] = []; idx: number[] = []; alt: number[] | null = null;

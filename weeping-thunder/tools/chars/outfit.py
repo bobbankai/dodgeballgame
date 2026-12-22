@@ -132,7 +132,7 @@ class Tailor:
 
     def coat(s, name, image, hem, top=None, off=.022, flare=.16, open=(.30, .5), rows=34, cols=52, fold=.014, chains=9, joints=4, stiff=.35, drag=.4, grav=.8, region='cloth', wrap=False, hemvar=.0, seed=1, ao=1., waist=None, back=0., out=.0, hipout=.02):
         """Open or wrapped body panel from the neck to `hem` (fraction of hip height). Below the hips it hangs on chains."""
-        k = s.k; ytop = (s.neck[1] + .012 * k) if top is None else top; yh = s.hip[1] - .02 * k; yb = hem * s.hip[1]; lv = np.concatenate([np.linspace(ytop, s.sh[1] - .05 * k, 9)[:-1], np.linspace(s.sh[1] - .05 * k, yh, 9)[:-1], np.linspace(yh, yb, rows - 16)])
+        k = s.k; ytop = (s.neck[1] + .012 * k) if top is None else top; yh = s.hip[1] - .02 * k; yb = hem * s.hip[1]; ym = s.sh[1] - .05 * k; lv = np.concatenate([np.linspace(ytop, ym, 9)[:-1], np.linspace(ym, yh, 9)[:-1], np.linspace(yh, yb, rows - 16)] if ytop > ym else [np.linspace(ytop, yh, 17)[:-1], np.linspace(yh, yb, rows - 16)])
         R = len(lv); G = np.zeros((R, cols, 3)); TH = np.zeros((R, cols)); hipR = None
         full = np.linspace(-np.pi, np.pi, 73)
         prof = np.stack([s.torso(max(y, yh), full, off) for y in lv]);
@@ -161,7 +161,7 @@ class Tailor:
             J, W = mixw(J, W, J2, W2, np.clip(tt * joints * 1.1, 0, 1))
         s.last = dict(G=G, J=J.reshape(R, cols, 4), W=W.reshape(R, cols, 4), lv=lv)
         occ = np.ones((R, cols)) * ao
-        return sheet(s.c, name, G, image, J, W, region, outline=1.15, ao=occ)
+        return sheet(s.c, name, G, image, J, W, region, outline=1.15, ao=occ, uv=np.stack([np.tile(np.linspace(0, 1, cols), R), np.repeat((lv[0] - lv) / (lv[0] - lv[-1]), cols)], 1))
 
     def lapel(s, name, image, width=.045, lift=.006, upto=None):
         """The collar band that runs up one front edge, round the neck and down the other."""
@@ -250,7 +250,7 @@ class Tailor:
     def solid(s, name, V, T, image, bone, region='metal', uv=None, outline=1.):
         """A hard piece fixed to one bone."""
         V = np.asarray(V, np.float32); T = np.asarray(T, int); f = V[T].reshape(-1, 3); t = np.arange(len(f)).reshape(-1, 3); sm = smooth_normals(V, T)[T].reshape(-1, 3); fn = np.cross(f[1::3] - f[::3], f[2::3] - f[::3]); fn = np.repeat(fn / np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-9), 3, 0); n = np.where((sm * fn).sum(1, keepdims=True) > .72, sm, fn).astype(np.float32)
-        J = np.zeros((len(f), 4), int); J[:, 0] = s.c.bi(bone); W = np.zeros((len(f), 4), np.float32); W[:, 0] = 1; p = Part(name, f, n, (np.full((len(f), 2), .5) if uv is None else np.asarray(uv)[T].reshape(-1, 2)), J, W, t, image, REGION[region], outline=outline); s.c.parts.append(p); return p
+        J = np.zeros((len(f), 4), int); J[:, 0] = s.c.bi(bone); W = np.zeros((len(f), 4), np.float32); W[:, 0] = 1; p = Part(name, f, n, (wrap_uv(f) if uv is None else np.asarray(uv)[T].reshape(-1, 2)), J, W, t, image, REGION[region], outline=outline); s.c.parts.append(p); return p
 
     def cut_body(s, fn):
         """Drop body triangles that clothes hide: fn(centre [n,3], dominant bone) -> keep mask."""
@@ -267,6 +267,11 @@ class Tailor:
             if not m.any(): continue
             T = p.tris[m]; us = np.unique(T); re = np.full(len(p.pos), -1); re[us] = np.arange(len(us)); sm = smooth_normals(p.pos, p.tris); v = p.pos[us] + sm[us] * off; uv = np.stack([np.arctan2(v[:, 0], v[:, 2] - s.cz) / TAU + .5, 1 - (v[:, 1] - .7 * s.k) / (1.0 * s.k)], 1); arm = np.abs(v[:, 0]) > .17 * s.k; uv[arm] = np.stack([(np.abs(v[arm, 0]) - .17 * s.k) / (.5 * s.k), np.arctan2(v[arm, 1] - s.sh[1], v[arm, 2]) / TAU + .5], 1)
             q = Part(name, v.astype(np.float32), p.nrm[us], np.clip(uv, 0, 1), p.joints[us], p.weights[us], re[T], image, REGION[region], outline=1., ao=ao); s.c.parts.append(q); p.keep(~m)
+
+
+def wrap_uv(f):
+    """Loose triangles wrapped as if round a post, so painted metal has somewhere to sit."""
+    c = (f.min(0) + f.max(0)) / 2; e = np.maximum(f.max(0) - f.min(0), 1e-4); u = (np.arctan2(f[:, 0] - c[0], f[:, 2] - c[2]) / TAU + .5).reshape(-1, 3); lo = u.min(1, keepdims=True); u = np.where((u.max(1, keepdims=True) - lo > .5) & (u < .5), u + 1, u); u = np.abs((u.ravel() * 1. + 1) % 2 - 1); return np.stack([u, np.clip((f[:, 1] - f[:, 1].min()) / e[1], 0, 1)], 1)
 
 
 def lathe(prof, n=16, axis='y'):
