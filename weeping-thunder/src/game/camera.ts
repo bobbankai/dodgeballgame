@@ -5,14 +5,14 @@ export type Shot = { from: THREE.Vector3 | (() => THREE.Vector3); to: THREE.Vect
 /** Something big rushing by in a straight line (a train): how far to the side of its middle line a point lies, half its width, and whether it is passing there, or about to. */
 export type Passing = { off: (x: number, z: number) => number; half: number; at: (x: number, y: number, z: number) => boolean };
 export class CameraRig {
-  yaw = Math.PI; pitch = .2; dist = 4.6; want = 4.6; look = new THREE.Vector3(); private aim = new THREE.Vector3(); fov = 50; shot: Shot | null = null; st = 0; blend = 0; private bp = new THREE.Vector3(); private bd = [0, 0, 0]; private bf = 50; private arc: number[] | null = null; idle = 0; height = 1.45; side = 0; free = true; private m = new THREE.Matrix4(); private d = 4.6; baseFov = 50; cineK = 0;
+  yaw = Math.PI; pitch = .2; dist = 4.6; want = 4.6; look = new THREE.Vector3(); private aim = new THREE.Vector3(); fov = 50; shot: Shot | null = null; st = 0; blend = 0; private bp = new THREE.Vector3(); private bd = [0, 0, 0]; private bf = 50; private arc: number[] | null = null; idle = 0; height = 1.45; side = 0; free = true; /** Seconds a new place may wait in the dark for the first picture made of it (none is due: 0). */ lost = 0; private m = new THREE.Matrix4(); private d = 4.6; baseFov = 50; cineK = 0;
   constructor(public g: Game, public cam: THREE.PerspectiveCamera) {}
   behind(yaw: number, snap = true) { this.yaw = yaw + Math.PI; this.pitch = .18; if (snap) { this.d = this.dist; this.aim.copy(this.g.player.pos).y += this.height; this.apply(0, true); } }
   /** Is any of the hero in the picture as it stands? */
   private sees() { const c = this.cam, P = this.g.player.pos, k = Math.tan(c.fov * Math.PI / 360); inv.copy(c.quaternion).invert(); for (const y of [.15, 1, 1.6]) { w.set(P.x, P.y + y, P.z).sub(c.position).applyQuaternion(inv); if (w.z < 0 && Math.abs(w.y) < -w.z * k && Math.abs(w.x) < -w.z * k * c.aspect) return true; } return false; }
   /** Cut to a staged shot, or (`s` null) hand the eye back to play: with `blend` seconds it swings round to its place; from far away, or from a picture the hero is not in, it cuts. */
   set(s: Shot | null, blend = 0) {
-    const c = this.cam; this.shot = s; this.st = 0; this.fit = null; if (!s) { this.tight = 0; this.turnTo = 0; this.d = this.dist; this.aim.copy(this.g.player.pos).y += this.height; }
+    const c = this.cam; this.shot = s; this.st = 0; this.fit = null; this.lost = 0; if (!s) { this.tight = 0; this.turnTo = 0; this.d = this.dist; this.aim.copy(this.g.player.pos).y += this.height; }
     this.bp.copy(c.position).sub(this.aim); this.arc = null; this.blend = blend > 0 && !s && this.bp.length() < 10 && this.sees() ? 1 : 0; this.blendT = blend; if (!this.blend) return;
     const d = v.set(0, 0, -1).applyQuaternion(c.quaternion), r = w.set(1, 0, 0).applyQuaternion(c.quaternion); this.bd = [Math.atan2(d.x, d.z), Math.asin(Math.max(-1, Math.min(1, d.y))), Math.asin(Math.max(-1, Math.min(1, r.y / Math.max(.1, Math.hypot(d.x, d.z)))))]; this.bf = c.fov;
   } private blendT = 1;

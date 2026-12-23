@@ -120,6 +120,19 @@ def join(c, a, b, m=7):
     return c
 
 
+def calm(c, a, b, most=.55):
+    """No line begins or ends with a jerk: the tie to the resting pose is made as long as it takes until the head sets off slowly (`most`: metres a second), or as slowly as it can."""
+    F = len(c['q']); pace = lambda k: (lambda P: np.linalg.norm(np.diff(P[:, IX['head']], axis=0), axis=1) * 30)(fk(k)[0]); best = [7, 7]
+    for e in (0, 1):
+        slow = 99.
+        for m in (7, 10, 13, 16, 20, 24, 28):
+            if m > F * .4: break
+            v = pace(join({**c, 'q': c['q'].copy(), 'p': c['p'].copy()}, a if not e else None, b if e else None, m)); n = min(32, F - 1); v = (v[:n] if not e else v[-n:]).max()
+            if v < slow - .03: slow, best[e] = v, m
+            if v < most: break
+    c = join(c, a, None, best[0]); return join(c, None, b, best[1])
+
+
 def about(q0, p, a):
     """A whole motion turned by angle `a` about the upright axis."""
     r = np.array([0, np.sin(a / 2), 0, np.cos(a / 2)]); r = np.broadcast_to(r, q0.shape); return qm(r, q0), qr(r, p)
@@ -172,12 +185,12 @@ def pack(src):
             if c['open'] is not None: c['curl'][:, 0] = g + (c['open'] - g) * c['arm']
             add('rest', 'q_' + n, c, r=z['q'][0, 4:6].round(4).reshape(-1).tolist(), to='q_' + o['a']); continue
         if not os.path.exists(p) or o['a'] not in rest or o.get('b', o['a']) not in rest: print('missing move', n); continue
-        B = o.get('b'); a, b = rest[o['a']], rest[B] if B else None; c = splice(src, o['parts'], o.get('blend', .7)) if 'parts' in o else retarget(pack_source(p)); f0, F = o.get('from_frame', 0), o.get('cut', len(c['q'])); c = join({**c, 'q': c['q'][f0:F], 'p': c['p'][f0:F]}, a if not f0 else None, b, *([18] if o.get('soft') else [])); c['dur'] = (len(c['q']) - 1) / 30; g, h = (POSES[o[k] if k in o else o['a']].get('hands', .34) for k in 'ab'); c['curl'] = hands(c, o['say'], (g + h) / 2)
+        B = o.get('b'); a, b = rest[o['a']], rest[B] if B else None; c = splice(src, o['parts'], o.get('blend', .7)) if 'parts' in o else retarget(pack_source(p)); f0, F = o.get('from_frame', 0), o.get('cut', len(c['q'])); c = join(ground({**c, 'q': c['q'][f0:F], 'p': c['p'][f0:F]}), a if not f0 else None, b, *([18] if o.get('soft') else [])); c['dur'] = (len(c['q']) - 1) / 30; g, h = (POSES[o[k] if k in o else o['a']].get('hands', .34) for k in 'ab'); c['curl'] = hands(c, o['say'], (g + h) / 2)
         add(o.get('pack', 'rest'), 'q_' + n, c, r=(b['q'][0] if b else c['q'][-1])[4:6].round(4).reshape(-1).tolist(), **({'to': 'q_' + B} if B else {}), **({'low': 1} if POSES[o['a']].get('low') or B and POSES[B].get('low') or o.get('low') else {}))
     for i, (pose, f, body) in A.items():
         lines[i] = f"{pose}|{round(D.get(i, 3), 2)}|{','.join(n if not at else f'{n}@{at:g}' for n, at in f)}"; p = f'{src}/v_{i}.npz'
         if not os.path.exists(p) or pose not in rest: continue
-        o = POSES[pose]; z = rest[pose]; c = join(retarget(pack_source(p), bow=bow(pose, body)), z, z); g = o.get('hands', .34)
+        o = POSES[pose]; z = rest[pose]; c = calm(ground(retarget(pack_source(p), bow=bow(pose, body))), z, z); g = o.get('hands', .34)
         if 'v_' + i in MOVES: # the body is the recorded one; what the left hand and the eyes do is written down (moves.json)
             m = MOVES['v_' + i]; e = gesture({**m, 't': (len(c['q']) - 1) / 30}, dict(q=np.concatenate([c['q'], c['q'][-1:]]), p=np.concatenate([c['p'], c['p'][-1:]]))); c = join({**c, **e}, z, z, 12)
         c['curl'] = hands(c, body, g)

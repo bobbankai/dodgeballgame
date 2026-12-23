@@ -243,6 +243,7 @@ breathe('sword_plant', {**SA, **G2, 'R': (-.02, -.34, .26), 'B': B(0, -86), 'loo
 breathe('lie_back', {**DEF, 'h': (0, -.88, 0), 'hr': (0, -88, 0), 'hw': 0., 'R': (-.46, -.06, -.20), 'L': (.30, -.10, .06), 'fR': (-.14, .84, -20, .04, -50), 'fL': (.12, .82, 18, .04, -50)}, 3.6, .5)
 breathe('sit_edge', {**DEF, 'h': (0, -.44, -.10), 'hr': (0, -4, 0), 's': (0, 14, 0), 'fR': (-.10, .36, -6, 0, 0), 'fL': (.12, .40, 8, 0, 0), 'R': (-.12, -.40, .28), 'L': (.12, -.40, .28), 'look': (0, 6)}, 3.6)
 arts(globals())
+for n in ('s_kneel', 's_reach', 'cup', 'kneel_both', 'weep', 'fall_knees'): C[n] = ground(C[n])  # knees on the ground, not in it
 def check(C):
     for n, c in C.items():
         P, W = fk(c); lo = P[:, [17, 21, 16, 20], 1].min(); jump = np.linalg.norm(np.diff(P, axis=0), axis=-1).max()

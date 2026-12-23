@@ -112,6 +112,21 @@ def fk(c, bones=None):
     return P, W
 
 
+def ground(c, knee=.065, ankle=.055, toe=.03, s=3., rounds=16):
+    """Knees, ankles and toes rest on the ground, not in it. Whoever kneels too deep is lifted, a little at a time and no more than it takes; the feet stay where they were, and the legs bend for it."""
+    c = {**c, 'q': c['q'].copy(), 'p': c['p'].copy()}; legs = [(14, 15, 16, 17), (18, 19, 20, 21)]; r = int(np.ceil(s * 3)); w = np.exp(-.5 * (np.arange(-r, r + 1) / s) ** 2); w /= w.sum(); feet = None
+    for _ in range(rounds):
+        P, W = fk(c); deep = np.maximum.reduce([np.maximum.reduce([knee - P[:, k, 1], ankle - P[:, a, 1], toe - P[:, t, 1]]) for _, k, a, t in legs]).clip(0)
+        if feet is None: feet = [P[:, a].copy() for _, _, a, _ in legs]
+        if deep.max() < .006: break
+        F = len(deep); wide = np.array([deep[max(0, i - r // 2):i + r // 2 + 1].max() for i in range(F)]); up = np.convolve(np.pad(wide, r, mode='edge'), w, 'valid') * .4; c['p'][:, 1] += up
+        for (h, k, a, t), A in zip(legs, feet):
+            H, K = P[:, h] + up[:, None] * Y, P[:, k] + up[:, None] * Y; A = np.stack([A[:, 0], np.maximum(A[:, 1], ankle), A[:, 2]], 1); l1, l2 = np.linalg.norm(OFF[k]), np.linalg.norm(OFF[a]); d = np.linalg.norm(A - H, axis=1); n = (A - H) / np.maximum(d, 1e-6)[:, None]; d = np.clip(d, abs(l1 - l2) + .01, l1 + l2 - .002); x = (l1 ** 2 - l2 ** 2 + d ** 2) / (2 * d); y = np.sqrt(np.maximum(l1 ** 2 - x ** 2, 0)); pole = (K - H) - ((K - H) * n).sum(-1, keepdims=True) * n; N = H + n * x[:, None] + nrm(pole) * y[:, None]; E = H + n * d[:, None]
+            up1 = qm(between(K - H, N - H), W[:, h]); up2 = qm(between(P[:, a] - P[:, k], E - N), W[:, k]); c['q'][:, h] = qm(qi(W[:, 0]), up1); c['q'][:, k] = qm(qi(up1), up2); c['q'][:, a] = qm(qi(up2), W[:, a])
+        c['q'] = nrm(c['q'])
+    return c
+
+
 def add(clips, out):
     """Put a few clips into the file that is there, and leave every other byte of it alone."""
     J = json.load(open(out + '.json')); old = open(out + '.bin', 'rb').read(); T = J['clips']; tmp = out + '.add'; write(clips, tmp); N = json.load(open(tmp + '.json'))['clips']; new = open(tmp + '.bin', 'rb').read(); os.remove(tmp + '.bin'); os.remove(tmp + '.json')
