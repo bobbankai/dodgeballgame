@@ -192,7 +192,10 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
   else stands in, steps back through a longer lens where there is room, sinks to look into a bowed face, and leaves room on the side they look to.
 - **A cut follows the voice**: `say` holds a new picture back for a breath, so one hears who speaks and then sees them. `{ now: true }` cuts at once. In a long line the eye goes to
   the one who listens and comes back closer; `{ cover: false }` where one picture must hold.
-- `cut: [[.4, () => st.hand(...)]]` in `say` cuts at that part of the line, by your own hand; nobody else is shown meanwhile. Two or three short pictures say more than a long one:
+- Whoever sits or lies is filmed from the height of one who kneels beside them (`cu('kagari', { h: .35 })`): from below, a collar hides the chin and a knee the rest. Two people in one picture, one near and one far,
+  need one lens that goes from the one to the other: `focus: () => (g.cam.st > 2.5 ? far : near)()`.
+- A film between two people is measured from where they stand, and a player may have run off or turned round while the boss was being unpacked: `duel()` puts them back and `entrance()` turns them to each other first.
+- `cut: [[.4, () => st.hand(...)]]` in `say` cuts at that part of the line, by your own hand (the old picture is taken away first, so it must bring a new one); nobody else is shown meanwhile. Two or three short pictures say more than a long one:
   `tools/check/cuts.cjs` lists every shot that stands too long.
 - Show the thing itself: `hand`, `bell` (the bell on his sash, with `src/chars/charm.ts` it swings by itself), `st.lay` (the sheath put down on the ground), `cu.ebbL` / `ebbR` (a hand that turns to light, `ebbing` in `toon.ts`).
 - `st.glass(who)`: somebody who is only in the water. Turn the camera over (`roll: PI, roll2: PI`) and a reflection stands upright (chapter five, `e06`).
@@ -370,6 +373,7 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/cover.cjs out=v/c place=l1` | The great Forms from random places in every fight: the shots in which something stands before him |
 | `tools/check/practice.cjs out=v/p` | The practice street as somebody would use it, with touch or keys. `badge=1`: with a host's badge in the corner, and nothing of ours under it |
 | `tools/check/same.cjs out=v/d` | An old copy of the game against this one, dot by dot, in twelve places (`scenes.cjs`), also in the middle of a film |
+| `tools/check/mouths.cjs out=v/m ch=4` | Can one see the lips of whoever speaks? Three looks in every line at both corners of the mouth and at the chin; what is in between (a collar, a hand, hair) is named and photographed. About 40 s a chapter. |
 | `tools/check/twins.cjs a=v/old b=v/new out=v/t.jpg` | Every line of the story as two copies show it (`heads.cjs all=1`), old beside new: has a scene lost something? |
 | `tools/check/cost.cjs`, `speed.cjs` | How much there is to draw, before and after; what a frame costs the processor. Run them alone |
 | `tools/check/hitch.cjs ch=1` | What would make a phone stumble: every visible moment of a chapter in which a shader, a picture or a shape had to be made first, or the program took too long. `arts=1` with the great Forms, `why=8` with reasons, `all=1` also what happens in the dark |

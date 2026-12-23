@@ -16,9 +16,9 @@ export function waterMaterial(o: WaterOpt, hTex: THREE.Texture | null, ext: any,
     const sh = sun.at(P, vec3(0, 1, 0)); const amb = mix(U.ambBot, U.ambTop, .85).mul(U.ambPow), E = amb.add(U.sunCol.mul(U.sunPow).mul(sh.mul(.6).add(.1))); const k = smoothstep(0, o.clear ?? 1.2, dep); const body = mix(vec3(S.r, S.g, S.b), vec3(D.r, D.g, D.b), k).mul(brush(q.mul(.11).add(w)).b.mul(.25).add(.88)).mul(E).toVar();
     const lamp = lampLight(P, N, V, float(0), float(.6), float(1), float(120)); body.addAssign(vec3(S.r, S.g, S.b).mul(lamp.rgb).mul(.5));
     const fr = pow(float(1).sub(saturate(dot(N, V))), 3.4).mul(.92).add(.06).toVar(); const col = mix(body, mir, fr).toVar(); col.addAssign(lamp.rgb.add(.001).normalize().mul(lamp.a).mul(.7)); 
-    // sun or moon on the water: not a disc but a path of small broken flecks, thickest under the light, in a soft shine
+    // sun or moon on the water: not a disc but a path of small broken flecks, thickest under the light, in a soft shine. Right under the eye a fleck would be as big as a hand, a white hole in the picture: there only the shine is left
     const H = normalize(U.sunDir.add(V)), g1 = nz(q.mul(.31).add(vec2(t.mul(.013), t.mul(-.009)))).rg.sub(.5), g2 = nz(q.mul(1.13).add(vec2(t.mul(-.029), t.mul(.023)))).gr.sub(.5), Ng = normalize(vec3(w.x.add(g1.x.mul(.20)).add(g2.x.mul(.30)), 1, w.y.add(g1.y.mul(.20)).add(g2.y.mul(.30))));
-    col.addAssign(U.sunCol.mul(U.sunPow).mul(sh).mul(smoothstep(.45, .8, pow(saturate(dot(Ng, H)), 900)).mul(1.7).add(pow(saturate(dot(N, H)), 70).mul(.10))));
+    col.addAssign(U.sunCol.mul(U.sunPow).mul(sh).mul(smoothstep(.45, .8, pow(saturate(dot(Ng, H)), 900)).mul(smoothstep(1.4, 6, d)).mul(1.7).add(pow(saturate(dot(N, H)), 70).mul(.10))));
     If(dep.lessThan(.28), () => { const fq = q.mul(.6).add(t.mul(.02)), fo = smoothstep(.16, .02, dep.add(within(nz(fq), fq).g.sub(.5).mul(.16)).add(sin(t.mul(.9).add(q.x.mul(.3))).mul(.03))).mul(o.foam ?? .5); col.assign(mix(col, E.mul(.75), fo.mul(smoothstep(-.02, .01, dep)))); }); void max; // only where it is shallow
     return vec4(sane(throughAir(col, P)), 1);
   })();
