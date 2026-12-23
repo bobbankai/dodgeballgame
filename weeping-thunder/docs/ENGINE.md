@@ -26,6 +26,8 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
   lies behind what it surrounds (`behind`): where cloth folds over, it would come out in front and stain the coat black.
 - **Light** (`lit.ts`): one model for everything. Lamps are baked per vertex; the nearest few are live. Flashes pass a knee, so
   a bolt never bleaches snow or cloth.
+- **Lightning** (`Bolt` in `fx.ts`): the line is broken by halving, always in proportion to the piece it breaks, and forks grow out of its joints. It thins to a
+  point at both ends, is pinched where it turns, and stays between two breadths: near the eye it would be a plank, far away a row of dots. Its lamp sits on it.
 - **Occlusion** reads the normal in the g-buffer. `gbuf(vec2(0), ...)` means "faces the eye": right for hair, sparks and
   blades, wrong for anything flat, which then darkens itself by half towards the bottom of the picture. Water gives its true
   upward normal. Foliage takes only part of it (`pipeline.ts`), because blades shade each other everywhere.
@@ -152,7 +154,11 @@ A new one is shown first; after that they take turns.
 - Shots are given from where he and they stand (`view`, `versus`, `round`): metres to his left, up, and ahead. `up:` is the same moment composed
   for an upright screen; without one the wide shot is used as it is. Look at both, with the black bars, which hide a fifth of the height:
   `film.cjs w=852 h=393 hud=1` and `film.cjs w=390 h=844 hud=1`. At its end it names the cuts in which his eyes are out of sight (close-ups of hands are meant).
-- `view` turns the camera until neither wall, tree nor person stands before him (`hides`).
+- `view` turns the camera until neither wall, tree nor person stands before him (`hides`). A shot that looks *past* him needs `by:` him: it then turns
+  about him, and in a narrow place the eye comes nearer to him instead of being pushed past him, out of the picture. What else must stay in
+  the picture goes in `has:`. Films start wherever the player stands, so try them from many places: `cover.cjs`.
+- Roofs: under one, the two that go high up wait their turn (`next`); from beneath eaves they move to the nearest open sky (`airy`); a shot from high
+  above (`above`) comes down below the roof when there is one within reach. The snow station (`l3`, `f2`) is where to look at all this.
 - When a great one has stopped fighting and waits to be heard (`player.waits`), the ring does not glow, and its button listens like the others.
 - "Flashing light: Soft" in the settings leaves out the black and white pictures of the blow.
 - "Special moves" on the title (`flow.practice`) is a street where the ring is always full; pausing there lists all five.
@@ -221,6 +227,7 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/film.cjs out=v/r.jpg art=dragon` | A great Form as a contact sheet, anywhere and against anyone (`place= at= mood= boss=`), whole, `short=1` or `skip=1.5` |
 | `tools/check/strip.cjs out=v/s.png clips=w_iai,w_draw` | One row of pictures per clip: the quickest way to judge a move |
 | `tools/check/fx.cjs out=v/f.jpg js=<file>` | A contact sheet of effects staged by a small script |
+| `tools/check/cover.cjs out=v/c place=l1` | The great Forms from random places in every fight: the shots in which something stands before him |
 | `tools/check/practice.cjs out=v/p` | The practice street as somebody would use it, with touch or keys |
 | `tools/check/same.cjs out=v/d` | An old copy of the game against this one, dot by dot, in twelve places (`scenes.cjs`), also in the middle of a film |
 | `tools/check/twins.cjs a=v/old b=v/new out=v/t.jpg` | Every line of the story as two copies show it (`heads.cjs all=1`), old beside new: has a scene lost something? |
