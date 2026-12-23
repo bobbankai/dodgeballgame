@@ -365,6 +365,7 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/side.cjs out=v/s who=husk what=fall` | Films a body from the side: thrown and getting up (`fall`), guard broken (`break`), or any clip by name |
 | `tools/check/ui.cjs out=v/ui` | Measures every on-screen piece at five phone sizes and lists overlaps |
 | `tools/check/phone.cjs out=v/ph` | The real page in real time: touch, sound, hiding, turning |
+| `tools/check/alarm.cjs [places=l3b:sea] [gone=1]` | Does the game's own look at its picture (`render/trust.ts`) ever cry wolf? It looks round in many places of every map. A false alarm loads the page again in the middle of a fight, so it must end with "0 false"; `gone=1` takes the walls away and counts how often that is noticed. Open roofs, things that swing and twigs thinner than a dot are not held against the picture |
 | `tools/check/webkit.sh build <dir>`, `run <dir> <files>` | Safari's own shader compiler, built here: does an iPhone take every shader of a `phone=1` run? |
 | `tools/check/reach.cjs` | Can every goal be walked to? |
 | `tools/check/film.cjs out=v/r.jpg art=dragon` | A great Form as a contact sheet, anywhere and against anyone (`place= at= mood= boss=`), whole, `short=1` or `skip=1.5` |

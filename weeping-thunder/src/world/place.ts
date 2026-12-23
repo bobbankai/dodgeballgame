@@ -97,17 +97,17 @@ export class Place {
   private near = new THREE.Vector3();
   /** What stands far away is drawn with fewer triangles: for every piece the lightest version that is out by no more than `out` (what one metre away may be off by), or by no more than `out` anywhere, where a picture has no eye point (a shadow map). */
   lighten(eye: THREE.Vector3 | null, out: number) { for (const p of this.pieces) { const d = eye ? p.box.distanceToPoint(this.near.copy(eye).sub(p.by.position)) * out : out; let k = 0; while (k < 4 && FAR[k] <= d) k++; p.g.setDrawRange(p.v[k * 2], p.v[k * 2 + 1]); } }
-  /** How far along a line the first thing of this place stands, and what it is painted with, worked out from its shapes. Leaves do not count, one sees through them. Only for checking a picture (`render/trust.ts`): far too slow for the game. */
-  meet(o: THREE.Vector3, d: THREE.Vector3, max: number): [number, string] | null {
-    const O = new THREE.Vector3(), D = new THREE.Vector3(), M = new THREE.Matrix4(), ray = new THREE.Ray(), q = new THREE.Vector3(); let best = max, name = '';
+  /** How far along a line the first thing of this place stands, what it is painted with, and how much of it the wind can move (0…1), worked out from its shapes. Leaves do not count, one sees through them. Only for checking a picture (`render/trust.ts`): far too slow for the game. */
+  meet(o: THREE.Vector3, d: THREE.Vector3, max: number): [number, string, number] | null {
+    const O = new THREE.Vector3(), D = new THREE.Vector3(), M = new THREE.Matrix4(), ray = new THREE.Ray(), q = new THREE.Vector3(); let best = max, name = '', loose = 0;
     for (const p of this.pieces) {
       if (p.m.name === 'leaf' || !p.by.visible || !p.m.visible || MOVES.has(p.by.name)) continue; ray.origin.copy(o).sub(p.by.position); ray.direction.copy(d); if (!p.box.containsPoint(ray.origin) && (!ray.intersectBox(p.box, q) || q.distanceTo(ray.origin) > best)) continue;
       M.copy(p.m.matrixWorld).invert(); O.copy(o).applyMatrix4(M); D.copy(o).add(d).applyMatrix4(M).sub(O); const I = p.g.index!.array, A = p.g.getAttribute('position'), X = A.array, s = A.itemSize, k = A.normalized ? 1 / 32767 : 1, two = (p.m.material as THREE.Material).side === THREE.DoubleSide, { x: ox, y: oy, z: oz } = O, { x: dx, y: dy, z: dz } = D;
       for (let i = p.v[0], e = i + p.v[1]; i < e; i += 3) {
         const a = I[i] * s, b = I[i + 1] * s, c = I[i + 2] * s, ax = X[a] * k, ay = X[a + 1] * k, az = X[a + 2] * k, ux = X[b] * k - ax, uy = X[b + 1] * k - ay, uz = X[b + 2] * k - az, vx = X[c] * k - ax, vy = X[c + 1] * k - ay, vz = X[c + 2] * k - az, px = dy * vz - dz * vy, py = dz * vx - dx * vz, pz = dx * vy - dy * vx, det = ux * px + uy * py + uz * pz; if (two ? det === 0 : det <= 0) continue;
-        const tx = ox - ax, ty = oy - ay, tz = oz - az, u = (tx * px + ty * py + tz * pz) / det; if (u < 0 || u > 1) continue; const qx = ty * uz - tz * uy, qy = tz * ux - tx * uz, qz = tx * uy - ty * ux, v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) continue; const t = (vx * qx + vy * qy + vz * qz) / det; if (t > .1 && t < best) { best = t; name = p.m.name; }
+        const tx = ox - ax, ty = oy - ay, tz = oz - az, u = (tx * px + ty * py + tz * pz) / det; if (u < 0 || u > 1) continue; const qx = ty * uz - tz * uy, qy = tz * ux - tx * uz, qz = tx * uy - ty * ux, v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) continue; const t = (vx * qx + vy * qy + vz * qz) / det; if (t > .1 && t < best) { best = t; name = p.m.name; loose = s > 3 ? Math.max(X[a + 3], X[b + 3], X[c + 3]) * k : 0; }
       }
-    } return name ? [best, name] : null;
+    } return name ? [best, name, loose] : null;
   }
   /** Fewer blades, evenly. */
   thin(k: number) { for (const g of this.grass) g.share(k); }
