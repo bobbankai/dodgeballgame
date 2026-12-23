@@ -1,0 +1,12 @@
+{
+  "down1": {"a": "stand", "b": "kneel1", "t": 2.2, "say": "A person walks forward and kneels down on one knee."},
+  "up1": {"a": "kneel1", "b": "stand", "t": 2.1, "say": "A person stands up slowly from kneeling on one knee."},
+  "down2": {"a": "stand", "b": "kneel2", "t": 2.6, "say": "A person falls to the knees in exhaustion and stays there with the head hanging."},
+  "up2": {"a": "kneel2", "b": "stand", "t": 2.7, "say": "A person stands up slowly from kneeling on one knee."},
+  "listen1": {"a": "stand", "b": "stand", "t": 5.4, "say": "A person listens to someone, nodding slightly from time to time."},
+  "listen2": {"a": "stand", "b": "stand", "t": 5.8, "say": "A person listens to someone, looks down for a moment and then looks up again."},
+  "listen3": {"a": "front", "b": "front", "t": 5.4, "say": "A woman listens with her head tilted, shifting her weight."},
+  "listen4": {"a": "girl", "b": "girl", "t": 5.2, "say": "A little girl listens curiously, rocking on her heels."},
+  "listen5": {"a": "kneel2", "b": "kneel2", "t": 5.0, "say": "A person kneeling on both knees listens and slowly lifts the head."},
+  "listen6": {"a": "cross", "b": "cross", "t": 5.4, "say": "A person listens to someone, looks down for a moment and then looks up again."}
+}

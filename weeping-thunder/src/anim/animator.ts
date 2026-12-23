@@ -2,8 +2,8 @@
 import * as THREE from 'three/webgpu';
 import { grab, grabJson } from '../core/net';
 export const NB = 22;
-/** `c`: how shut the left and the right hand are, and how straight each first finger stays. `rest`: neck and head as they are when nothing is acted (a look is laid under what the head does then). `low`: not on its feet. */
-export type Clip = { name: string; n: number; fps: number; dur: number; loop: boolean; p: Float32Array; q: Int16Array; c: Uint8Array; ev: any; rest?: Float32Array; low?: boolean; sp?: number };
+/** `c`: how shut the left and the right hand are, and how straight each first finger stays. `rest`: neck and head as they are when nothing is acted (a look is laid under what the head does then). `low`: not on its feet. `to`: a way into another resting pose, and which. */
+export type Clip = { name: string; n: number; fps: number; dur: number; loop: boolean; p: Float32Array; q: Int16Array; c: Uint8Array; ev: any; rest?: Float32Array; low?: boolean; sp?: number; to?: string };
 export const CLIPS: Record<string, Clip> = {}; export let BONES: string[] = []; export let HIP = 1;
 export const BI: Record<string, number> = {};
 let loading: Promise<void> | null = null;

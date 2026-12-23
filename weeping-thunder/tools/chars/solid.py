@@ -1,6 +1,7 @@
 """Sorts the triangles of every figure: first those without a hole that carry an outline, then those without one, last those whose picture has holes in it (lashes, frayed
 hems, the tips of hair). A phone's chip works out only the nearest of several solid layers, but every layer that might have a hole. So the game draws the solid part with a
-shader that never lets anything through, and only the last few hundred triangles with one that asks. The counts go into the primitive's `extras`.
+shader that never lets anything through, and only the last few hundred triangles with one that asks. The counts go into the primitive's `extras`;
+`charm` = how many at the end of the solid ones are the bell on Kaito's sash, which is left out while he holds it in his hand.
    python3 tools/chars/solid.py            (after cast.py; it may be run twice)"""
 import sys, os, json, struct, io, glob, numpy as np; from PIL import Image
 D = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}; N = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
@@ -24,6 +25,8 @@ def sort(f):
                     q = uv[I[:, 0]] * (1 - a - c) + uv[I[:, 1]] * a + uv[I[:, 2]] * c
                     for dx, dy in ((0, 0), (1.5, 0), (-1.5, 0), (0, 1.5), (0, -1.5)): low = np.minimum(low, A[np.clip((q[:, 1] * h + dy).astype(int), 0, h - 1), np.clip((q[:, 0] * w + dx).astype(int), 0, w - 1)])
             holes = low < 128; ink = (col[I, 1] > .015).any(1); key = np.where(holes, 2, np.where(ink, 0, 1)); order = np.argsort(key, kind='stable'); new = I[order].reshape(-1).astype(t).tobytes(); B[at:at + len(new)] = new
+            if os.path.basename(f) == 'kaito.glb' and m['name'] == 'body': # the last little closed piece
+                P = view(J, B, p['attributes']['POSITION'])[0]; S = I[order][:int((~holes & ink).sum())]; c = P[S[-1]].mean(0); near = np.linalg.norm(P[S].mean(1) - c, axis=1) < .06; k = len(S) - 1 - np.nonzero(~near)[0][-1]; p['extras'] = {**p.get('extras', {}), 'charm': int(k) * 3}; said.append(f'bell {k}')
             p['extras'] = {**p.get('extras', {}), 'solid': int((~holes).sum()) * 3, 'ink': int((~holes & ink).sum()) * 3}; said.append(f"{m['name']} {len(I)}: {int((~holes & ink).sum())} inked, {int((~holes & ~ink).sum())} plain, {int(holes.sum())} with holes")
     j = json.dumps(J, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); open(f, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(j) + len(B)) + struct.pack('<I4s', len(j), b'JSON') + j + struct.pack('<I4s', len(B), b'BIN\0') + bytes(B)); print(os.path.basename(f), '|', ' | '.join(said))
 for f in sys.argv[1:] or sorted(x for x in glob.glob(OUT + '*.glb') if not os.path.basename(x).startswith('_')): sort(f)

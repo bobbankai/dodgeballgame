@@ -17,7 +17,7 @@ export class Ctx {
   use(p: V3, label: string, fn: () => void, r = 2, once = true): Use { const u = { p: p.clone(), r, label, fn, once }; this.uses.push(u); return u; } unuse(u: Use) { const i = this.uses.indexOf(u); if (i >= 0) this.uses.splice(i, 1); }
   /** Wait for somebody to touch it. */
   async touch(p: V3, label: string, r = 2) { let ok = false; const u = this.use(p, label, () => { ok = true; }, r); try { await this.g.until(() => ok); } finally { this.unuse(u); this.hud.use(null); } }
-  clear() { this.uses.length = 0; this.hud.use(null); this.near = null; for (const m of this.marks) m.removeFromParent(); this.marks.length = 0; }
+  clear() { this.ring(false); this.uses.length = 0; this.hud.use(null); this.near = null; for (const m of this.marks) m.removeFromParent(); this.marks.length = 0; }
   // ------------------------------------------------------------------ the world
   async look(l: Look, t = 0) { const g = this.g; if (g.placeName !== l.place) { await g.enter(l.place); g.setDrift(PETAL[l.drift as any] || l.drift || []); this.driftN = String(l.drift || ''); } else if (this.driftN !== String(l.drift || '')) { this.driftN = String(l.drift || ''); g.setDrift(PETAL[l.drift as any] || l.drift || []); } g.setMood(l.mood, t); g.setRain(l.rain ?? 0); tower.value = l.tower ?? 0; eclipse.value = l.eclipse ?? 0; if (l.amb !== undefined) g.audio.ambient(l.amb); if (l.music !== undefined) g.audio.music(l.music); } private driftN = '';
   /** Things that wait along the road: dolls to rest by, letters to read. */
@@ -28,7 +28,7 @@ export class Ctx {
   /** Stand Kaito somewhere, ready. */
   at(m: string, cam = true) { const q = this.g.mark(m), p = this.g.player; p.fig.show(true); p.acting = false; p.control = true; p.reset(q.p.clone(), q.yaw); p.sheath(this.st.unarmed); if (cam) { this.g.cam.set(null); this.g.cam.behind(q.yaw); } }
   /** The bell in his hand, for talking to. */
-  ring(on: boolean) { const f = this.g.player.fig; if (on) { f.hold('L', this.bell); this.bell.userData.hang = -.115; } else f.hold('L', null); }
+  ring(on: boolean) { const f = this.g.player.fig; f.charm(!on); if (on) { f.hold('L', this.bell); this.bell.userData.hang = -.115; } else f.hold('L', null); }
   // ------------------------------------------------------------------ duels
   async duel(n: string, at: string, o: { p: V3; yaw?: number; music: string; col?: number; r?: number; setup?: (b: Boss) => Promise<void> | void; calm?: boolean }) {
     const g = this.g, m = g.mark(at), b = await g.live(makeBoss(g, n), x => x.dispose()); g.audio.music(o.music); b.spawn(o.p); b.arrive = 9; b.ghosty = 0; b.fig.show(true); b.fig.cu.dissolve.value = 0; if (o.yaw !== undefined) b.yaw = o.yaw; b.set('idle'); b.cd = 1.4; b.play(b.idleC, { fade: .01 }); b.sync(1 / 60, 5); g.addFoe(b); await o.setup?.(b); g.setArena(m.p, o.r || m.r || 13, o.col ?? 0x6fb8ff); g.combat = true; this.st.fast = false; this.hud.fight(true); g.player.loose = false; g.player.lock = b; this.hud.meet(NAMES[n], b.title); await g.until(() => b.ended); g.combat = false; g.player.lock = null; g.setArena(null); this.hud.fight(false); this.hud.hint(null); g.audio.music(o.calm === false ? null : 'hush'); return b;

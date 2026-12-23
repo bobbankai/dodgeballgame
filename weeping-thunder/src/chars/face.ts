@@ -39,7 +39,7 @@ export class Face {
   speak(dur: number, sp: Spoken | null, keys: Feelings | null, env: ((t: number) => number) | null) { this.st = 0; this.dur = dur; this.sp = sp; this.env = env; this.keys = keys?.length ? keys : null; if (this.keys) this.set(this.keys[0][0]); if (Math.random() < this.wa[3]) this.avert(rnd(.4, .9)); if (this.bt > .5) this.bt = rnd(.05, .4); }
   hush() { this.sp = null; this.env = null; if (this.keys) { this.set(this.keys[this.keys.length - 1][0]); this.keys = null; } }
   get speaking() { return !!(this.sp || this.env); }
-  private avert(t: number) { this.awayT = t; const s = Math.random() < .5 ? -1 : 1; this.awayTo = [s * rnd(.08, .19), rnd(.05, .13)]; }
+  private avert(t: number) { this.awayT = t; const s = Math.random() < .5 ? -1 : 1; this.awayTo = [s * rnd(.05, .13), rnd(.03, .09)]; }
   blink(slow = 1) { if (this.bk < 0) { this.bk = 0; this.bslow = slow; } }
   update(dt: number) {
     const m = this.m, D = m.morphTargetDictionary, I = m.morphTargetInfluences, x = this.x, v = this.v, to = this.to, w = this.wa, cu = this.cu; this.time += dt; const T = this.time, L = this.life, S = this.seed;

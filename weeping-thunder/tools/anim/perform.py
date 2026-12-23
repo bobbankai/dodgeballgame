@@ -10,6 +10,8 @@ from faces import acting
 HERE = os.path.dirname(os.path.abspath(__file__)); PUB = os.path.join(HERE, '../../public'); HZ = 15
 # resting pose: (made from, first frame, last frame, off its feet, hands). The frames before the first are how it got there.
 POSES = json.load(open(os.path.join(HERE, 'poses.json')))
+# what leads from one resting pose to another (kneeling down, getting up), and what somebody does who listens
+MOVES = json.load(open(os.path.join(HERE, 'moves.json')))
 CHAP = lambda i: {'a': '1', 'b': '2', 'c': '3', 'd': '4', 'e': '5', 'f': '5'}[i[1] if i[0] == 'm' else i[0]]
 
 
@@ -50,10 +52,13 @@ def sway(c, k):
     F = len(c['q']); n = int(k * F); t = (F - 1) * (1 - np.cos(2 * np.pi * np.arange(n + 1) / n)) / 2; i = np.minimum(t.astype(int), F - 2); u = (t - i)[:, None]; return {**c, 'q': nrm(slerp(c['q'][i], c['q'][i + 1], np.repeat(u, 22, 1))), 'p': c['p'][i] * (1 - u) + c['p'][i + 1] * u, 'fps': 30}
 
 
-def pin(src, pose, frames):
-    """First and last picture are the resting pose, exactly."""
-    P = POSES[pose]; z = np.load(f"{src}/{P['from']}.npz"); i = P['a']; L = z['local_rot_mats'][i].copy(); G = z['global_rot_mats'][i]; a, x = tip(G[6], P.get('down', 3)); n1, n2, h = (rot(x, a * u) @ G[j] for u, j in ((1 / 3, 4), (2 / 3, 5), (1, 6))); L[4], L[5], L[6] = G[3].T @ n1, n1.T @ n2, n2.T @ h; r = aa(L); t = z['root_positions'][i].copy(); s = z['smooth_root_pos'][i].copy(); t[[0, 2]] -= s[[0, 2]]
-    return [dict(type='fullbody', frame_indices=[0, frames - 1], local_joints_rot=[r.round(5).tolist()] * 2, root_positions=[t.round(5).tolist()] * 2, smooth_root_2d=[[0., 0.]] * 2)]
+def pin(src, pose, frames, last=None):
+    """First and last picture are the resting pose, exactly (or the last one another: `last`)."""
+    k = [still(src, p) for p in (pose, last or pose)]; return [dict(type='fullbody', frame_indices=[0, frames - 1], local_joints_rot=[a[0] for a in k], root_positions=[a[1] for a in k], smooth_root_2d=[[0., 0.]] * 2)]
+
+
+def still(src, pose):
+    P = POSES[pose]; z = np.load(f"{src}/{P['from']}.npz"); i = P['a']; L = z['local_rot_mats'][i].copy(); G = z['global_rot_mats'][i]; a, x = tip(G[6], P.get('down', 3)); n1, n2, h = (rot(x, a * u) @ G[j] for u, j in ((1 / 3, 4), (2 / 3, 5), (1, 6))); L[4], L[5], L[6] = G[3].T @ n1, n1.T @ n2, n2.T @ h; r = aa(L); t = z['root_positions'][i].copy(); s = z['smooth_root_pos'][i].copy(); t[[0, 2]] -= s[[0, 2]]; return r.round(5).tolist(), t.round(5).tolist()
 
 
 def seconds(id, D): return min(9.9, max(2.4, D.get(id, 3) + .55))
@@ -65,6 +70,9 @@ def jobs(src, out, ids=None):
         if ids and i not in ids: continue
         if pose not in POSES: print('no pose', pose, i); continue
         t = seconds(i, D); n = int(round(t * 30)); J.append(dict(id='v_' + i, prompt=body, t=n / 30, seed=int.from_bytes(i.encode(), 'little') % 9973, cons=pin(src, pose, n)))
+    for i, m in MOVES.items():
+        if ids and 'm_' + i not in ids: continue
+        n = int(round(m['t'] * 30)); J.append(dict(id='m_' + i, prompt=m['say'], t=n / 30, seed=m.get('seed', 5), cons=pin(src, m['a'], n, m['b'])))
     json.dump(J, open(out, 'w')); print(len(J), 'motions,', round(sum(j['t'] for j in J)), 's')
 
 
@@ -96,6 +104,13 @@ def rows(c, half=2):
     b = np.zeros(n, dtype=[('p', '<i2', 3), ('q', '<i2', (22, 3)), ('c', 'u1', 4)]); b['p'] = np.round(np.clip(p, -7.9, 7.9) * 4096); b['q'] = np.round(q[..., :3] * 32767); b['c'] = np.round(np.clip(h, 0, 1) * 255); return b.tobytes(), n
 
 
+def join(c, a, b, m=7):
+    """The pins hold to a hair; the last hair is taken here."""
+    u = 1 - smooth(0, 1, np.arange(m) / (m - 1))
+    for z, ix in ((a, np.arange(m)), (b, len(c['q']) - 1 - np.arange(m))): q0 = np.broadcast_to(z['q'][0], c['q'][ix].shape); q0 = q0 * np.where((q0 * c['q'][ix]).sum(-1, keepdims=True) < 0, -1, 1); c['q'][ix] = slerp(c['q'][ix], q0, np.repeat(u[:, None], 22, 1)); c['p'][ix] = c['p'][ix] * (1 - u[:, None]) + z['p'][0] * u[:, None]
+    return c
+
+
 def pack(src):
     A = acting(); D = spoken(); P = {k: (bytearray(), {}) for k in ('rest', '1', '2', '3', '4', '5')}; lines = {}; rest = {}
     def add(k, name, c, **o): b, n = rows(c); B, R = P[k]; R[name] = dict(o=len(B), n=n, d=round(o.pop('d', c['dur']), 3), **o); B.extend(b)
@@ -105,12 +120,14 @@ def pack(src):
         c = retarget(pack_source(f))
         if 'walk' in o: c = walk(c); r = np.median(c['q'][:, 4:6], 0); r /= np.linalg.norm(r, axis=1, keepdims=True); add('rest', 'q_' + n, c, l=1, r=r.round(4).reshape(-1).tolist(), v=round(c['v'], 3)); print(n, 'walks', round(c['v'], 2), 'm/s', round(c['dur'], 2), 's'); continue
         a, b = o['a'], o.get('b', len(c['q'])); c = {**c, 'q': c['q'][a:b], 'p': c['p'][a:b] - c['p'][a] * [1, 0, 1]}; c = sway(upright(c, o), o['sway']) if o.get('sway') else close(upright(c, o), 24); c['dur'] = (len(c['q']) - 1) / 30; g = o.get('hands', .34); c['curl'] = np.tile([g, g, 0, 0], (len(c['q']), 1)); rest[n] = c; r = c['q'][0, 4:6].round(4).reshape(-1).tolist(); add('rest', 'q_' + n, c, l=1, r=r, **({'low': 1} if o.get('low') else {}))
+    for n, o in MOVES.items():
+        p = f'{src}/m_{n}.npz'
+        if not os.path.exists(p) or o['a'] not in rest or o['b'] not in rest: print('missing move', n); continue
+        a, b = rest[o['a']], rest[o['b']]; c = join(retarget(pack_source(p)), a, b); c['dur'] = (len(c['q']) - 1) / 30; g, h = (POSES[o[k]].get('hands', .34) for k in 'ab'); c['curl'] = hands(c, o['say'], (g + h) / 2); add('rest', 'q_' + n, c, r=b['q'][0, 4:6].round(4).reshape(-1).tolist(), to='q_' + o['b'], **({'low': 1} if POSES[o['a']].get('low') or POSES[o['b']].get('low') else {}))
     for i, (pose, f, body) in A.items():
         lines[i] = f"{pose}|{round(D.get(i, 3), 2)}|{','.join(n if not at else f'{n}@{at:g}' for n, at in f)}"; p = f'{src}/v_{i}.npz'
         if not os.path.exists(p) or pose not in rest: continue
-        o = POSES[pose]; c = retarget(pack_source(p)); m = 7; u = 1 - smooth(0, 1, np.arange(m) / (m - 1)); z = rest[pose]
-        for s in (0, 1): # the pins hold to a hair; the last hair is taken here
-            ix = np.arange(m) if not s else len(c['q']) - 1 - np.arange(m); q0 = np.broadcast_to(z['q'][0] , c['q'][ix].shape); q0 = q0 * np.where((q0 * c['q'][ix]).sum(-1, keepdims=True) < 0, -1, 1); c['q'][ix] = slerp(c['q'][ix], q0, np.repeat(u[:, None], 22, 1)); c['p'][ix] = c['p'][ix] * (1 - u[:, None]) + z['p'][0] * u[:, None]
+        o = POSES[pose]; z = rest[pose]; c = join(retarget(pack_source(p)), z, z)
         c['curl'] = hands(c, body, o.get('hands', .34)); add(CHAP(i), 'v_' + i, c, d=D.get(i, 3) + .55 if D.get(i, 3) + .55 >= 2.4 else 2.4, s=pose, r=z['q'][0, 4:6].round(4).reshape(-1).tolist(), **({'low': 1} if o.get('low') else {}))
     for k, (B, R) in P.items():
         if not R: continue
