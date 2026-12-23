@@ -154,10 +154,12 @@ A new one is shown first; after that they take turns.
 - Shots are given from where he and they stand (`view`, `versus`, `round`): metres to his left, up, and ahead. `up:` is the same moment composed
   for an upright screen; without one the wide shot is used as it is. Look at both, with the black bars, which hide a fifth of the height:
   `film.cjs w=852 h=393 hud=1` and `film.cjs w=390 h=844 hud=1`. At its end it names the cuts in which his eyes are out of sight (close-ups of hands are meant).
-- `view` turns the camera until neither wall, tree nor person stands before him (`hides`). A shot that looks *past* him needs `by:` him: it then turns
+- `view` turns the camera until neither wall, tree nor person stands before him (`hides`), and lets it look over what is low. A shot that looks *past* him needs `by:` him: it then turns
   about him, and in a narrow place the eye comes nearer to him instead of being pushed past him, out of the picture. What else must stay in
   the picture goes in `has:`. Films start wherever the player stands, so try them from many places: `cover.cjs`.
-- Roofs: under one, the two that go high up wait their turn (`next`); from beneath eaves they move to the nearest open sky (`airy`); a shot from high
+- What the camera knows: walls and posts from the walk map (cells of 25 cm), leaves from `place.leafy` (leaf *area* per cube; counting corners missed
+  the long cards of the firs), people from where they stand. At a cut, whoever is in the way steps aside (`aside`).
+- Roofs: under one, the two that go high up wait their turn (`next`); from beneath eaves or branches they move to the nearest open sky (`airy`); a shot from high
   above (`above`) comes down below the roof when there is one within reach. The snow station (`l3`, `f2`) is where to look at all this.
 - When a great one has stopped fighting and waits to be heard (`player.waits`), the ring does not glow, and its button listens like the others.
 - "Flashing light: Soft" in the settings leaves out the black and white pictures of the blow.
