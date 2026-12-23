@@ -150,7 +150,10 @@ A new one is shown first; after that they take turns.
 - The world stands still meanwhile (`g.freeze`, `g.still`), and nobody is moved who is not part of it. **Whatever a film touches is put back in
   `clear()`**, because a scene, a defeat or the player can end it at any instant: time, light, sky, lens, sword, whoever hangs in the air.
 - Shots are given from where he and they stand (`view`, `versus`, `round`): metres to his left, up, and ahead. `up:` is the same moment composed
-  for an upright screen; without one the wide shot is used as it is. Look at both: `film.cjs w=640 h=360` and `film.cjs w=390 h=844 hud=1`.
+  for an upright screen; without one the wide shot is used as it is. Look at both, with the black bars, which hide a fifth of the height:
+  `film.cjs w=852 h=393 hud=1` and `film.cjs w=390 h=844 hud=1`. At its end it names the cuts in which his eyes are out of sight (close-ups of hands are meant).
+- `view` turns the camera until neither wall, tree nor person stands before him (`hides`).
+- When a great one has stopped fighting and waits to be heard (`player.waits`), the ring does not glow, and its button listens like the others.
 - "Flashing light: Soft" in the settings leaves out the black and white pictures of the blow.
 - "Special moves" on the title (`flow.practice`) is a street where the ring is always full; pausing there lists all five.
 - Their sounds (`art.bin`) load after the title, so they never hold up the start.
