@@ -53,3 +53,32 @@ export class Weight {
   /** Where an ankle should be, in the body's own space. */
   private goal(l: Leg, c: number, S: number, s: number, o: THREE.Vector3) { const w = this.w; o.copy(l.An).sub(l.Ba); if (l.oy) { q0.setFromAxisAngle(UP, l.oy * w); o.applyQuaternion(q0); } o.add(l.Ba); o.x += (l.ox * c - l.oz * S) / s * w; o.z += (l.ox * S + l.oz * c) / s * w; o.y += (l.gh / s + (l.step < 1 ? Math.sin(Math.PI * l.step) * .055 : 0)) * w; return o; }
 }
+const ST = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, AXZ = new THREE.Vector3(0, 0, 1), PR = V(), PS = V(), P7 = V(), O = V(), A = V(), AL = V(), PL = V(), G = V(), W = V(), WR = V(), E1 = V(), E2 = V(), Q6 = Q(), QR = Q(), Q9 = Q(), Q13 = Q(), I = Q(), qa = Q(), qb = Q();
+/** Two hands on one hilt. The clips bring the left hand to the grip, but never quite: here it takes hold of it, wherever the blow has come near enough, and lets go again when the arm leaves.
+ *  Where the arm is too short the shoulder comes forward, and what is still missing the sword gives by coming a little nearer. */
+export class Hilt {
+  w = 0; constructor(private B: THREE.Bone[], private R: THREE.Object3D, private L: THREE.Object3D) {}
+  /** `lo`, `hi`: where along the hilt the lower hand may close (metres from the upper one), `shut`: how closed the left hand is. After the pose is on the bones, before their matrices are built. */
+  update(dt: number, lo: number, hi: number, shut: number) {
+    const B = this.B; let want = 0; if (shut > .4) {
+      // both arms as seen from the breastbone
+      QR.copy(B[10].quaternion); PS.copy(B[11].position).applyQuaternion(QR).add(B[10].position); Q13.copy(QR).multiply(B[11].quaternion); PR.copy(B[12].position).applyQuaternion(Q13).add(PS); Q13.multiply(B[12].quaternion); PR.add(E1.copy(B[13].position).applyQuaternion(Q13)); Q13.multiply(B[13].quaternion); O.copy(this.R.position).applyQuaternion(Q13).add(PR); A.copy(AXZ).applyQuaternion(Q13);
+      Q6.copy(B[6].quaternion); P7.copy(B[7].position).applyQuaternion(Q6).add(B[6].position); Q9.copy(Q6).multiply(B[7].quaternion); W.copy(B[8].position).applyQuaternion(Q9).add(P7); Q9.multiply(B[8].quaternion); W.add(E1.copy(B[9].position).applyQuaternion(Q9)); Q9.multiply(B[9].quaternion); AL.copy(AXZ).applyQuaternion(Q9); PL.copy(this.L.position).applyQuaternion(Q9).add(W);
+      const k = clamp(G.copy(PL).sub(O).dot(A), lo, hi); G.copy(O).addScaledVector(A, k); want = ST(.4, .7, shut) * (1 - ST(.10, .17, G.distanceTo(PL))) * ST(.62, .88, AL.dot(A));
+    }
+    this.w = damp(this.w, want, want > this.w ? 22 : 16, dt); const w = this.w; if (w < .01 || shut <= .4) return;
+    I.identity().slerp(qa.setFromUnitVectors(AL, A), w); Q9.premultiply(I); W.copy(PL).lerp(G, w).sub(E1.copy(this.L.position).applyQuaternion(Q9)); const full = B[8].position.length() + B[9].position.length();
+    if (W.distanceTo(P7) > full * .985) { // the shoulder follows the arm
+      const C = B[6].position; E1.copy(P7).sub(C); E2.copy(W).sub(C); const r = E1.length(), M = E2.length(), f0 = E1.angleTo(E2), f1 = Math.acos(clamp((M * M + r * r - (full * .985) ** 2) / (2 * M * r), -1, 1)); if (f0 > f1) { qa.setFromAxisAngle(E1.cross(E2).normalize(), Math.min(.42, f0 - f1) * w); Q6.premultiply(qa); B[6].quaternion.copy(Q6); P7.copy(B[7].position).applyQuaternion(Q6).add(C); }
+      const left = W.distanceTo(P7) - full * .997; if (left > 0) { E1.copy(P7).sub(W).normalize().multiplyScalar(Math.min(left, .07)); W.add(E1); this.arm(11, QR, PS, WR.copy(PR).add(E1), Q13); }
+    }
+    this.arm(7, Q6, P7, W, Q9);
+  }
+  /** One arm: its wrist to `to`, its hand turned as `hand`; the elbow keeps bending the way it bent. `turn`, `from`: the shoulder blade and the joint it carries. */
+  private arm(u: number, turn: THREE.Quaternion, from: THREE.Vector3, to: THREE.Vector3, hand: THREE.Quaternion) {
+    const B = this.B, a = B[u + 1].position.length(), b = B[u + 2].position.length(); qa.copy(turn).multiply(B[u].quaternion); E1.copy(B[u + 1].position).applyQuaternion(qa).add(from); qb.copy(qa).multiply(B[u + 1].quaternion); E2.copy(B[u + 2].position).applyQuaternion(qb).add(E1); n.copy(to).sub(from); const D = clamp(n.length(), Math.abs(a - b) + .02, (a + b) * .998); n.normalize();
+    t0.copy(E2).sub(from).normalize(); p.copy(E1).sub(from); p.addScaledVector(t0, -p.dot(t0)); if (p.lengthSq() < 2e-5) p.set(0, -1, 0); q0.setFromUnitVectors(t0, n); p.applyQuaternion(q0); p.addScaledVector(n, -p.dot(n)).normalize(); const c = clamp((a * a + D * D - b * b) / (2 * a * D), -1, 1); k2.copy(from).addScaledVector(n, a * c).addScaledVector(p, a * Math.sqrt(1 - c * c)); a2.copy(from).addScaledVector(n, D);
+    t0.copy(E1).sub(from).normalize(); t1.copy(k2).sub(from).normalize(); qa.premultiply(q0.setFromUnitVectors(t0, t1)); t0.copy(E2).sub(E1).normalize(); t1.copy(a2).sub(k2).normalize(); qb.premultiply(q0.setFromUnitVectors(t0, t1));
+    B[u].quaternion.copy(q1.copy(turn).invert()).multiply(qa); B[u + 1].quaternion.copy(qa.invert()).multiply(qb); B[u + 2].quaternion.copy(qb.invert()).multiply(hand);
+  }
+}
