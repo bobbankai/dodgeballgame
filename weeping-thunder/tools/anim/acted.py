@@ -13,7 +13,9 @@ palmO = np.array([.075, -.012, .008])
 
 def pack_source(npz):
     """What is needed of a generated motion: 26 joints, their turns and places (int16)."""
-    z = np.load(npz) if isinstance(npz, str) else npz; G = z['global_rot_mats'][:, PICK]; P = z['posed_joints'][:, PICK]; q = qmat(G)
+    z = np.load(npz) if isinstance(npz, str) else npz
+    if 'q' in z: return dict(z)  # packed already (cmu.py)
+    G = z['global_rot_mats'][:, PICK]; P = z['posed_joints'][:, PICK]; q = qmat(G)
     return dict(q=np.round(q * 32767).astype(np.int16), p=np.round(P * 4096).astype(np.int16), c=np.packbits(z['foot_contacts'][:, :4].astype(bool), axis=1) if 'foot_contacts' in z else np.zeros((len(G), 1), np.uint8))
 
 

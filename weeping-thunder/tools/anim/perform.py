@@ -53,8 +53,8 @@ def sway(c, k):
 
 
 def pin(src, pose, frames, last=None):
-    """First and last picture are the resting pose, exactly (or the last one another: `last`)."""
-    k = [still(src, p) for p in (pose, last or pose)]; return [dict(type='fullbody', frame_indices=[0, frames - 1], local_joints_rot=[a[0] for a in k], root_positions=[a[1] for a in k], smooth_root_2d=[[0., 0.]] * 2)]
+    """First and last picture are the resting pose, exactly (or the last one another: `last`; or free: `last` is '')."""
+    k = [still(src, p) for p in ((pose,) if last == '' else (pose, last or pose))]; return [dict(type='fullbody', frame_indices=[0, frames - 1][:len(k)], local_joints_rot=[a[0] for a in k], root_positions=[a[1] for a in k], smooth_root_2d=[[0., 0.]] * len(k))]
 
 
 def still(src, pose):
@@ -71,8 +71,8 @@ def jobs(src, out, ids=None):
         if pose not in POSES: print('no pose', pose, i); continue
         t = seconds(i, D); n = int(round(t * 30)); J.append(dict(id='v_' + i, prompt=body, t=n / 30, seed=int.from_bytes(i.encode(), 'little') % 9973, cons=pin(src, pose, n)))
     for i, m in MOVES.items():
-        if ids and 'm_' + i not in ids: continue
-        n = int(round(m['t'] * 30)); J.append(dict(id='m_' + i, prompt=m['say'], t=n / 30, seed=m.get('seed', 5), cons=pin(src, m['a'], n, m['b'])))
+        if ids and 'm_' + i not in ids or 'parts' in m or 'from' in m: continue
+        n = int(round(m['t'] * 30)); J.append(dict(id='m_' + i, prompt=m['say'], t=n / 30, seed=m.get('seed', 5), cons=pin(src, m['a'], n, m.get('b', ''))))
     json.dump(J, open(out, 'w')); print(len(J), 'motions,', round(sum(j['t'] for j in J)), 's')
 
 
@@ -107,8 +107,27 @@ def rows(c, half=2):
 def join(c, a, b, m=7):
     """The pins hold to a hair; the last hair is taken here."""
     u = 1 - smooth(0, 1, np.arange(m) / (m - 1))
-    for z, ix in ((a, np.arange(m)), (b, len(c['q']) - 1 - np.arange(m))): q0 = np.broadcast_to(z['q'][0], c['q'][ix].shape); q0 = q0 * np.where((q0 * c['q'][ix]).sum(-1, keepdims=True) < 0, -1, 1); c['q'][ix] = slerp(c['q'][ix], q0, np.repeat(u[:, None], 22, 1)); c['p'][ix] = c['p'][ix] * (1 - u[:, None]) + z['p'][0] * u[:, None]
+    for z, ix in ((a, np.arange(m)), (b, len(c['q']) - 1 - np.arange(m))):
+        if z is None: continue
+        q0 = np.broadcast_to(z['q'][0], c['q'][ix].shape); q0 = q0 * np.where((q0 * c['q'][ix]).sum(-1, keepdims=True) < 0, -1, 1); c['q'][ix] = slerp(c['q'][ix], q0, np.repeat(u[:, None], 22, 1)); c['p'][ix] = c['p'][ix] * (1 - u[:, None]) + z['p'][0] * u[:, None]
     return c
+
+
+def about(q0, p, a):
+    """A whole motion turned by angle `a` about the upright axis."""
+    r = np.array([0, np.sin(a / 2), 0, np.cos(a / 2)]); r = np.broadcast_to(r, q0.shape); return qm(r, q0), qr(r, p)
+
+
+def splice(src, parts, m=.7):
+    """Several stretches of recorded motion in one: [file, from second, to second]. Each goes on where, and facing where, the one before it was;
+    what is left over of turning and travelling at the end is taken back while the body turns and travels anyway."""
+    heading = lambda q: np.unwrap(np.arctan2(qr(q[:, 0], Z)[:, 0], qr(q[:, 0], Z)[:, 2])); Q = P = None; m = int(m * 30)
+    for f, a, b in parts:
+        c = retarget(pack_source(f"{src}/{f}.npz")); q, p = c['q'][int(a * 30):int(b * 30) + 1].copy(), c['p'][int(a * 30):int(b * 30) + 1].copy(); p[:, [0, 2]] -= p[0, [0, 2]]
+        if Q is None: q[:, 0], p = about(q[:, 0], p, -heading(q)[0]); Q, P = q, p; continue
+        h = m // 2; q[:, 0], p = about(q[:, 0], p, heading(Q)[-m + h] - heading(q)[h]); p[:, [0, 2]] += P[-m + h, [0, 2]] - p[h, [0, 2]]; u = smooth(0, 1, np.arange(m) / (m - 1)); q[:m] *= np.sign((Q[-m:] * q[:m]).sum(-1, keepdims=True)); Q = np.concatenate([Q[:-m], slerp(Q[-m:], q[:m], np.repeat(u[:, None], 22, 1)), q[m:]]); P = np.concatenate([P[:-m], P[-m:] * (1 - u[:, None]) + p[:m] * u[:, None], p[m:]])
+    y = heading(Q); left = (y[-1] + np.pi) % (2 * np.pi) - np.pi; w = np.abs(np.gradient(soften(y[:, None], 4)[:, 0])) ** 1.5; w = np.cumsum(w) / w.sum(); a = -left * w; r = np.zeros((len(Q), 4)); r[:, 1], r[:, 3] = np.sin(a / 2), np.cos(a / 2); Q[:, 0] = qm(r, Q[:, 0])
+    v = np.linalg.norm(np.gradient(soften(P[:, [0, 2]], 4), axis=0), axis=1); v = np.cumsum(v) / v.sum(); P[:, [0, 2]] -= P[-1, [0, 2]] * v[:, None]; return dict(q=nrm(cont(Q)), p=P, fps=30, loop=False)
 
 
 def pack(src):
@@ -121,9 +140,10 @@ def pack(src):
         if 'walk' in o: c = walk(c); r = np.median(c['q'][:, 4:6], 0); r /= np.linalg.norm(r, axis=1, keepdims=True); add('rest', 'q_' + n, c, l=1, r=r.round(4).reshape(-1).tolist(), v=round(c['v'], 3)); print(n, 'walks', round(c['v'], 2), 'm/s', round(c['dur'], 2), 's'); continue
         a, b = o['a'], o.get('b', len(c['q'])); c = {**c, 'q': c['q'][a:b], 'p': c['p'][a:b] - c['p'][a] * [1, 0, 1]}; c = sway(upright(c, o), o['sway']) if o.get('sway') else close(upright(c, o), 24); c['dur'] = (len(c['q']) - 1) / 30; g = o.get('hands', .34); c['curl'] = np.tile([g, g, 0, 0], (len(c['q']), 1)); rest[n] = c; r = c['q'][0, 4:6].round(4).reshape(-1).tolist(); add('rest', 'q_' + n, c, l=1, r=r, **({'low': 1} if o.get('low') else {}))
     for n, o in MOVES.items():
-        p = f"{src}/{o.get('from', 'm_' + n)}.npz"
-        if not os.path.exists(p) or o['a'] not in rest or o['b'] not in rest: print('missing move', n); continue
-        a, b = rest[o['a']], rest[o['b']]; c = retarget(pack_source(p)); F = o.get('cut', len(c['q'])); c = join({**c, 'q': c['q'][:F], 'p': c['p'][:F]}, a, b, *([18] if o.get('soft') else [])); c['dur'] = (len(c['q']) - 1) / 30; g, h = (POSES[o[k]].get('hands', .34) for k in 'ab'); c['curl'] = hands(c, o['say'], (g + h) / 2); add('rest', 'q_' + n, c, r=b['q'][0, 4:6].round(4).reshape(-1).tolist(), to='q_' + o['b'], **({'low': 1} if POSES[o['a']].get('low') or POSES[o['b']].get('low') else {}))
+        p = f"{src}/{o['parts'][0][0] if 'parts' in o else o.get('from', 'm_' + n)}.npz"
+        if not os.path.exists(p) or o['a'] not in rest or o.get('b', o['a']) not in rest: print('missing move', n); continue
+        B = o.get('b'); a, b = rest[o['a']], rest[B] if B else None; c = splice(src, o['parts'], o.get('blend', .7)) if 'parts' in o else retarget(pack_source(p)); f0, F = o.get('from_frame', 0), o.get('cut', len(c['q'])); c = join({**c, 'q': c['q'][f0:F], 'p': c['p'][f0:F]}, a if not f0 else None, b, *([18] if o.get('soft') else [])); c['dur'] = (len(c['q']) - 1) / 30; g, h = (POSES[o[k] if k in o else o['a']].get('hands', .34) for k in 'ab'); c['curl'] = hands(c, o['say'], (g + h) / 2)
+        add(o.get('pack', 'rest'), 'q_' + n, c, r=(b['q'][0] if b else c['q'][-1])[4:6].round(4).reshape(-1).tolist(), **({'to': 'q_' + B} if B else {}), **({'low': 1} if POSES[o['a']].get('low') or B and POSES[B].get('low') or o.get('low') else {}))
     for i, (pose, f, body) in A.items():
         lines[i] = f"{pose}|{round(D.get(i, 3), 2)}|{','.join(n if not at else f'{n}@{at:g}' for n, at in f)}"; p = f'{src}/v_{i}.npz'
         if not os.path.exists(p) or pose not in rest: continue

@@ -10,5 +10,8 @@
   "listen5": {"a": "kneel2", "b": "kneel2", "t": 5.0, "say": "A person kneeling on both knees listens and slowly lifts the head."},
   "listen6": {"a": "cross", "b": "cross", "t": 5.4, "say": "A person listens to someone, looks down for a moment and then looks up again."},
   "palms": {"from": "palms_3", "a": "stand", "b": "stand", "t": 4.4, "say": "A person looks down at the open palms of both hands, trembling."},
-  "gasp": {"from": "mouth_3", "a": "stand", "b": "stand", "soft": 1, "t": 3.0, "say": "A person suddenly covers the mouth with one hand, shocked, and steps back."}
+  "gasp": {"from": "mouth_3", "a": "stand", "b": "stand", "soft": 1, "t": 3.0, "say": "A person suddenly covers the mouth with one hand, shocked, and steps back."},
+  "bow": {"from": "bow_3", "a": "front", "b": "front", "t": 4.2, "say": "A person salutes with a deep and long bow, then straightens up again."},
+  "collapse": {"from": "collapse_3", "a": "kneel2", "low": 1, "t": 3.6, "say": "A person collapses slowly to the side and lies on the ground."},
+  "dance": {"parts": [["c49_09", 0.9, 5.0], ["c05_02", 3.1, 8.3], ["c05_09", 4.6, 8.2], ["c49_22", 0.0, 2.6]], "a": "front", "b": "front", "soft": 1, "say": "A woman dances, arms wide."}
 }
