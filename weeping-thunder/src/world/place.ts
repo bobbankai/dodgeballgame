@@ -7,7 +7,7 @@ type Piece = { g: THREE.BufferGeometry; v: number[]; box: THREE.Box3; by: THREE.
 /** Undoes the packing: every column is stored as steps from one corner to the next. */
 const steps = (A: any, n: number, k = 1): any => { const out = new A.constructor(n * k); for (let c = 0, p = 0; c < k; c++) for (let i = 0, v = 0, o = c; i < n; i++, o += k) out[o] = v = (v + A[p++]) | 0; return out; };
 export type Mark = { p: [number, number, number]; ry: number; [k: string]: any };
-let pm: any, lm: any, hm: any;
+let pm: any, lm: any, hm: any; /** Parts that go somewhere: what passes the windows of the train, the train, and who is in it. */ const MOVES = new Set(['move', 'train', 'riders']);
 export class Place {
   private maps: THREE.Texture[] = []; root = new THREE.Group(); marks: Record<string, Mark> = {}; lamps: PLight[] = []; head: any; walk: any; hTex: THREE.DataTexture | null = null; ext: any = common(new THREE.Vector4(0, 0, 1, 0)); grass: any[] = []; water: THREE.Mesh | null = null; waterY = -999; rings = commonArray(Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 9, 0)), 'vec4'); private ringI = 0; terrain: any = null; private mats: THREE.Material[] = []; groups: Record<string, THREE.Group> = {}; private pieces: Piece[] = [];
   static async load(name: string, sun: SunShadow, q: { grass: number; size?: number }) { await paintInit(sun, q.size || 512); const P = new Place(); await P.build(await inflate(`env/${name}.bin`), sun, q); return P; }
@@ -18,15 +18,17 @@ export class Place {
       const n = c.n, quad = (T: any, at: number) => steps(new T(B, at, n * 4), n, 4), p = quad(Int16Array, c.p), ix = steps(c.w32 ? new Uint32Array(B, c.ix, c.m) : new Uint16Array(B, c.ix, c.m), c.m), q = steps(new Uint16Array(B, c.uv, n * 2), n, 2), uv = new Float32Array(n * 2); for (let i = 0; i < n * 2; i++) uv[i] = c.uo[i & 1] + q[i] * c.uo[2];
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 4, true)); g.setAttribute('normal', new THREE.BufferAttribute(quad(Int8Array, c.nn), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(quad(Uint8Array, c.c), 4, true)); g.setAttribute('lit', new THREE.BufferAttribute(quad(Uint8Array, c.l), 4, true)); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.setDrawRange(c.v[0], c.v[1]);
       const box = new THREE.Box3(new THREE.Vector3(c.b[0], c.b[1], c.b[2]), new THREE.Vector3(c.b[3], c.b[4], c.b[5])); g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.center.sub(new THREE.Vector3().fromArray(c.o)).divideScalar(c.r); g.boundingSphere.radius = (g.boundingSphere.radius + .6) / c.r; if (c.g === 'over') over.push({ p, ix, i: c.i, r: c.r, o: c.o }); // cloth and leaves may swing half a metre
-      const leaf = c.g === 'leaf', m = new THREE.Mesh(g, leaf ? lm : c.g === 'over' ? hm : pm); m.position.fromArray(c.o); m.scale.setScalar(c.r); m.layers.enable(1); m.layers.enable(2); m.matrixAutoUpdate = false; m.updateMatrix(); m.name = c.g; const key = c.g === 'leaf' || c.g === 'over' || c.g === 'floor' ? 'solid' : c.g; (this.groups[key] ||= (() => { const G = new THREE.Group(); G.name = key; this.root.add(G); return G; })()).add(m); this.pieces.push({ g, v: c.v, box, by: m.parent!, m });
+      const leaf = c.g === 'leaf', m = new THREE.Mesh(g, leaf ? lm : c.g === 'over' ? hm : pm); m.position.fromArray(c.o); m.scale.setScalar(c.r); m.layers.enable(1); if (!MOVES.has(c.g)) m.layers.enable(2); m.matrixAutoUpdate = false; m.updateMatrix(); m.name = c.g; const key = c.g === 'leaf' || c.g === 'over' || c.g === 'floor' ? 'solid' : c.g; (this.groups[key] ||= (() => { const G = new THREE.Group(); G.name = key; this.root.add(G); return G; })()).add(m); this.pieces.push({ g, v: c.v, box, by: m.parent!, m });
     }
     if (H.terrain) this.ground(H, B, sun, q);
     if (H.water) { const w = H.water as WaterOpt & { y: number; size: number; x?: number; z?: number }; this.waterY = w.y; const mat = waterMaterial(w, this.hTex, this.ext, sun, this.rings); const m = this.water = new THREE.Mesh(new THREE.PlaneGeometry(w.size, w.size, 1, 1).rotateX(-Math.PI / 2), mat); m.position.set(w.x || 0, w.y, w.z || 0); m.renderOrder = BEHIND.ground; still(m); this.root.add(m); this.mats.push(mat); }
     for (const l of H.lamps) this.lamps.push(lights.add(new THREE.Vector3().fromArray(l.p), l.c, l.w, l.r, { baked: 1, flicker: .12 }));
-    for (const k in this.groups) if (k !== 'move') still(this.groups[k]); // what passes the windows of the train is the one part that moves. The root may: a scene puts a bench down, a train comes by
+    for (const k in this.groups) if (!MOVES.has(k)) still(this.groups[k]); this.train(null); // what passes the windows of the train is the one part that moves. The root may: a scene puts a bench down, a train comes by
     if (H.walk) { const w = H.walk; const n = w.nx * w.nz; this.walk = { ...w, h: steps(new Uint16Array(B, w.h, n), n), r: steps(new Uint16Array(B, w.r, n), n) }; this.roofs(over); }
     this.leafy(0, 0, 0); // counted now, behind the curtain, and not in the middle of a fight
   }
+  /** The train of the snow halt, `x` metres from where it stops (null: it has not come). */
+  train(x: number | null) { const T = this.groups.train; if (T) for (const G of [T, this.groups.riders]) { G.visible = x !== null; G.position.x = x || 0; } }
   private lo: Float32Array | null = null; private hi: Float32Array | null = null; private tiny: Uint8Array | null = null;
   /** Roofs as the eye meets them: the lowest and highest point over each cell. Cords, lanterns and curtains are too small to matter (`tiny`), but for a picture that has been composed (`clad`). */
   private roofs(over: { p: Int16Array; ix: Uint16Array | Uint32Array; i: number; r: number; o: number[] }[]) {
@@ -85,7 +87,7 @@ export class Place {
   meet(o: THREE.Vector3, d: THREE.Vector3, max: number): [number, string] | null {
     const O = new THREE.Vector3(), D = new THREE.Vector3(), M = new THREE.Matrix4(), ray = new THREE.Ray(), q = new THREE.Vector3(); let best = max, name = '';
     for (const p of this.pieces) {
-      if (p.m.name === 'leaf' || !p.by.visible || !p.m.visible || p.by.name === 'move') continue; ray.origin.copy(o).sub(p.by.position); ray.direction.copy(d); if (!p.box.containsPoint(ray.origin) && (!ray.intersectBox(p.box, q) || q.distanceTo(ray.origin) > best)) continue;
+      if (p.m.name === 'leaf' || !p.by.visible || !p.m.visible || MOVES.has(p.by.name)) continue; ray.origin.copy(o).sub(p.by.position); ray.direction.copy(d); if (!p.box.containsPoint(ray.origin) && (!ray.intersectBox(p.box, q) || q.distanceTo(ray.origin) > best)) continue;
       M.copy(p.m.matrixWorld).invert(); O.copy(o).applyMatrix4(M); D.copy(o).add(d).applyMatrix4(M).sub(O); const I = p.g.index!.array, A = p.g.getAttribute('position'), X = A.array, s = A.itemSize, k = A.normalized ? 1 / 32767 : 1, two = (p.m.material as THREE.Material).side === THREE.DoubleSide, { x: ox, y: oy, z: oz } = O, { x: dx, y: dy, z: dz } = D;
       for (let i = p.v[0], e = i + p.v[1]; i < e; i += 3) {
         const a = I[i] * s, b = I[i + 1] * s, c = I[i + 2] * s, ax = X[a] * k, ay = X[a + 1] * k, az = X[a + 2] * k, ux = X[b] * k - ax, uy = X[b + 1] * k - ay, uz = X[b + 2] * k - az, vx = X[c] * k - ax, vy = X[c + 1] * k - ay, vz = X[c + 2] * k - az, px = dy * vz - dz * vy, py = dz * vx - dx * vz, pz = dx * vy - dy * vx, det = ux * px + uy * py + uz * pz; if (two ? det === 0 : det <= 0) continue;

@@ -184,9 +184,9 @@ def l2():
 def l3():
     """The Last Train, first half: a mountain halt in the snow."""
     g = Geo(33); r = g.r; road = [(0, 16), (0, -8), (0, -24)]
-    def h(X, Z): d, s = seg_d(X, Z, road); n = NZ(np.stack([X, 0 * X, Z], -1), .05, 4); y = smooth(8, 26, np.minimum(d, 99)) * (3 + 4 * n) * smooth(-24, -12, Z) + smooth(24, 70, np.abs(X)) * 8 * (.6 + n) + smooth(-52, -80, Z) * 14 * (.8 + .4 * n); sq = np.hypot(X * .8, Z + 14); y = np.where(sq < 16, y * smooth(11, 16, sq), y); y = y * smooth(-24, -20, Z) + (1 - smooth(-24, -20, Z)) * (y * smooth(26, 40, np.abs(X)) + smooth(-52, -80, Z) * 14 * (.8 + .4 * n)); return y + .10 * n
+    def h(X, Z): d, s = seg_d(X, Z, road); n = NZ(np.stack([X, 0 * X, Z], -1), .05, 4); y = smooth(8, 26, np.minimum(d, 99)) * (3 + 4 * n) * smooth(-24, -12, Z) + smooth(24, 70, np.abs(X)) * 8 * (.6 + n) + smooth(-52, -80, Z) * 14 * (.8 + .4 * n); sq = np.hypot(X * .8, Z + 14); y = np.where(sq < 16, y * smooth(11, 16, sq), y); y = y * smooth(-24, -20, Z) + (1 - smooth(-24, -20, Z)) * (y * smooth(26, 40, np.abs(X)) + smooth(-52, -80, Z) * 14 * (.8 + .4 * n)); y = y * (1 - smooth(29, 33, X) * smooth(-34, -38, Z) * smooth(-50, -46, Z)) + 9.5 * smooth(34.9, 38.5, X) * smooth(-62, -50, Z) * smooth(-24, -35, Z); return y + .10 * n
     T = Terrain(190, 255, h, 0, -26); X, Z = T.X, T.Z; d, s = seg_d(X, Z, road); n = NZ(np.stack([X, 0 * X, Z], -1), .11, 3); W = T.W; W[..., 1] = np.clip((1 - smooth(1.2, 3.0, d + n * 1.4)), 0, 1) * .8; W[..., 2] = np.clip(smooth(-41.0, -41.8, Z) * smooth(-48.6, -47.8, Z), 0, 1); W[..., 0] = np.clip(1 - W[..., 1] - W[..., 2], 0, 1); T.C[:] = .5; G = lambda x, z: float(T.at(np.array(x, float), np.array(z, float)))
-    for p in scatter(88, (-60, -78, 60, 24), 3, lambda x, z: seg_d(np.array(x), np.array(z), road)[0] > 6 and np.hypot(x * .8, z + 14) > 13 and not (-50 < z < -20 and abs(x) < 26), 3.2):
+    for p in scatter(88, (-60, -78, 60, 24), 3, lambda x, z: seg_d(np.array(x), np.array(z), road)[0] > 6 and np.hypot(x * .8, z + 14) > 13 and not (-50 < z < -20 and abs(x) < 26) and not (abs(z + 43) < 6 and x < 38), 3.2):
         with g.at(p[0], G(*p) - .2, p[1], r.uniform(0, 6)): cedar(g, r.uniform(9, 16), 0x2c4a50, 0x88a8b0, dens=.75 if abs(p[0]) < 26 else .5)
     for x, z in [(3, 8), (-3, 3), (3.2, -2), (-8, -8), (8, -10), (-8.5, -19), (8.5, -19.5)]:
         with g.at(x, G(x, z) - .02, z, 0 if x < 0 else np.pi): lantern_post(g); c = g.at(.55, 2.55, 0); c.__enter__(); chochin(g, 0, .19, .46, 0xffb868, 0xffb060, pw=5, rad=9.5); c.__exit__()
@@ -197,10 +197,14 @@ def l3():
     c = g.at(0, 0, -42.0 - 0.0, np.pi / 2); c.__enter__(); c.__exit__()
     with g.at(0, -.1, -42.1, np.pi / 2):
         rail_track(g, 90, 45)
-        with g.at(0, 0, -4.6): car_pass(g, 16)
-        with g.at(0, 0, 13): car_pass(g, 16)
-        with g.at(0, 0, 0): coupling(g, 4.9, 3.5)
-        with g.at(0, 0, -14.2, np.pi): loco(g)
+        with g.mode('train'):  # it is not here yet; chapter three brings it in from the tunnel
+            L0 = len(g.lights)
+            with g.at(0, 0, -4.6): car_pass(g, 16, folk=5, ren=(-1, 9), lamps=False)
+            with g.at(0, 0, 13): car_pass(g, 16, folk=8, lamps=False)
+            coupling(g, 4.9, 3.5); coupling(g, -12.7, -13.8)
+            with g.at(0, 0, -22.7, np.pi): loco(g)
+            del g.lights[L0:]
+    with g.at(34.1, -.1, -42.1, -np.pi / 2): tunnel(g)
     for x in (-16, 16): 
         with g.at(x, 0, -24.4): pole(g, 7.4, 2, True)
     wires(g, (-16, 7, -24.4), (16, 7, -24.4)); wires(g, (16, 7, -24.4), (44, 8, -24.4)); wires(g, (-16, 7, -24.4), (-44, 8, -24.4))
@@ -236,7 +240,7 @@ def l3b():
     for x, z in [(-2.2, -7), (2.2, -8.4), (2.2, -20.6), (-2.1, -21.4)]:
         with g.at(x, 1.2, z, r.uniform(0, 6)): [crate, barrel, sacks][int(r.integers(0, 3))](g)
     # C: the carriage whose roof you cross  -24 .. -41
-    with g.at(0, 0, -33.5): car_pass(g, 17, 4.6)
+    with g.at(0, 0, -33.5): car_pass(g, 17, 4.6, folk=3, ren=(1, 5))
     for q, z0, sgn in ((0, -20.4, 1), (1, -46.6, -1)):
         with g.at(0, 1.2, z0, 0 if sgn > 0 else np.pi): 
             n = 11
@@ -249,8 +253,9 @@ def l3b():
         rope_lights(g, (-2.7, 4.35, zz), (2.7, 4.35, zz), 5, .35, [0xffc070, 0xffa858][i % 2], r=.14, pw=2.4)
     with g.at(-2.1, 1.2, -60.2, 1.4): doll_post(g); mark(g, 'doll1', .7, 0, .9)
     coupling(g, d_, d_ - 1.5)
-    with g.at(0, 0, -71.4): car_pass(g, 17, 3.6)
-    with g.at(0, 0, -80.6, np.pi): loco(g)
+    with g.at(0, 0, -71.4): car_pass(g, 17, 3.6, folk=11)
+    coupling(g, -80, -81.1)
+    with g.at(0, 0, -90., np.pi): loco(g)
     # the shallows
     BX, BZ = 40., -40.
     for a in np.linspace(0, TAU, 17)[:-1]:
@@ -266,7 +271,7 @@ def l3b():
 def gtrain():
     """The train that goes through the arena. Nose at the origin, facing +z."""
     g = Geo(35); loco(g)
-    with g.at(0, 0, -18.4): car_pass(g, 16)
+    with g.at(0, 0, -18.4): car_pass(g, 16, folk=21)
     finish(g, OUT + 'gtrain.bin')
 
 
@@ -296,11 +301,19 @@ def l4():
         st = smooth(3.4, 2.4, np.abs(X)) * smooth(-63.5, -65, Z) * smooth(-76, -74, Z); y = y * (1 - st) + st * (3.4 + 3.6 * np.clip((-65.6 - Z) / 7.6, 0, 1) - .15); return y + .12 * n * smooth(1, 5, d)
     T = Terrain(230, 301, h, 0, -66); X, Z = T.X, T.Z; d, s = seg_d(X, Z, road); n = NZ(np.stack([X, 0 * X, Z], -1), .10, 3); W = T.W; ct = np.minimum(np.hypot(X, Z + 52) - 9, np.hypot(X, Z + 88) - 10); W[..., 1] = np.clip(1 - smooth(-2, 1.6, ct + n * 5), 0, 1) * smooth(-.35, .05, n); W[..., 2] = np.clip(1 - smooth(1.1, 2.6, d + n * 2.4), 0, 1) * (1 - W[..., 1]); W[..., 0] = np.clip(1 - W[..., 1] - W[..., 2], 0, 1); W[..., 3] = np.clip(smooth(.18, .5, n), 0, 1) * .4; T.C[:] = .5; G = lambda x, z: float(T.at(np.array(x, float), np.array(z, float)))
     for i, p in enumerate(scatter(150, (-34, -150, 34, 16), 4, lambda x, z: 2.6 < seg_d(np.array(x), np.array(z), road)[0] and not (np.hypot(x, z + 52) < 11.5 or np.hypot(x, z + 88) < 12.5 or np.hypot(x, z + 128) < 15.5 or np.hypot(x, z + 14) < 9.6), 1.5)):
-        with g.at(p[0], G(*p), p[1]): planted_sword(g, r.uniform(.05, .35), r.uniform(.95, 1.2), [0x3a3f52, 0x5a2a2a, 0x2a4a5a][i % 3], [0x9a2a2a, None, 0xd8d0c0, None, 0x2c3f78, None][i % 6])
+        with g.at(p[0], G(*p), p[1]): planted_sword(g, r.uniform(.05, .35), r.uniform(1.4, 1.9), [0x3a3f52, 0x5a2a2a, 0x2a4a5a][i % 3], [0x9a2a2a, None, 0xd8d0c0, None, 0x2c3f78, None][i % 6])
+    # closer to the road they stand like people watching a procession
+    r2 = np.random.default_rng(9)
+    for i, p in enumerate(scatter(120, (-15, -33, 15, 11), 23, lambda x, z: 2.9 < seg_d(np.array(x), np.array(z), road)[0] < 13 and np.hypot(x, z + 14) > 10.2 and not (x < -2 and -34.5 < z < -28), 1.35)):
+        with g.at(p[0], G(*p), p[1]): planted_sword(g, r2.uniform(.03, .30), r2.uniform(1.35, 2.0), [0x3a3f52, 0x5a2a2a, 0x2a4a5a, 0x7a2430][i % 4], [None, 0x9a2a2a, None, None, 0xd8d0c0, None, None, 0x2c3f78][i % 8], yaw=r2.uniform(0, TAU))
+    # and the nine since the spring: a row by the gate, still upright, white cloth
+    for i in range(9):
+        x, z = -2.9 - i * .72, -31.2 - 1.5 * np.sin(i / 8 * np.pi)
+        with g.at(x, G(x, z), z): planted_sword(g, r2.uniform(.01, .05), 1.72 - .05 * (i % 3), 0x7a2430, 0xe2dacb, yaw=r2.uniform(0, TAU))
     L = []
-    for cx, cz, R, m in [(-6, 2, 4, 40), (7, -8, 5, 60), (-9, -24, 5, 60), (8, -34, 5, 50), (-13, -52, 3, 30), (13, -60, 4, 40), (-9, -104, 6, 120), (9, -110, 6, 80), (-14, -122, 5, 80), (15, -130, 5, 80), (0, -146, 7, 110), (-13, -140, 5, 70)]:
+    for cx, cz, R, m in [(-6, 2, 4, 40), (7, -8, 5, 60), (-9, -24, 5, 60), (8, -34, 5, 50), (-5.8, -31.6, 2.6, 26), (-13, -52, 3, 30), (13, -60, 4, 40), (-9, -104, 6, 120), (9, -110, 6, 80), (-14, -122, 5, 80), (15, -130, 5, 80), (0, -146, 7, 110), (-13, -140, 5, 70)]:
         for _ in range(m): a, q = r.uniform(0, TAU), R * np.sqrt(r.uniform()); L.append([cx + np.sin(a) * q, 0, cz + np.cos(a) * q])
-    L = np.array(L); L = L[(seg_d(L[:, 0], L[:, 2], road)[0] > 1.6) & (np.hypot(L[:, 0], L[:, 2] + 128) > 11)]; L[:, 1] = T.at(L[:, 0], L[:, 2]); lilies(g, L, .62)
+    L = np.array(L); L = L[(seg_d(L[:, 0], L[:, 2], road)[0] > 1.6) & (np.hypot(L[:, 0], L[:, 2] + 128) > 11) & (np.hypot(L[:, 0] - 4.4, L[:, 2] + 35.9) > 2.1)]; L[:, 1] = T.at(L[:, 0], L[:, 2]); lilies(g, L, .62)
     Q = [(p[0] + dx, p[1] + dz) for p in scatter(70, (-32, -140, 32, 12), 72, lambda x, z: 2.8 < seg_d(np.array(x), np.array(z), road)[0] < 26 and min(np.hypot(x, z + 14) - 10.4, np.hypot(x, z + 52) - 11.5, np.hypot(x, z + 88) - 12.5, np.hypot(x, z + 128) - 16) > 0, 2.2) for dx, dz in r.normal(size=(4, 2)) * .55]; susuki(g, [(x, G(x, z) - .06, z) for x, z in Q], 1.2)
     # the first gate, broken
     for sx in (-1, 1):
@@ -334,7 +347,7 @@ def l4():
         x, z = np.sin(a) * 17.4, -128 + np.cos(a) * 17.4
         if abs(x) < 4 and z > -128: continue
         with g.at(x, G(x, z), z, a): (ruin(g, 3.6, 1.7, int(a * 77)) if r.uniform() < .4 else sotoba(g, r.uniform(1.6, 2.3)))
-    for i in range(40): a, R = r.uniform(0, TAU), r.uniform(15.6, 22); x, z = np.sin(a) * R, -128 + np.cos(a) * R; c = g.at(x, G(x, z), z); c.__enter__(); planted_sword(g, r.uniform(.05, .4), 1.15, 0x3a3f52, [0x9a2a2a, None, None][i % 3]); c.__exit__()
+    for i in range(40): a, R = r.uniform(0, TAU), r.uniform(15.6, 22); x, z = np.sin(a) * R, -128 + np.cos(a) * R; c = g.at(x, G(x, z), z); c.__enter__(); planted_sword(g, r.uniform(.05, .4), 1.7, 0x3a3f52, [0x9a2a2a, None, None][i % 3]); c.__exit__()
     for p in scatter(60, (-80, -160, 80, 20), 11, lambda x, z: seg_d(np.array(x), np.array(z), road)[0] > 14, 3): g.rock((r.uniform(1, 5), r.uniform(.8, 3), r.uniform(1, 4)), (p[0], G(*p) - .2, p[1]), tint=0x6a6e7a)
     for p in scatter(20, (-60, -150, 60, 10), 12, lambda x, z: seg_d(np.array(x), np.array(z), road)[0] > 20, 6):
         with g.at(p[0], G(*p) - .2, p[1]): tree(g, r.uniform(6, 9), 'broad', 0x3a3a34, 0x6a6a50, trunk=0x3a3036, blobs=4, bare=True)

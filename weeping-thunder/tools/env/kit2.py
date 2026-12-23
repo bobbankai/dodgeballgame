@@ -73,11 +73,39 @@ def car_flat(g, L=16., w=5., rail=True, lamps=True):
         for s in (-1, 1):
             for z in (-L * .42, 0, L * .42):
                 with g.at(s * (w / 2 - .02), 1.2, z, -s * np.pi / 2 + np.pi): g.box(.09, 2.5, .09, (0, 0, 0), 'metal', IRON, .012); g.beam([0, 2.4, 0], [0, 2.5, -.5], .05, layer='metal', tint=IRON); c = g.at(0, 2.5, -.5); c.__enter__(); chochin(g, 0, .17, .4, 0xffc070, 0xffb060, pw=4.5, rad=8.5, light=z == 0 or s > 0); c.__exit__()
-def car_pass(g, L=16., w=3.5, lit=1., roofwalk=True):
-    """A passenger carriage, all its windows lit and no one behind them. Roof at about 4.05."""
+def rider(g, kind, k=1.):
+    """Somebody at a lit window: only a shadow with a soft edge. Stands on the sill (y=0) and looks along +z."""
+    def shape(p):
+        p = np.array(p, float) * k; c = p.mean(0); q = p - c; l = np.linalg.norm(q, axis=1, keepdims=True); n = len(p)
+        for grow, z, tint, gl in ((.013, 0., 0xb0662a, .40), (0., .004, 0x2a150c, 0.)): e = c + q * (1 + grow / np.maximum(l, 1e-6)); g.mesh(np.concatenate([[[c[0], c[1], z]], np.column_stack([e, np.full(n, z)])]), [[0, i + 1, (i + 1) % n + 1] for i in range(n)], None, 'plaster', tint, glow=gl, nor=np.tile([0, 0, 1.], (n + 1, 1)), vary=0.)
+    def disc(x, y, a, b, t=0., n=14): th = np.linspace(0, TAU, n + 1)[:-1]; X, Y = np.cos(th) * a, np.sin(th) * b; shape(np.column_stack([x + X * np.cos(t) - Y * np.sin(t), y + X * np.sin(t) + Y * np.cos(t)]))
+    body = lambda w, h: shape([(-w, 0), (w, 0), (w * .98, h - .10), (w * .72, h - .025), (.05, h), (-.05, h), (-w * .72, h - .025), (-w * .98, h - .10)]); neck = lambda h: shape([(-.032, h - .04), (.032, h - .04), (.032, h + .08), (-.032, h + .08)])
+    if kind == 'child': body(.135, .17); neck(.17); disc(0, .275, .076, .088); disc(0, .292, .088, .084); return
+    if kind == 'girl': body(.130, .15); neck(.15); disc(0, .255, .078, .088); disc(0, .272, .090, .082); [disc(s * .118, .245, .024, .062, s * .3) for s in (-1, 1)]; return
+    if kind == 'old': body(.20, .29); disc(.030, .395, .084, .098, -.2); disc(.034, .425, .094, .080, -.2); return
+    h = dict(woman=.32, long=.32, scarf=.31).get(kind, .35); body(.21 if h > .33 else .185, h); neck(h); disc(0, h + .145, .081, .102)
+    if kind == 'cap': shape([(-.104, h + .185), (.104, h + .185), (.092, h + .255), (0, h + .280), (-.092, h + .255)])
+    if kind == 'man': disc(0, h + .172, .090, .084)
+    if kind == 'woman': disc(0, h + .165, .096, .098); disc(0, h + .282, .046, .042)
+    if kind == 'long': shape([(-.108, h - .08), (.108, h - .08), (.114, h + .17), (.072, h + .262), (-.072, h + .262), (-.114, h + .17)])
+    if kind == 'scarf': disc(0, h + .150, .112, .126); shape([(-.07, h - .03), (.07, h - .03), (.05, h + .07), (-.05, h + .07)])
+    if kind == 'kasa': shape([(-.225, h + .165), (.225, h + .165), (.03, h + .325), (-.03, h + .325)])
+    if kind == 'fedora': disc(0, h + .225, .165, .020); shape([(-.086, h + .225), (.086, h + .225), (.074, h + .325), (0, h + .306), (-.074, h + .325)]); shape([(.066, h + .235), (.092, h + .235), (.142, h + .395), (.120, h + .402)])  # his terrible hat
+def riders(g, s, i, z, x, rr, ren):
+    """Who is waiting behind window i of side s. Somebody looks out of nearly every one."""
+    if ren == (s, i): who = [('fedora', .02)]
+    elif rr.uniform() < .20: return
+    else: a = rr.choice(['man', 'cap', 'woman', 'old', 'scarf', 'long', 'kasa', 'child', 'girl'], p=[.16, .15, .18, .13, .11, .13, .04, .05, .05]); q = rr.uniform(-.14, .14); who = [(a, q)] + ([(rr.choice(['child', 'girl', 'old']), q + (.30 if q < 0 else -.30))] if a not in ('child', 'girl') and rr.uniform() < .34 else [])
+    with g.mode('riders'), g.at(x, 2.135, z, s * np.pi / 2):
+        for a, q in who:
+            with g.at(q, 0, 0): rider(g, a, rr.uniform(1.06, 1.18))
+def car_pass(g, L=16., w=3.5, lit=1., roofwalk=True, folk=0, ren=None, lamps=True):
+    """A passenger carriage, all its windows lit; `folk` (a seed) puts the waiting behind them. Roof at about 4.05."""
+    rr = np.random.default_rng(folk)
     hw = w / 2; g.box(w, 1.05, L, (0, .95, 0), 'planks', GREEN, .04, seg=1.6); g.box(w + .06, .07, L + .02, (0, 2.0, 0), 'metal', BRASS, .012, seg=4); g.box(w - .3, 1.3, L - .3, (0, 2.0, 0), 'plaster', 0x4a3828, .01, seg=2); n = int(L / 1.45); g.box(w, .5, L, (0, 3.2, 0), 'planks', CREAM, .03, seg=1.6); g.box(w + .05, .06, L + .02, (0, 3.2, 0), 'metal', BRASS, .012, seg=4)
     for s in (-1, 1):
         for i in range(n + 1): g.box(.09, 1.2, .26, (s * (hw - .045), 2.05, -L / 2 + .13 + i * (L - .26) / n), 'planks', CREAM, .012)
+        for i in range(n if folk else 0): riders(g, s, i, -L / 2 + .13 + (i + .5) * (L - .26) / n, s * (hw - .1085), rr, ren)
         for i in range(n): z = -L / 2 + .13 + (i + .5) * (L - .26) / n; g.box(.02, 1.0, L / n - .34, (s * (hw - .12), 2.12, z), 'plaster', 0xffd48c if lit else 0x1a2030, .002, glow=lit * g.r.uniform(.75, 1), seg=.7); g.box(.05, .05, L / n - .3, (s * (hw - .07), 2.72, z), 'metal', IRON, .006)
     for e in (-1, 1):
         g.box(w, 1.25, .1, (0, 2.0, e * (L / 2 - .05)), 'planks', CREAM, .02); g.box(.8, 2., .06, (0, 1.2, e * (L / 2 + .01)), 'planks', 0x6a4630, .02); g.box(.5, .7, .03, (0, 2.3, e * (L / 2 + .04)), 'plaster', 0xffd48c, .002, glow=lit)
@@ -85,8 +113,26 @@ def car_pass(g, L=16., w=3.5, lit=1., roofwalk=True):
     for s in (-1, 1): g.box(.05, .10, L + .5, (s * (hw + .11), 3.60, 0), 'metal', BRASS, .01, seg=4)
     for z in np.linspace(-L * .4, L * .4, 5): g.box(w * .92, .02, .07, (0, 4.035, z), 'metal', IRON, .004)
     for z in (-L * .33, L * .33): bogie(g, z)
-    if lit:
+    if lit and lamps:
         for z in np.linspace(-L * .36, L * .36, 3): [lamp(g, s * (hw + .5), 2.2, z, 0xffc880, 2.6, 7) for s in (-1, 1)]
+def tunnel(g, W=7., H=6.6, R=2.45, S=2.9):
+    """Where the line comes out of the mountain. The mouth looks along +z, its foot at y=0, and is simply black: a train may come through."""
+    r = np.random.default_rng(12); hole = lambda x, y, e=0.: (abs(x) < R + e and y < S) or np.hypot(x, y - S) < R + e
+    th = np.linspace(0, np.pi, 19); P = np.array([[R + .3, -.4]] + [[np.cos(a) * (R + .3), S + np.sin(a) * (R + .3)] for a in th] + [[-R - .3, -.4]]); n = len(P); g.mesh(np.concatenate([[[0, 1.5, -.5]], np.column_stack([P, np.full(n, -.5)])]), [[0, i + 1, (i + 1) % n + 1] for i in range(n)], None, 'plaster', 0x010102, nor=np.tile([0, 0, 1.], (n + 1, 1)), vary=0.)
+    y = -.3; row = 0
+    while y < H:
+        x = -W + (row % 2) * -.5
+        while x < W:
+            w = r.uniform(.85, 1.35); c = x + w / 2
+            if not hole(c, y + .3, .55 + w * .28): g.box(w - .035, .585, r.uniform(.55, .68), (c, y, -.05), 'masonry', rgb(0x5c6272) * r.uniform(.82, 1.12), .045)
+            x += w
+        y += .60; row += 1
+    for i in range(13): a = (i + .5) / 13 * np.pi; k = 1.10 if i != 6 else 1.32; g.box(.60, .78 * k, .86, (np.cos(a) * (R - .02), S + np.sin(a) * (R - .02), .02), 'masonry', rgb(0x767c8c) * r.uniform(.9, 1.1), .05, rot=rz(a - np.pi / 2))
+    for s in (-1, 1):
+        for i in range(6): g.box(.80, .55, .86, (s * (R + .36), -.35 + i * .55, .02), 'masonry', rgb(0x767c8c) * r.uniform(.88, 1.08), .05)
+    g.box(W * 2 + .5, .34, 1.05, (0, H + .05, .0), 'masonry', 0x6a7080, .05); g.box(W * 2 + .56, .16, 1.12, (0, H + .38, .0), 'snow', 0xe6ebf8, .06)
+    for s in (-1, 1):
+        with g.at(s * (R + 1.25), 3.1, .36): g.beam([0, .5, -.1], [0, .5, .34], .05, layer='metal', tint=IRON); chochin(g, 0, .15, .36, 0xffb868, 0xffa850, pw=4, rad=8)
 def loco(g):
     """Steam engine; front toward +z, origin at the nose."""
     B = 'metal'; tint = 0x23272f

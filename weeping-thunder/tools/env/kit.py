@@ -335,9 +335,18 @@ def well(g): g.lathe([(.55, .8), (.72, .8), (.74, .74), (.76, 0)], n=16, layer='
 def grave(g, h=1.3, tint=0x868a92, tilt=0.):
     with g.at(roll=tilt): g.box(.9, .2, .9, (0, -.05, 0), 'rock', tint, .03); g.box(.62, .25, .62, (0, .15, 0), 'rock', tint, .03); g.box(.36, h - .4, .34, (0, .4, 0), 'rock', rgb(tint) * 1.05, .03, wob=.006); g.box(.03, h * .4, .01, (0, .55, .172), 'metal', 0x2a2c34, .003); [g.lathe([(.045, .2), (.05, .1), (.035, 0)], (s * .24, .4, .24), 8, 'ceramic', 0x6a7480) for s in (-1, 1)]
 def sotoba(g, h=1.8): g.box(.12, h, .02, (0, -.1, 0), 'planks', 0xb79a70, .004, rot=rz(g.r.normal() * .06)); [g.box(.05, .03, .004, (0, h * .4 + i * .13, .013), 'metal', 0x2a2420, .001) for i in range(6)]
-def planted_sword(g, tilt=.2, L=1., wrap=0x3a3f52, cloth=None):
-    a = g.r.uniform(0, TAU); d = nrm(np.array([np.sin(a) * tilt, 1, np.cos(a) * tilt])); X = nrm(np.cross(d, [0, 0, 1.])); R = np.stack([X, d, np.cross(X, d)], 1); g.box(.035, L * .72, .007, (0, -.08, 0), 'metal', 0xa6acb8, .002, rot=R); g.lathe([(0, .008), (.045, .008), (.045, -.008), (0, -.008)], d * L * .64, 10, 'metal', 0x6a5a3a, rot=R); g.lathe([(0, .27), (.016, .27), (.018, .13), (.016, 0)], d * L * .65, 7, 'thatch', wrap, rot=R, uvk=3)
-    if cloth: t = np.linspace(0, 1, 7); u, v = np.meshgrid([0, 1.], t); c = d * L * .86; ang = g.r.uniform(-.5, .5); D = np.array([np.cos(ang), 0, np.sin(ang)]); g.grid(c + D * (v[..., None] * .55) + np.array([0, 1, 0]) * (-v[..., None] ** 1.5 * .28 - (u[..., None] - .5) * .09 * (1 - .4 * v[..., None])), None, 'cloth', cloth, two=True, sway=(v * .9).ravel())
+def planted_sword(g, tilt=.2, L=1., wrap=0x3a3f52, cloth=None, yaw=None):
+    """A sword left standing for somebody: a curved blade in the earth, guard, wrapped grip, sometimes a strip of cloth tied round it that the wind has not finished with."""
+    r = g.r if yaw is None else np.random.default_rng(int(abs(yaw) * 1e5) + 7); a = r.uniform(0, TAU) if yaw is None else yaw; b = r.uniform(0, TAU); d = nrm(np.array([np.sin(a) * tilt, 1, np.cos(a) * tilt])); W = nrm(np.cross(d, [np.cos(b), 0, np.sin(b)])); N = np.cross(W, d); k = .055 * L
+    t = np.linspace(0, 1, 6); top = L * .66; C = d * (-.12 + (top + .12) * t)[:, None] + W * (k * ((1 - t) ** 2 - 1))[:, None]; w = .036 + .010 * t
+    for q in (-1, 1): e = C + W * (w * .5)[:, None]; m = C - W * (w * .16)[:, None] + N * q * .0062; u = C - W * (w * .5)[:, None] + N * q * .0030; g.grid(np.stack([e, m, u], 1), None, 'metal', 0xc2c8d4, flat=True, flip=q > 0)
+    e = nrm(C[-1] - C[-2]); X = nrm(np.cross(e, [0, 0, 1.])); R = np.stack([X, e, np.cross(X, e)], 1); O = C[-1]; g.lathe([(0, .008), (.054, .006), (.054, -.006), (0, -.008)], O, 10, 'metal', 0x7a6438, rot=R); g.lathe([(.013, .004), (.024, .004), (.022, -.034), (.013, -.036)], O, 6, 'metal', 0xc89a48, rot=R)
+    g.lathe([(0, .325), (.017, .322), (.020, .300), (.0175, .16), (.021, .035), (.021, .006)], O, 7, 'thatch', wrap, rot=R, uvk=3); g.lathe([(0, .330), (.021, .326), (.021, .300)], O, 7, 'metal', 0x4a4436, rot=R)
+    if cloth:
+        K = O + e * .075; g.lathe([(.017, .030), (.027, .022), (.028, -.016), (.018, -.026)], K, 7, 'cloth', cloth, rot=R); base = 2.3 + r.uniform(-.55, .55); v = np.linspace(0, 1, 8)
+        for q, ln in ((-1, .56), (1, .40)):
+            f = base + q * .28; D = np.array([np.cos(f), 0, np.sin(f)]); H = np.array([-D[2], 0, D[0]]); lift = r.uniform(.35, .75); P = K + D * (.022 + ln * lift * v ** 1.15)[:, None] - np.array([0, 1, 0]) * (ln * (1 - lift * .45) * v + .05 * v * v)[:, None] + H * (.045 * np.sin(4.4 * v + q + f) * v)[:, None]; G_ = nrm(np.gradient(P, axis=0)); B = nrm(np.cross(H, G_)); th = .5 * q + 1.5 * v * q; Wd = H * np.cos(th)[:, None] + B * np.sin(th)[:, None]; hw = (.016 + .018 * np.minimum(1, v * 3.5))[:, None]
+            g.grid(np.stack([P - Wd * hw, P + Wd * hw], 1), None, 'cloth', cloth, two=True, sway=np.repeat(v * .75, 2))
 
 
 def pole(g, h=7.2, arms=2, lamp_=True, wood=0x6a5a4c):
