@@ -37,7 +37,7 @@ export class SunShadow {
     const dir = (U.sunDir as any).value as THREE.Vector3, gl = !(r.backend as any).isWebGPUBackend; const old = scene.overrideMaterial, bg = scene.background; scene.overrideMaterial = mat; scene.background = null;
     const prev = r.getRenderTarget(), mrtN = r.getMRT(); r.setMRT(null);
     const toCam = focus.clone().sub(camPos).setY(0); const lead = toCam.lengthSq() > .01 ? toCam.normalize() : toCam;
-    const wide = focus.clone().addScaledVector(lead, 26), due = this.stale || this.frame % this.every === 0 && (!this.still || this.at0.distanceToSquared(wide) > 20 || this.dir0.dot(dir) < .99997 || this.age > 150); this.age++;
+    const wide = focus.clone().addScaledVector(lead, 26), due = this.stale || this.frame % this.every === (this.every > 1 ? 1 : 0) /* not in the same picture as a new mirror */ && (!this.still || this.at0.distanceToSquared(wide) > 20 || this.dir0.dot(dir) < .99997 || this.age > 150); this.age++;
     for (const c of due ? [this.near, this.far] : [this.near]) { c.cam.coordinateSystem = r.coordinateSystem; c.place(c === this.near ? focus.clone().addScaledVector(lead, 2.5) : wide, dir); c.commit(gl); detail?.(null, 2 * c.size / c.res * (c === this.near ? .9 : .4)); r.setRenderTarget(c.rt); r.render(scene, c.cam); }
     if (due) { this.at0.copy(wide); this.dir0.copy(dir); this.stale = false; this.age = 0; }
     this.frame++; scene.overrideMaterial = old; scene.background = bg; r.setRenderTarget(prev); r.setMRT(mrtN);

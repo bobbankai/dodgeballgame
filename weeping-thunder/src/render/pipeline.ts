@@ -182,8 +182,9 @@ export class Pipeline {
   /** How finely the scenery is drawn, asked before each picture of the world. */ detail: Detail = null;
   draw(m: any, t: THREE.RenderTarget | null) { this.r.setRenderTarget(t); this.quad.material = m; this.quad.render(this.r); }
   mrtNode = mrt({ output: kept(), aux: gbuf(normalView, 0) });
+  /** Told when a picture is begun and when all of it is sent. */ watch: { begin(): void; end(): void } | null = null;
   render(focus: THREE.Vector3) {
-    const r = this.r, M = this.mats, u = this.u as any; this.syncCamera(); r.autoClear = true; for (const f of this.preFrame) f();
+    const r = this.r, M = this.mats, u = this.u as any; this.watch?.begin(); this.syncCamera(); r.autoClear = true; for (const f of this.preFrame) f();
     this.shadow.render(r, this.scene, focus, (U.camPos as any).value, this.detail); if (this.mirror) this.mirror.render(this); this.detail?.((U.camPos as any).value, 2 / (this.cam.projectionMatrix.elements[5] * this.H) * MISS);
     this.go.open(); try {
       r.setClearColor(0x000000, 1); r.setMRT(this.mrtNode); r.setRenderTarget(this.main); r.render(this.scene, this.cam); r.setMRT(null);
@@ -192,7 +193,7 @@ export class Pipeline {
       for (let i = 0; i < this.chain.length; i++) this.draw(M.down[i], this.chain[i]); r.autoClear = false; for (let i = this.chain.length - 1; i > 0; i--) this.draw(M.up[i - 1], this.chain[i - 1]); r.autoClear = true;
       this.draw(M.le0, this.le); this.draw(M.leX, this.leB); this.draw(M.leY, this.le); this.dofOn = u.dof.value > .01; if (this.dofOn) this.draw(M.dof, this.dof); const loud = u.ca.value > 0 || u.radial.value > 0 || u.lines.value > 0 || u.impact.value > 0 || u.warp.value > 0 || u.cutA.value > 0 || u.cut.value.w !== 0 || u.wave.value.w !== 0 || u.page.value.x > 0; if (this.fresh) { this.fresh = false; for (const m of M.last) this.draw(m, this.ldr); this.draw(M.dof, this.dof); } this.draw(u.debug.value > 0 ? M.peek : M.last[(this.dofOn ? 1 : 0) + (loud ? 2 : 0)], this.ldr);
       if (this.fine) this.draw(M.show[0], null); else { this.draw(M.smooth, this.aa); this.draw(M.show[this.W === this.OW ? 2 : 1], null); }
-    } finally { this.go.close(); }
+    } finally { this.go.close(); } this.watch?.end();
   }
   /** Set: all versions of the last shader are made ready with the next picture (`Game.ready`). A blow must not wait for its shader. */ fresh = false;
 }
