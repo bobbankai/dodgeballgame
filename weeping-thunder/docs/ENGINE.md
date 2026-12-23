@@ -37,6 +37,8 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
   where it lies flat because somebody lies there.
 - **Mirror** (`mirror.ts`, `mirrored` and `rainRipple` in `paint.ts`): `hide` is what it leaves out, `show` what only it shows. It is drawn every other frame, so it is looked up with the
   matrix it was drawn with (`mirrorTex.mat`), never by screen position; otherwise reflections swim when the eye turns.
+- **A river that rises**: `place.flood(y)` lifts the water of a place together with everything that asks how high it lies (mirror, rain, foam); `place.bed(x, z)` is the bare ground, also where nobody can walk. The sheet leaves out what lay above the water when
+  the place was built, so it can climb over fields, not over a road. The opening uses both, with a town whose streets hang on wires of their own (`farTown`, `flotsam` in `props.ts`).
 - **Things in the way**: `inSight()` dithers whatever stands between the eye and the hero. Giants use `cu.big`; roofs,
   awnings, banners and lanterns (chunk group `over`) use `paintMaterial(true)`. A foe who steps between the eye and the
   hero falls back to its ink outlines (`cu.way`, set in `lens()`), and he is seen through it.
@@ -288,7 +290,7 @@ A new one is shown first; after that they take turns.
 
 Clips are poses given by intent and solved with IK (`tools/anim/solve.py`, `clips.py`). At run time `anim/body.ts` adds weight:
 lean, trailing hips, feet that stay put and find stairs. Blends are inertial. `anim/springs.ts` moves hair and cloth; it is
-independent of frame rate, banks with turns, and each chain has a cone it cannot leave.
+independent of frame rate, banks with turns, and each chain has a cone it cannot leave. A chain named `rib_mask…` hangs over a face: it can swing away from it and never back through it.
 
 Whoever lands must be given a pose for lying there: a clip that ends in the air leaves them bent backwards on their feet. Foes
 go `air`, `down` (`fallC`), `rise` (`riseC`); a cut while they lie there lifts them again. A broken guard is `breakC` to the knees,
@@ -329,6 +331,7 @@ needs 9 GB of memory: never beside the voices.
 seen from within (a well, a bowl). Turned the wrong way it looks like a black hollow, not like an error. `box` is closed;
 keep it so. Loose pieces that a scene brings along (`gtrain`, `gbench`) are small places of their own, loaded with `Place.load`; only the
 place one stands in is told to keep still (`Game.enter`), so these can be put down and moved.
+Small pieces on a figure need normals that point outwards: the shader of the figures sets a surface that faces away from the eye back by a centimetre (`layered`), and a light worn on paper then burns behind the paper, unseen.
 
 **Things that woke up** (`src/chars/yokai.ts`): the lantern and umbrella ghosts are built in code from `sheet()`, a paper surface
 of rows and columns with its own colours, creases and holes. Parts that move are named child groups (`jaw`, `lids`).
