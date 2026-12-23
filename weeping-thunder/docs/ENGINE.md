@@ -108,6 +108,12 @@ because a phone can leave one hanging with no error. `tools/wrap.mjs` cuts big `
 1.6 MB (`PARTS`), and lists sizes (`SIZES`) for the loading bar. The waiting screen shows bytes arriving, and after 30 s of
 nothing says what it is waiting for. A new first-screen file belongs in the list in `main.ts`.
 
+**No place, no picture.** Between two places there is only sky, so `Game.render` keeps the curtain down until a place stands, whoever lifted
+it, and opens from there. What a scene waits for is counted in `g.loads`. When the curtain has been down for a moment with something on its
+way, `hud.waiting()` says so with the megabytes counting (in ink on a memory's white, at the foot of a chapter card): a dark screen without a
+word looks like the end of the game. The title fetches what the first entry of its menu needs (`Flow.ahead`), and each part the next place.
+Try it with `tools/check/slow.cjs`; everything looks fine on a fast line.
+
 ### Memory (phones close a page that takes too much)
 
 `render/keep.ts`: three.js remembers every mesh it ever drew.
@@ -237,7 +243,8 @@ and one browser cannot hold two WebGPU games).
 | Tool | What it does |
 |---|---|
 | `tools/story.cjs <out> <chapter> <beat>` | Plays the story itself and photographs every line. **The beat is a number from 0.** `every=16` adds fight pictures, `god=1`, `stop=2.path`, `again=30` repeats, `probe=file.js` runs a watcher, `phone=1` leaves only what an iPhone 14 Pro has (`gl=1` for WebGL) |
-| `tools/check/monkey.cjs ch=1 seed=7` | Plays at random, pausing, skipping, leaving and restarting at bad moments; reports errors, hangs, dark screens, leftovers |
+| `tools/check/monkey.cjs ch=1 seed=7` | Plays at random, pausing, skipping, leaving and restarting at bad moments; reports errors, hangs, dark screens, a picture with no place in it, leftovers |
+| `tools/check/slow.cjs url= mbit=1` | The start of the story from a built copy on a phone's bad connection, with real taps: what is on the screen second by second (`save=2,0` continues there, `early=1` presses Enter too soon) |
 | `tools/check/view.cjs out=v/a scenes=street,stage` | Photographs places as a phone shows them, with brightness numbers |
 | `tools/check/line.cjs out=v/a ch=3 beat=6 ids=c60` | Photographs chosen story lines. `around=mio` shows a face from sixteen sides, to pick an angle |
 | `tools/check/heads.cjs out=v/h ch=4` | Every spoken line of a chapter: a head cut off by the frame, a face covered by anything at all (the frame is drawn with and without the head and compared), feet that hover or sink. `w=1024 h=768` for a tablet. Run it after touching a scene |
