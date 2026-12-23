@@ -20,6 +20,6 @@ export function branching(r: THREE.WebGPURenderer) {
   const B = r.backend as any; if (!B.isWebGPUBackend || B.branching) return; B.branching = true; const make = B.createNodeBuilder.bind(B);
   B.createNodeBuilder = (o: any, q: any) => { const b = make(o, q), was = b.generateTextureCompare; b.generateTextureCompare = function (...a: any[]) { return was.apply(this, a).replace('textureSampleCompare(', 'textureSampleCompareLevel('); }; return b; };
 }
-/** It will never be moved again. */
 /** How many dots a far thing may be out by, drawn with fewer triangles. */ export const MISS = .35;
+/** It will never be moved again. */
 export const still = (o: THREE.Object3D) => { o.updateMatrix(); o.matrixAutoUpdate = false; };

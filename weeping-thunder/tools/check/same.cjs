@@ -1,17 +1,18 @@
 // Is the picture still the same after a change that was only meant to make it faster? Two servers, an old copy of the game and this one, play the same seconds
 // with the same dice, and their pictures are compared dot by dot.
 //   git worktree add --detach <dir> <commit>; ln -s $PWD/node_modules <dir>/weeping-thunder/node_modules; (cd <dir>/weeping-thunder && npx vite --port 5181 --strictPort &)
-//   node tools/check/same.cjs out=v/same [scenes=street,snow] [a=5181 b=5180] [q=low] [gpu=1] [w=480 h=270] [film=dragon] [hud=1]
+//   node tools/check/same.cjs out=v/same [scenes=street,snow] [a=5181 b=5180] [q=low] [gpu=1] [w=480 h=270] [film=dragon] [hud=1] [full=1]
+// `full`: this copy against itself, with everything in full detail on the first side: what the far versions of the scenery change.
 // "0 of 255" everywhere is the same picture. A handful of dots off by one or two is arithmetic done in another order. Where more differs, a picture of the difference is kept.
 const { chromium } = require('playwright'), fs = require('fs'); const o = Object.fromEntries(process.argv.slice(2).map(a => { const i = a.indexOf('='); return i < 0 ? [a, '1'] : [a.slice(0, i), a.slice(i + 1)]; })); fs.mkdirSync(o.out, { recursive: true });
-const { SC, open: open_, args } = require('./scenes.cjs');
+if (o.full) o.a = o.b ||= 5180; const { SC, open: open_, args } = require('./scenes.cjs');
 (async () => {
   const start = () => chromium.launch({ args: args(o.gpu) }), b = await start(), b2 = o.gpu ? await start() : b, eye = await b.newPage(); let worst = 0; // one process cannot hold two games on WebGPU
-  const open = (port, S) => open_(port === (o.b || 5180) ? b2 : b, port, S, o);
+  const open = (port, S, first) => open_(first ? b : b2, port, S, o);
   const shoot = async (p, step) => { await p.evaluate(async ([n, fight, film]) => { g.dry = true; if (film) { g.player.hp = 100; g.player.arts.play(film); } for (let i = 0; i < n; i++) { dice(window.F = (window.F || 5000) + 1); /* anew for every frame: three.js throws the same dice whenever it builds a shader */ g.player.hp = Math.max(g.player.hp, 60); if (fight && g.combat) bot(1 / 60); g.frame(1 / 60); if (i % 8 === 0) await new Promise(r => setTimeout(r)); } g.dry = false; }, step); await p.evaluate(() => new Promise(r => requestAnimationFrame(() => { for (let i = 0; i < 3; i++) { dice(++window.F); g.frame(1 / 60); } r(); }))); await p.evaluate(() => g.r.backend?.device?.queue?.onSubmittedWorkDone?.()).catch(() => {}); return (await p.screenshot()).toString('base64'); };
   const steps = o.film ? [[24, 0, o.film], [48, 0, 0], [60, 0, 0], [60, 0, 0], [60, 0, 0], [60, 0, 0]] : [[70, 0, 0], [100, 1, 0], [90, 1, 0], [75, 1, 0]];
   for (const n of (o.scenes || Object.keys(SC).join()).split(',')) {
-    const [A, B] = await Promise.all([open(o.a || 5181, SC[n]), open(o.b || 5180, SC[n])]);
+    const [A, B] = await Promise.all([open(o.a || 5181, SC[n], true), open(o.b || 5180, SC[n])]); if (o.full) await A.evaluate(() => { g.place.lighten = () => { for (const p of g.place.pieces) p.g.setDrawRange(p.v[0], p.v[1]); }; });
     for (let k = 0; k < steps.length; k++) {
       const [x, y] = await Promise.all([shoot(A, steps[k]), shoot(B, steps[k])]);
       const r = await eye.evaluate(async ([x, y]) => { const L = async b => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const q = c.getContext('2d'); q.drawImage(i, 0, 0); return [c, q, q.getImageData(0, 0, i.width, i.height)]; }; const [ca, qa, a] = await L(x), [, , b] = await L(y); let max = 0, sum = 0, n1 = 0, n4 = 0; const d = a.data, e = b.data, D = qa.createImageData(a.width, a.height); for (let i = 0; i < d.length; i += 4) { let m = 0; for (let k = 0; k < 3; k++) { const v = Math.abs(d[i + k] - e[i + k]); m = Math.max(m, v); sum += v; D.data[i + k] = Math.min(255, v * 12); } D.data[i + 3] = 255; if (m > max) max = m; if (m > 1) n1++; if (m > 4) n4++; } qa.putImageData(D, 0, 0); return { max, mean: sum / (d.length * .75), n1: n1 / (d.length / 4) * 100, n4: n4 / (d.length / 4) * 100, png: n4 ? ca.toDataURL().split(',')[1] : '' }; }, [x, y]);

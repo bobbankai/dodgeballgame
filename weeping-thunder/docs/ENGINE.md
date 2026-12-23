@@ -22,7 +22,8 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
 - **Characters** (`toon.ts`): two drawn tones with a coloured edge, painted relief for cloth and hair, an ink shell.
   What a piece is made of is its region (`REG` in `chars/props.ts`): skin, face, eye, line, mouth, hair, cloth, lining, metal,
   leather, glow, and paper lit from inside. Cloth and paper show their *lining* from behind, so a sheet wound the wrong
-  way round looks grey. An `ao` attribute on a piece given to `Shape.add` darkens its folds.
+  way round looks grey. An `ao` attribute on a piece given to `Shape.add` darkens its folds. The ink shell is drawn only where it
+  lies behind what it surrounds (`behind`): where cloth folds over, it would come out in front and stain the coat black.
 - **Light** (`lit.ts`): one model for everything. Lamps are baked per vertex; the nearest few are live. Flashes pass a knee, so
   a bolt never bleaches snow or cloth.
 - **Occlusion** reads the normal in the g-buffer. `gbuf(vec2(0), ...)` means "faces the eye": right for hair, sparks and
@@ -52,6 +53,31 @@ shadow is redrawn only now and then.
 
 WebGPU is used where it is sound. Safari before 26.4 drops whole WebGPU frames (WebKit 301627), so it gets WebGL 2, which looks
 the same (`old()` in `main.ts`). `?gl` and `?gpu` force one; so does the setting "Drawn with".
+
+### What keeps it fast
+
+None of this may change the picture. After any change made for speed run `tools/check/same.cjs`, which plays the old and the new
+version side by side with the same dice and compares every dot, then `cost.cjs` (drawing) and `speed.cjs` (processor). Those are twelve
+staged moments, not the story: a bench that only one scene brings along once vanished unnoticed. So photograph every spoken line in both
+copies as well, and lay them side by side with `twins.cjs`.
+
+- **Values everybody shares** (sun, time, eye, wind) are `common()` (`tsl.ts`): one buffer, written once per picture. `uniform()` is for
+  what belongs to one material; everything declared that way is copied for every object it is drawn on.
+- **Where everything stands** is worked out once a frame by `settle()` (`lean.ts`), not once for every picture drawn of the
+  world. Something moved after that shows a frame late. `still(o)` is for things that never move again (moved all the same, they stay where they
+  were, without an error), and `userData.rests` for things that need no working out while hidden.
+- **Dear surfaces last** (`BEHIND`): ground, then sky, so that what is hidden is never shaded. The samples of a pixel are never
+  written to memory (`BRIEF`), which matters most on phones.
+- **Shaders skip what comes to nothing**: puddles where it is dry, stars by day, shadow where no sun can reach. Inside
+  such an `If` a picture is looked up through `within()`, `dFdx` and `fwidth` stay outside, and what is used after it needs `.toVar()`.
+  The skipped part must already be nothing at the border, or a line shows there. `branching()` makes shadow look-ups legal there.
+- **Far scenery is lighter.** `versions()` in `tools/env/geo.py` keeps up to four simpler versions of every piece, each off by no more than
+  `FAR` metres; light and colour painted on the corners count as much as shape. `Place.lighten` picks one for each picture (view,
+  mirror, both shadow maps) by how much of a dot the difference could be (`MISS`). `same.cjs full=1` shows what it changes.
+- **Grass** stands in patches (`plot`): only those in view are drawn, the nearest first.
+- **No litter in a frame.** What is thrown away sixty times a second comes back as a stutter. Lists that change each frame are filled in
+  place, and only the part in use goes to the graphics chip (`send()` in `fx.ts`).
+- **What the great Forms call up is drawn once, unseen, before the first scene** (`Game.ready`), so no shader is built in the middle of a fight.
 
 ### Loading (`core/net.ts`)
 
@@ -113,6 +139,22 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
   the ghost's last words are on the picture.
 - A boss is named once: `hud.meet(kanji, title)` shows the card, then the name comes to rest over the health bar.
 
+### The great Forms (special moves)
+
+When the ring round the crest is full, one button plays one of five short films with a single blow at the end (`game/arts.ts`;
+light, water, leaves and the dragon in `fx/art.ts`; his moves in `tools/anim/arts.py`). Four are learned along the story (`need` in `ARTS`).
+A new one is shown first; after that they take turns.
+
+- A film has two halves: `...A`, which can be cut short once it has been seen, and `...B(fast)`, which sets everything it needs for itself
+  and strikes. With "Special moves: Short" in the settings only the second is played.
+- The world stands still meanwhile (`g.freeze`, `g.still`), and nobody is moved who is not part of it. **Whatever a film touches is put back in
+  `clear()`**, because a scene, a defeat or the player can end it at any instant: time, light, sky, lens, sword, whoever hangs in the air.
+- Shots are given from where he and they stand (`view`, `versus`, `round`): metres to his left, up, and ahead. `up:` is the same moment composed
+  for an upright screen; without one the wide shot is used as it is. Look at both: `film.cjs w=640 h=360` and `film.cjs w=390 h=844 hud=1`.
+- "Flashing light: Soft" in the settings leaves out the black and white pictures of the blow.
+- "Special moves" on the title (`flow.practice`) is a street where the ring is always full; pausing there lists all five.
+- Their sounds (`art.bin`) load after the title, so they never hold up the start.
+
 ## Motion
 
 Clips are poses given by intent and solved with IK (`tools/anim/solve.py`, `clips.py`). At run time `anim/body.ts` adds weight:
@@ -126,7 +168,7 @@ them itself, belongs in `OFF_FEET` (`chars/figure.ts`). Look at every new move f
 
 ## Making things
 
-Python needs numpy, scipy, Pillow, trimesh, embreex, shapely and mapbox_earcut.
+Python needs numpy, scipy, Pillow, trimesh, embreex, shapely, mapbox_earcut and meshoptimizer.
 
 | What | Command |
 |---|---|
@@ -134,14 +176,15 @@ Python needs numpy, scipy, Pillow, trimesh, embreex, shapely and mapbox_earcut.
 | Foliage | `python tools/env/leaves.py` |
 | Clouds | `python tools/env/clouds.py heap` or `deck`, with an optional preview (`tidy` removes crumbs and pinholes) |
 | Places | `python tools/env/levels.py l1 [l2 ...]` |
-| Clips | `python tools/anim/clips.py` |
+| Clips | `python tools/anim/clips.py`; only the great Forms: `python tools/anim/arts.py` |
 | Cast | `python tools/chars/cast.py kaito [...]` or `tools/chars/all.sh` |
 | Voices | `node tools/audio/lines.mjs > lines.json`, then `tools/audio/voices.py` |
 | Lettering | `python tools/fonts.py` after new kanji or accents |
 
 **Solids** (`tools/env/geo.py`): a `lathe` profile runs from the top down to be seen from outside, from the bottom up to be
 seen from within (a well, a bowl). Turned the wrong way it looks like a black hollow, not like an error. `box` is closed;
-keep it so. Loose pieces that a scene brings along (`gtrain`, `gbench`) are small places of their own, loaded with `Place.load`.
+keep it so. Loose pieces that a scene brings along (`gtrain`, `gbench`) are small places of their own, loaded with `Place.load`; only the
+place one stands in is told to keep still (`Game.enter`), so these can be put down and moved.
 
 **Things that woke up** (`src/chars/yokai.ts`): the lantern and umbrella ghosts are built in code from `sheet()`, a paper surface
 of rows and columns with its own colours, creases and holes. Parts that move are named child groups (`jaw`, `lids`).
@@ -157,7 +200,8 @@ where the slope is kept.
 ## Testing without a graphics card
 
 `?test` hands the clock to scripts. WebGL (`gl=1`) is about four times faster than WebGPU in software: use it for behaviour,
-and WebGPU for the last look.
+and WebGPU for the last look (`gpu=1` in the newer tools; the switches Chromium needs for it are in `args()` in `tools/check/scenes.cjs`,
+and one browser cannot hold two WebGPU games).
 
 | Tool | What it does |
 |---|---|
@@ -171,6 +215,13 @@ and WebGPU for the last look.
 | `tools/check/ui.cjs out=v/ui` | Measures every on-screen piece at five phone sizes and lists overlaps |
 | `tools/check/phone.cjs out=v/ph` | The real page in real time: touch, sound, hiding, turning |
 | `tools/check/reach.cjs` | Can every goal be walked to? |
+| `tools/check/film.cjs out=v/r.jpg art=dragon` | A great Form as a contact sheet, anywhere and against anyone (`place= at= mood= boss=`), whole, `short=1` or `skip=1.5` |
+| `tools/check/strip.cjs out=v/s.png clips=w_iai,w_draw` | One row of pictures per clip: the quickest way to judge a move |
+| `tools/check/fx.cjs out=v/f.jpg js=<file>` | A contact sheet of effects staged by a small script |
+| `tools/check/practice.cjs out=v/p` | The practice street as somebody would use it, with touch or keys |
+| `tools/check/same.cjs out=v/d` | An old copy of the game against this one, dot by dot, in twelve places (`scenes.cjs`), also in the middle of a film |
+| `tools/check/twins.cjs a=v/old b=v/new out=v/t.jpg` | Every line of the story as two copies show it (`heads.cjs all=1`), old beside new: has a scene lost something? |
+| `tools/check/cost.cjs`, `speed.cjs` | How much there is to draw, before and after; what a frame costs the processor. Run them alone |
 
 ## Packing
 

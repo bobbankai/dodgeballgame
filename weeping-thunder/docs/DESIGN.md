@@ -55,7 +55,7 @@ two or three phases and one idea of its own, the boss's **last words** (backstor
 | 1 | **Lantern Rain** | flooded lantern street, night, rain, wet stone, paper lanterns | basics, parry, Requiem, *First Form: Thread of Rain* | umbrellas shield her; deflect them back |
 | 2 | **Nine Days' Dance** | maple valley at golden hour, falling leaves, a stage over water | air combat, *Second Form: Scattering Leaves* | she fights to a beat; afterwards you **sit and watch** her last dance |
 | 3 | **The Last Train** | a train crossing a mirror sea under stars | fight along the carriages, *Third Form: Drum of Heaven* | carriages, then the mirror sea; bells call the train through the arena |
-| 4 | **The One Who Couldn't Let Go** | the ruined Tomurai citadel, wind-blown grass, storm light | *Weeping Thunder* (ultimate) | duel with a mirror of your own moves |
+| 4 | **The One Who Couldn't Let Go** | the ruined Tomurai citadel, wind-blown grass, storm light | *Weeping Thunder* (the last great Form) | duel with a mirror of your own moves |
 | 5 | **The House at the End of the Rain** | red spider lilies, black sun, then rain | *Zero Form: Clear Sky* | the storm, then the storm's true size, then no fighting at all: carry the umbrella |
 | – | Epilogue | the same valley, morning, clear | | |
 
@@ -63,7 +63,17 @@ two or three phases and one idea of its own, the boss's **last words** (backstor
 
 Light string of five, heavy finishers branching from each light, launcher, air string, dive. Dodge with a perfect
 window (time slows, next hit is a flash-step). Block and **deflect** (tight window) breaks posture. A broken enemy
-can be given a **Requiem**: one cut, an ink impact frame, their words. Hits fill **Thunder**; Forms spend it.
+can be given a **Requiem**: one cut, an ink impact frame, their words. Hits fill **Thunder**; Forms spend it. They also fill the ring round
+the crest, and a full ring is one **great Form**: the world stands still for a short film, and one blow ends it.
+
+| Great Form | From | What is seen |
+|---|---|---|
+| 雨断 **Rain, Severed** | the start | the rain stops in the air; he puts the sword away; one draw, and the drops fall in halves |
+| 千糸 **A Thousand Threads** | First Form | he passes through them too fast to see; threads of light stay where he passed, and are all cut at once |
+| 葉嵐 **Storm of Leaves** | Second Form | the leaves rise with him in a column; he comes down through the middle of it |
+| 落天 **The Sky Falls** | Third Form | he leaps through the clouds to where the moon is, and falls back as lightning |
+| 哭雷 **Weeping Thunder** | Chapter 4 | a dragon of lightning comes down to his raised sword, and goes where he points |
+
 Enemies: Shizuku (dripping husks in paper masks), Kasa (umbrella yokai), Chōchin (lantern ghosts, ranged),
 Yoroi (armoured hollows), Kage (assassins), Oni (brutes).
 

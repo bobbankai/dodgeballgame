@@ -1,6 +1,7 @@
 """The great Forms, as the hero acts them. Called from clips.py; run alone it only re-solves these and puts them into the file:
      python tools/anim/arts.py
    Names that start with `air_` are bodies in the air: their feet are not planted."""
+import tempfile
 from solve import *
 
 

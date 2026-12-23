@@ -23,7 +23,7 @@ export class Place {
     if (H.terrain) this.ground(H, B, sun, q);
     if (H.water) { const w = H.water as WaterOpt & { y: number; size: number; x?: number; z?: number }; this.waterY = w.y; const mat = waterMaterial(w, this.hTex, this.ext, sun, this.rings); const m = this.water = new THREE.Mesh(new THREE.PlaneGeometry(w.size, w.size, 1, 1).rotateX(-Math.PI / 2), mat); m.position.set(w.x || 0, w.y, w.z || 0); m.renderOrder = BEHIND.ground; still(m); this.root.add(m); this.mats.push(mat); }
     for (const l of H.lamps) this.lamps.push(lights.add(new THREE.Vector3().fromArray(l.p), l.c, l.w, l.r, { baked: 1, flicker: .12 }));
-    still(this.root); for (const k in this.groups) if (k !== 'move') still(this.groups[k]); // what passes the windows of the train is the one part that moves
+    for (const k in this.groups) if (k !== 'move') still(this.groups[k]); // what passes the windows of the train is the one part that moves. The root may: a scene puts a bench down, a train comes by
     if (H.walk) { const w = H.walk; const n = w.nx * w.nz; this.walk = { ...w, h: steps(new Uint16Array(B, w.h, n), n), r: steps(new Uint16Array(B, w.r, n), n) }; this.roofs(over); }
     this.leafy(0, 0, 0); // counted now, behind the curtain, and not in the middle of a fight
   }

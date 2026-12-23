@@ -147,6 +147,10 @@ fights, memory and tools work, and the rules that keep them working) and `docs/D
   `tools/check/` holds the random player, place photos, layout measuring, a pretend phone, and two that measure what can be seen:
   `heads.cjs` (every spoken line: heads cut off, faces covered, feet off the ground) and `hidden.cjs` (the hero in fights). In `?test` mode set `g.dry = true`
   while stepping `g.frame(dt)`; `gl=1` (WebGL) is about four times faster in software, WebGPU is for the last look.
+- The five great Forms (special moves that play a short film, `src/game/arts.ts`, `src/fx/art.ts`, `tools/anim/arts.py`): photograph one with
+  `tools/check/film.cjs art=dragon`, wide and upright (`w=390 h=844`). Whatever a film touches is put back in `clear()`.
+- A change made for speed must leave the picture alone: compare an old copy with this one (`tools/check/same.cjs`, and `twins.cjs` for every line of
+  the story), then measure (`cost.cjs`, `speed.cjs`). How the speed is won, and the traps, are under "What keeps it fast" in `docs/ENGINE.md`.
 - Anything a scene loads goes through `g.live(...)`, anything it does each frame through `stage.every(f)`: a player can
   leave or restart at any instant.
 - Surface shaders end in `sane()`: one NaN pixel otherwise blooms into a coloured blot. A packed `.w` attribute needs
