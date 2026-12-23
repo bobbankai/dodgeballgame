@@ -334,6 +334,18 @@ def bridge(g, L=12., w=3.2, rise=1.1, tint=RED, rail=True, n=None):
 def well(g): g.lathe([(.55, .8), (.72, .8), (.74, .74), (.76, 0)], n=16, layer='masonry', tint=0x868a92); g.lathe([(.55, .8), (.53, .1)][::-1], n=16, layer='masonry', tint=0x4a4e58); g.lathe([(0, .3), (.55, .3)], n=12, layer='metal', tint=0x101622); [g.box(.13, 2.3, .13, (x, 0, 0), 'beam', DARK, .014) for x in (-.8, .8)]; g.box(1.9, .13, .13, (0, 2.05, 0), 'beam', DARK, .014); g.st.append(g.st[-1]); roof(g, 1.4, .8, 2.3, .5, .3, .35, .2, .05, 0x7a5236, 0, 'planks', rafters=False, thick=.05); g.st.pop(); g.tube([[0, 2.0, .0], [0, .9, 0]], .018, 5, 'thatch', ROPE, 1); g.lathe([(.16, .26), (.14, 0), (0, 0)], (0, .72, 0), 10, 'planks', 0x8a6440)
 def grave(g, h=1.3, tint=0x868a92, tilt=0.):
     with g.at(roll=tilt): g.box(.9, .2, .9, (0, -.05, 0), 'rock', tint, .03); g.box(.62, .25, .62, (0, .15, 0), 'rock', tint, .03); g.box(.36, h - .4, .34, (0, .4, 0), 'rock', rgb(tint) * 1.05, .03, wob=.006); g.box(.03, h * .4, .01, (0, .55, .172), 'metal', 0x2a2c34, .003); [g.lathe([(.045, .2), (.05, .1), (.035, 0)], (s * .24, .4, .24), 8, 'ceramic', 0x6a7480) for s in (-1, 1)]
+def kite(g, s=1.):
+    """A boy's kite: paper on two sticks, a red sun painted on it by hand, and a tail of knotted rags for the wind to play with. Its foot is the origin, its face looks to +z."""
+    H, W, k = .74 * s, .29 * s, .64; hw = lambda v: np.where(v < k, v / k, (1 - v) / (1 - k)) * W; bow = lambda x, v: .16 * s * (hw(v) ** 2 - x ** 2) / (W + 1e-6) * .9
+    with g.mode('over'):
+        for v0, v1, c in ((0., .24, 0x2f5cae), (.24, .28, 0xf6ecd4), (.28, .32, 0x2f5cae), (.32, .64, 0xf3e6c8), (.64, 1., 0xf3e6c8)):
+            u, v = np.meshgrid(np.linspace(-1, 1, 7), np.linspace(v0, v1, 5)); x = u * hw(v); g.grid(np.stack([x, v * H, bow(x, v)], -1), None, 'cloth', c, two=True, vary=.02)
+        a = np.linspace(0, TAU, 25)[:-1]; R = .098 * s * (1 + .035 * np.sin(a * 3 + 1)); P = np.concatenate([[[0, .49, 0]], np.stack([np.cos(a) * R, .49 + np.sin(a) * R / H, 0 * a], 1)]); P[:, 2] = bow(P[:, 0], P[:, 1]) + .007; P[:, 1] *= H; i = np.arange(24); g.mesh(P, np.stack([0 * i, i + 1, (i + 1) % 24 + 1], 1), None, 'cloth', 0xd23a24, vary=.02)
+        g.tube([[0, -.012, -.006], [0, H * .5, .004], [0, H + .012, -.006]], .0065 * s, 5, 'planks', 0xb98a4a, 2); g.tube([[-W, k * H, -.006], [0, k * H, .030 * s], [W, k * H, -.006]], .006 * s, 5, 'planks', 0xb98a4a, 3)
+        t = np.linspace(0, 1, 15); C = np.stack([.20 * t + .055 * np.sin(t * 9.) * t, -.62 * t + .10 * t * t, .05 + .16 * t + .03 * np.sin(t * 7 + 1) * t], 1) * s; N = np.array([.55, .1, .8]); X = nrm(np.cross(np.gradient(C, axis=0), N)) * .013 * s; g.grid(np.stack([C - X, C + X], 1), None, 'cloth', 0xe8dcc0, two=True, sway=np.repeat(t ** 1.3 * .75, 2))
+        for q, c in ((.22, 0xc8342a), (.44, 0x3a66b4), (.66, 0xe0a43a), (.88, 0xc8342a)):
+            c0 = np.array([np.interp(q, t, C[:, m]) for m in range(3)]); w = q ** 1.3 * .75
+            for e in (-1, 1): d = nrm(np.array([e * .9, .28, .2])) * .062 * s; h = np.array([-.25 * e, 1, 0.]) * .026 * s; g.grid(np.array([[c0 - h * .18, c0 + h * .18], [c0 + d * .6 - h * .8, c0 + d * .6 + h * .8], [c0 + d - h, c0 + d + h]]) + [0, 0, .004], None, 'cloth', c, two=True, sway=w)
 def sotoba(g, h=1.8): g.box(.12, h, .02, (0, -.1, 0), 'planks', 0xb79a70, .004, rot=rz(g.r.normal() * .06)); [g.box(.05, .03, .004, (0, h * .4 + i * .13, .013), 'metal', 0x2a2420, .001) for i in range(6)]
 def planted_sword(g, tilt=.2, L=1., wrap=0x3a3f52, cloth=None, yaw=None):
     """A sword left standing for somebody: a curved blade in the earth, guard, wrapped grip, sometimes a strip of cloth tied round it that the wind has not finished with."""

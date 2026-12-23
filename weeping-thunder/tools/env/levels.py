@@ -339,7 +339,7 @@ def l4():
         with g.at(x, 6.9, z): nobori(g, 4.2, c, .7)
     # a small grave, tended
     gx, gz = -8.4, -105.; gy = G(gx, gz)
-    with g.at(gx, gy, gz, .7): grave(g, 1.0); c = g.at(.0, 0, 1.0); c.__enter__(); mark(g, 'grave', 0, 0, .3, np.pi + .7); c.__exit__(); c = g.at(-.7, 0, .5); c.__enter__(); toro(g, 1.2); c.__exit__(); c = g.at(.62, .0, .35, .3); c.__enter__(); g.lathe([(0, .16), (.05, .15), (.075, .1), (.05, 0)], (0, 0, 0), 10, 'planks', 0xc8442e); g.lathe([(0, .19), (.02, .18), (.02, .15)], (0, 0, 0), 6, 'beam', DARK); c.__exit__()
+    with g.at(gx, gy, gz, .7): grave(g, 1.0); c = g.at(.19, .43, .205, .10, -.05, -.20); c.__enter__(); kite(g, .80); c.__exit__(); c = g.at(.0, 0, 1.0); c.__enter__(); mark(g, 'grave', 0, 0, .3, np.pi + .7); c.__exit__(); c = g.at(-.7, 0, .5); c.__enter__(); toro(g, 1.2); c.__exit__(); c = g.at(.62, .0, .35, .3); c.__enter__(); g.lathe([(0, .16), (.05, .15), (.075, .1), (.05, 0)], (0, 0, 0), 10, 'planks', 0xc8442e); g.lathe([(0, .19), (.02, .18), (.02, .15)], (0, 0, 0), 6, 'beam', DARK); c.__exit__()
     # the hilltop
     top = lv(np.array(-128.))
     with g.at(0, float(top) - .3, -149.5): tree(g, 15, 'sakura', 0x5a2a3a, 0xc86a80, trunk=0x3a3036, spread=1.5, blobs=13, bare=True, lean=.35)
