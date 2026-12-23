@@ -390,7 +390,8 @@ and one browser cannot hold two WebGPU games).
 
 `vite build` runs `squeeze` (`vite.config.ts`): models and binary files are deflated behind the four letters `WTZ1`, and
 `core/net.ts` unpacks them, because plain web hosts do not compress such files. For a host that serves only pages, pictures
-and text, `node tools/wrap.mjs <dist> <out>` turns every `.bin` and `.glb` into text and tells the page so (`WRAPPED`).
+and text, `node tools/wrap.mjs <dist> <out>` turns every `.bin` and `.glb` into text and tells the page so (`WRAPPED`). With a third word, a folder the page
+does not have yet (`v2`), everything the game downloads goes in there (`FROM`): the new version then arrives in several parts beside the one being played, and the last part, with `index.html`, changes over at once.
 The claude.ai page is made this way. The page must also start inside a frame without storage: `localStorage` may throw.
 
 For a normal web address, `node tools/host.mjs <dist> <https://the.address/>` adds what a link needs: the picture people see when it is sent, an icon and

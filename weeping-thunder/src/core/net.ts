@@ -2,7 +2,8 @@
 // and a dropped connection is waited out instead of breaking the story.
 declare const __FILES__: Record<string, string>;
 const files: Record<string, string> = typeof __FILES__ === 'undefined' ? {} : __FILES__;
-export const at = (p: string) => './' + p + (files[p] ? '?v=' + files[p] : '');
+const stamp = (p: string) => files[p] ? '?v=' + files[p] : ''; /** All of them may lie in a folder of their own (`FROM`, set by tools/wrap.mjs): then a new version arrives file by file while the old one goes on being played. */ const from = () => './' + ((globalThis as any).FROM || '');
+export const at = (p: string) => from() + p + stamp(p);
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms)); let stuck = 0, note: HTMLElement | null = null;
 const tell = () => { if (stuck > 0 && !note) { note = document.createElement('div'); note.id = 'net'; note.setAttribute('role', 'status'); note.textContent = 'The connection dropped. Trying again'; document.body.append(note); } else if (stuck <= 0 && note) { note.remove(); note = null; } };
 const wake = () => new Promise<void>(r => { const f = () => { removeEventListener('online', f); r(); }; addEventListener('online', f); });
@@ -47,13 +48,13 @@ async function one(name: string, url: string, plain: string, soft: boolean, json
   }
 }
 async function fetchAll(p: string, soft: boolean): Promise<ArrayBuffer> {
-  had.add(p);   const w = wrapped(p), stamp = at(p).slice(2 + p.length), parts: number = (w && W().PARTS?.[p]) || 0; progress.waiting.set(p, (progress.waiting.get(p) || 0) + 1);
+  had.add(p); const w = wrapped(p), v = stamp(p), home = from() + p, parts: number = (w && W().PARTS?.[p]) || 0; progress.waiting.set(p, (progress.waiting.get(p) || 0) + 1);
   try {
     let b: Uint8Array<ArrayBuffer>;
     if (parts) {
-      const got: Uint8Array[] = new Array(parts); let next = 0; const worker = async () => { while (next < parts) { const i = next++, plain = `./${p}.${i}.json`; got[i] = await one(p, plain + stamp, plain, soft, true); } }; await Promise.all(Array.from({ length: Math.min(4, parts) }, worker));
+      const got: Uint8Array[] = new Array(parts); let next = 0; const worker = async () => { while (next < parts) { const i = next++, plain = `${home}.${i}.json`; got[i] = await one(p, plain + v, plain, soft, true); } }; await Promise.all(Array.from({ length: Math.min(4, parts) }, worker));
       b = new Uint8Array(got.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of got) { b.set(x, o); o += x.length; }
-    } else { const plain = './' + p + (w ? '.json' : ''); b = await one(p, plain + stamp, plain, soft, w); }
+    } else { const plain = home + (w ? '.json' : ''); b = await one(p, plain + v, plain, soft, w); }
     return await opened(b.buffer);
   } finally { const n = progress.waiting.get(p)! - 1; if (n) progress.waiting.set(p, n); else progress.waiting.delete(p); progress.at = Date.now(); }
 }
