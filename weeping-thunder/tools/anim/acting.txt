@@ -27,7 +27,7 @@ a74 | kneel2 | soft,sad@.4,tearsmile@.75 | w~ kneels on the floor, looks down sh
 a75 | kneel1 | soft | ~ kneels and shakes the head slowly, gently.
 a76 | kneel2 | cry,tearsmile@.4 | w~ kneels on the floor, takes a deep breath, lifts the head and smiles, both hands sinking into the lap.
 a77 | kneel1 | sad,tearsmile@.35 | ~ kneels, bows the head deeply and stays bowed.
-a79 | stand | sad,closed@.4,sad@.8 | ~ stands looking up at the sky, then turns the face away to the side.
+a79 | sky | sad,closed@.4,sad@.8 | ~ stands looking up at the sky, then turns the face away to the side.
 ma2 | chair | neutral,smirk@.5 | ~ sits on a bench holding something up in front of the chest with both hands, tilts the head left and right looking at it.
 ma4 | chair | calm,smirk@.55 | ~ sits on a bench and explains something, moving one hand, then makes a quick cutting gesture with the flat hand.
 ma5 | chair | shock,pout@.35,smile@.75 | g~ sits on a bench, jumps a little in shock, shakes the head hard and hugs something small against the chest.
@@ -227,5 +227,5 @@ f11 | shy | shock,worried@.5 | c~ stands and looks up at someone, worried, shaki
 f12 | kneel1 | smile,soft@.5 | ~ kneels in front of a small child, shakes the head and points up at the sky with one finger.
 f13 | shy | shock,worried@.5 | c~ stands and tilts the head, curious.
 f14 | kneel1 | soft,tearsmile@.5 | ~ kneels in front of a small child, looks down at the own hand, then up, and pats the child's head.
-f15 | stand | soft,tearsmile@.6 | ~ stands and lifts the face into the sun, one hand shading the eyes, then lets it fall.
-f16 | stand | tearsmile,smile@.5 | ~ stands with the face lifted to the sky, breathing in deeply, the shoulders sinking.
+f15 | sky | soft,tearsmile@.6 | ~ stands and lifts the face into the sun, one hand shading the eyes, then lets it fall.
+f16 | sky | tearsmile,smile@.5 | ~ stands with the face lifted to the sky, breathing in deeply, the shoulders sinking.

@@ -121,9 +121,9 @@ def pack(src):
         if 'walk' in o: c = walk(c); r = np.median(c['q'][:, 4:6], 0); r /= np.linalg.norm(r, axis=1, keepdims=True); add('rest', 'q_' + n, c, l=1, r=r.round(4).reshape(-1).tolist(), v=round(c['v'], 3)); print(n, 'walks', round(c['v'], 2), 'm/s', round(c['dur'], 2), 's'); continue
         a, b = o['a'], o.get('b', len(c['q'])); c = {**c, 'q': c['q'][a:b], 'p': c['p'][a:b] - c['p'][a] * [1, 0, 1]}; c = sway(upright(c, o), o['sway']) if o.get('sway') else close(upright(c, o), 24); c['dur'] = (len(c['q']) - 1) / 30; g = o.get('hands', .34); c['curl'] = np.tile([g, g, 0, 0], (len(c['q']), 1)); rest[n] = c; r = c['q'][0, 4:6].round(4).reshape(-1).tolist(); add('rest', 'q_' + n, c, l=1, r=r, **({'low': 1} if o.get('low') else {}))
     for n, o in MOVES.items():
-        p = f'{src}/m_{n}.npz'
+        p = f"{src}/{o.get('from', 'm_' + n)}.npz"
         if not os.path.exists(p) or o['a'] not in rest or o['b'] not in rest: print('missing move', n); continue
-        a, b = rest[o['a']], rest[o['b']]; c = join(retarget(pack_source(p)), a, b); c['dur'] = (len(c['q']) - 1) / 30; g, h = (POSES[o[k]].get('hands', .34) for k in 'ab'); c['curl'] = hands(c, o['say'], (g + h) / 2); add('rest', 'q_' + n, c, r=b['q'][0, 4:6].round(4).reshape(-1).tolist(), to='q_' + o['b'], **({'low': 1} if POSES[o['a']].get('low') or POSES[o['b']].get('low') else {}))
+        a, b = rest[o['a']], rest[o['b']]; c = retarget(pack_source(p)); F = o.get('cut', len(c['q'])); c = join({**c, 'q': c['q'][:F], 'p': c['p'][:F]}, a, b, *([18] if o.get('soft') else [])); c['dur'] = (len(c['q']) - 1) / 30; g, h = (POSES[o[k]].get('hands', .34) for k in 'ab'); c['curl'] = hands(c, o['say'], (g + h) / 2); add('rest', 'q_' + n, c, r=b['q'][0, 4:6].round(4).reshape(-1).tolist(), to='q_' + o['b'], **({'low': 1} if POSES[o['a']].get('low') or POSES[o['b']].get('low') else {}))
     for i, (pose, f, body) in A.items():
         lines[i] = f"{pose}|{round(D.get(i, 3), 2)}|{','.join(n if not at else f'{n}@{at:g}' for n, at in f)}"; p = f'{src}/v_{i}.npz'
         if not os.path.exists(p) or pose not in rest: continue

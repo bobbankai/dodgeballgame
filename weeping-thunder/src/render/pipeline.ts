@@ -95,7 +95,7 @@ export class Pipeline {
       const wd = (U.viewInv as any).mul(vec4(this.viewPos(p, 1), 0)).xyz.toVar(), dist = min(length(wd).mul(d), 60).toVar(), rd = normalize(wd).toVar(); if (Q.steps) rgb.addAssign(U.fogSun.mul(h.y).mul(pow(saturate(dot(rd, U.sunDir).mul(.5).add(.5)), 6).mul(1.4).add(.05)).mul((U.rays as any).mul(U.fogDen).mul(.4).mul(U.sunPow)));
       Loop({ start: int(0), end: int(U.lightN), type: 'int', condition: '<' }, ({ i }: any) => {
         const lp = (U.lightPos as any).element(i), q = lp.xyz.sub(U.camPos).toVar(), b = dot(q, rd).toVar(), h2 = max(dot(q, q).sub(b.mul(b)), .0025).toVar();
-        If(h2.lessThan(lp.w.mul(lp.w)), () => { const h = sqrt(h2).toVar(), I = atan(dist.sub(b).div(h)).sub(atan(b.negate().div(h))).div(h); rgb.addAssign((U.lightCol as any).element(i).rgb.mul(max(I, 0)).mul(.0075).mul(pow(saturate(float(1).sub(h.div(lp.w))), 1.5)).mul(U.fogDen.mul(18).add(.2).min(1))); }); // a ray that passes a lamp out of its reach takes nothing from it
+        If(h2.lessThan(lp.w.mul(lp.w)), () => { const h = sqrt(h2).toVar(), I = atan(dist.sub(b).div(h)).sub(atan(b.negate().div(h))).div(h); rgb.addAssign((U.lightCol as any).element(i).rgb.mul(max(I, 0)).mul(.0075).mul(pow(saturate(float(1).sub(h.div(lp.w))), 1.5)).mul(U.fogDen.mul(18).add(.2).min(1)).mul(dot(q, q).mul(.6).min(1))); }); // a ray that passes a lamp out of its reach takes nothing from it, and an eye that is where a lamp hangs is not blinded by the air around it
       });
       return vec4(sane(rgb), c.w);
     })());

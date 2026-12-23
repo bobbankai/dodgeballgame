@@ -15,5 +15,8 @@
   "trudge": {"walk": 1, "from": "w_sad_3"},
   "march": {"walk": 1, "from": "w_firm_3"},
   "kneel1": {"a": 132, "b": 149, "down": 4, "low": 1, "sway": 5, "from": "k1A_4"},
-  "stand2": {"a": 2, "b": 127, "down": 2, "from": "stand_3"}
+  "stand2": {"a": 2, "b": 127, "down": 2, "from": "stand_3"},
+  "stroll": {"walk": 1, "from": "walk_4"},
+  "sky": {"a": 72, "b": 104, "down": -30, "sway": 4, "from": "sky_3"},
+  "cry": {"a": 52, "b": 88, "down": 66, "low": 1, "sway": 4, "from": "cry_3"}
 }

@@ -8,5 +8,7 @@
   "listen3": {"a": "front", "b": "front", "t": 5.4, "say": "A woman listens with her head tilted, shifting her weight."},
   "listen4": {"a": "girl", "b": "girl", "t": 5.2, "say": "A little girl listens curiously, rocking on her heels."},
   "listen5": {"a": "kneel2", "b": "kneel2", "t": 5.0, "say": "A person kneeling on both knees listens and slowly lifts the head."},
-  "listen6": {"a": "cross", "b": "cross", "t": 5.4, "say": "A person listens to someone, looks down for a moment and then looks up again."}
+  "listen6": {"a": "cross", "b": "cross", "t": 5.4, "say": "A person listens to someone, looks down for a moment and then looks up again."},
+  "palms": {"from": "palms_3", "a": "stand", "b": "stand", "t": 4.4, "say": "A person looks down at the open palms of both hands, trembling."},
+  "gasp": {"from": "mouth_3", "a": "stand", "b": "stand", "soft": 1, "t": 3.0, "say": "A person suddenly covers the mouth with one hand, shocked, and steps back."}
 }
