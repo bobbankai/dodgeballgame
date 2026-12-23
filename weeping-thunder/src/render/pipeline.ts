@@ -3,7 +3,7 @@
 // finish (tone, grade, impact frames) at the working size -> sharp enlargement to the real size of the screen.
 import * as THREE from 'three/webgpu';
 import { Fn, If, vec2, vec3, vec4, float, uniform, common, texture, uv, sign, mix, smoothstep, saturate, max, min, abs, dot, normalize, length, pow, exp, exp2, step, screenCoordinate, cos, sin, sqrt, Loop, int, floor, fract, select, mrt, output, atan, clamp, log2, normalView, positionView } from './tsl';
-import { U, lights } from './env'; import { SunShadow } from './shadow'; import { sane, ign, nz, hash12, brush } from './noise'; import { ID, gbuf, depthOf } from './gbuf'; import { easu, rcas, smooth } from './upscale'; import { BRIEF, branching } from './lean';
+import { U, lights } from './env'; import { SunShadow, type Detail } from './shadow'; import { sane, ign, nz, hash12, brush } from './noise'; import { ID, gbuf, depthOf } from './gbuf'; import { easu, rcas, smooth } from './upscale'; import { BRIEF, branching, MISS } from './lean';
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 type Q = { px: number; out: number; msaa: number; near: number; far: number; taps: number; ao: number; steps: number; bloom: number; grass: number; lights: number; half: number; mirror: number; tex: number; fx: number };
 /** px: pixels drawn. out: pixels shown, reached by sharp upscaling. tex: size of the painted surfaces. */
@@ -169,13 +169,14 @@ export class Pipeline {
   syncCamera(c: THREE.PerspectiveCamera = this.cam) {
     c.updateMatrixWorld(); (U.camPos as any).value.setFromMatrixPosition(c.matrixWorld); c.getWorldDirection((U.camFwd as any).value); (U.view as any).value.copy(c.matrixWorldInverse); (U.viewInv as any).value.copy(c.matrixWorld); const t = Math.tan(c.fov * Math.PI / 360) / c.zoom; (U.projInfo as any).value.set(t * c.aspect, t, 0, 0);
   }
+  /** How finely the scenery is drawn, asked before each picture of the world. */ detail: Detail = null;
   draw(m: any, t: THREE.RenderTarget | null) { this.r.setRenderTarget(t); this.quad.material = m; this.quad.render(this.r); }
   /** Each sample of a pixel is squeezed as the screen would show it before they are averaged, and opened again after: a lamp's edge then has steps in between instead of stairs. */
   private squash = vec4(output.rgb.div(max(output.r, max(output.g, output.b)).mul(this.u.exposure).max(0).min(64).add(1)), output.a);
   mrtNode = mrt({ output: this.squash, aux: gbuf(normalView, 0, positionView.z.negate()) });
   render(focus: THREE.Vector3) {
     const r = this.r, M = this.mats, u = this.u as any; this.syncCamera(); r.autoClear = true; for (const f of this.preFrame) f();
-    this.shadow.render(r, this.scene, focus, (U.camPos as any).value); if (this.mirror) this.mirror.render(this);
+    this.shadow.render(r, this.scene, focus, (U.camPos as any).value, this.detail); if (this.mirror) this.mirror.render(this); this.detail?.((U.camPos as any).value, 2 / (this.cam.projectionMatrix.elements[5] * this.H) * MISS);
     r.setClearColor(0x000000, 1); r.setMRT(this.mrtNode); r.setRenderTarget(this.main); r.render(this.scene, this.cam); r.setMRT(null);
     this.draw(M.half[this.air], this.half); this.draw(M.blurX, this.halfB); this.draw(M.blurY, this.half); this.draw(M.resolve, this.hdr);
     r.autoClear = false; if (this.fx.children.length) { r.setRenderTarget(this.hdr); r.render(this.fx, this.cam); } r.autoClear = true;

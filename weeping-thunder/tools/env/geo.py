@@ -135,10 +135,38 @@ def bake_lamps(sc, P, N, lamps, wrap=.25):
     return L
 
 
+# ---------------------------------------------------------------- lighter versions for far away
+FAR = (.015, .04, .10, .25)  # each version may stray this far from the true shape, metres (place.ts has the same list)
+TOL = [.03] * 3 + [.05] * 4 + [.06] * 4 + [.04] * 2 + [.2]  # and what counts as much as all of that: how surfaces turn, tint and occlusion, lamps and glow, the picture on it, sway. Strict: a stone whose light changes shows from further than one that lost its bevel
+def _lib():
+    """meshoptimizer, called by hand: its Python wrapper leaves out some types."""
+    import ctypes as C, meshoptimizer as mo
+    f = mo.simplifier.lib.meshopt_simplifyWithAttributes; f.restype = C.c_size_t; f.argtypes = [C.c_void_p, C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t, C.c_size_t, C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t, C.c_float, C.c_uint, C.c_void_p]
+    return f, mo
+def tidy(ix, P):
+    """The same triangles in an order that lets the graphics chip reuse corners it has just worked out, front ones first where that costs little."""
+    mo = _lib()[1]; ix = np.ascontiguousarray(ix, np.uint32); P = np.ascontiguousarray(P, np.float32); a = np.zeros_like(ix); b = np.zeros_like(ix); mo.optimize_vertex_cache(a, ix, vertex_count=len(P)); mo.optimize_overdraw(b, a, P, threshold=1.05); return b
+def lighter(ix, P, A, tol, lock, far=FAR):
+    """Fewer triangles over the same corners. `A` are the values painted on the corners and `tol` how much of each counts as much as the whole distance allowed. Corners in `lock` stay: the neighbouring piece ends there too."""
+    f, mo = _lib(); ix = np.ascontiguousarray(ix, np.uint32); P = np.ascontiguousarray(P, np.float32); A = np.ascontiguousarray(A, np.float32); lock = np.ascontiguousarray(lock, np.uint8); ext = max(1e-3, float((P.max(0) - P.min(0)).max())); out = []
+    for e in far: d = np.zeros(len(ix), np.uint32); w = np.ascontiguousarray(e / np.asarray(tol) / ext, np.float32); n = f(d.ctypes.data, ix.ctypes.data, len(ix), P.ctypes.data, len(P), 12, A.ctypes.data, A.shape[1] * 4, w.ctypes.data, len(w), lock.ctypes.data, 0, float(e / ext), mo.SIMPLIFY_PRUNE, None); out.append(d[:n].copy())
+    return out
+def versions(ix, P, A, tol, lock, far=FAR):
+    """All versions behind one another, and where each begins and how long it is. One that saves little is left out: the one before stands in."""
+    L = [tidy(ix, P)]; V = [0, len(ix)]; at = len(ix); s, n = 0, len(ix)
+    for x in lighter(ix, P, A, tol, lock, far):
+        if len(x) < n * .85: x = tidy(x, P) if len(x) else x; L.append(x); s, n = at, len(x); at += n
+        V += [s, n]
+    return np.concatenate(L), V
+def steps(a):
+    """Column by column, each number as its step from the one before: what changes little packs small (`steps` in place.ts undoes it)."""
+    a = a.reshape(len(a), -1); return np.diff(a.astype(np.int64), axis=0, prepend=0).astype(a.dtype).T
+
+
 def finish(g, path, terrain=None, chunk=36., lamps=None, walk=None, marks=None, extra=None, leaf_ao=True, cap=2.0, extras_tris=None):
-    """Trace occlusion and lamps, cut into chunks, write one deflated file."""
-    lamps = lamps if lamps is not None else g.lights; parts = {}; blob = bytearray(); head = dict(chunks=[], marks={**g.marks, **(marks or {})}, inst=g.inst, lamps=[dict(p=[round(float(x), 2) for x in p], c=c, w=w, r=r) for p, c, w, r in lamps], **(extra or {}))
-    def put(a): 
+    """Trace occlusion and lamps, cut into chunks, make lighter versions for far away, write one deflated file."""
+    lamps = lamps if lamps is not None else g.lights; blob = bytearray(); head = dict(chunks=[], marks={**g.marks, **(marks or {})}, inst=g.inst, lamps=[dict(p=[round(float(x), 2) for x in p], c=c, w=w, r=r) for p, c, w, r in lamps], **(extra or {})); count = np.zeros(len(FAR) + 1, int)
+    def put(a):
         while len(blob) % 4: blob.append(0)
         o = len(blob); blob.extend(np.ascontiguousarray(a).tobytes()); return o
     sol = [v for v in g.V if v['grp'] not in ('leaf',)]; tri = [v['p'][v['t']] for v in sol]
@@ -148,25 +176,40 @@ def finish(g, path, terrain=None, chunk=36., lamps=None, walk=None, marks=None, 
         vs = [v for v in g.V if v['grp'] == grp]; cat = lambda k: np.concatenate([v[k] for v in vs]); P, N, UV, C, La, Sw, Gl = (cat(k) for k in ('p', 'n', 'uv', 'c', 'l', 's', 'g')); o = 0; T = []
         for v in vs: T.append(v['t'] + o); o += len(v['p'])
         T = np.concatenate(T); leaf = grp == 'leaf'; ao = bake_ao(sc, P, N, 24 if leaf else 48, 3.0) if not leaf else np.concatenate([v['ao'] if v['ao'] is not None else np.ones(len(v['p'])) for v in vs]); LL = bake_lamps(sc, P, N, lamps, .8 if leaf else .25); LL = np.clip(LL / cap, 0, 1) ** .5
-        ce = P[T].mean(1); key = np.floor(ce[:, [0, 2]] / chunk).astype(int)
-        for k in np.unique(key, axis=0):
-            t = T[(key == k).all(1)]; u, inv = np.unique(t, return_inverse=True); org = np.array([(k[0] + .5) * chunk, np.round((P[u, 1].min() + P[u, 1].max()) / 2), (k[1] + .5) * chunk]); q = P[u] - org; R = max(4., float(np.abs(q).max()) * 1.001); 
+        ce = P[T].mean(1); key = np.floor(ce[:, [0, 2]] / chunk).astype(int); keys, kid = np.unique(key, axis=0, return_inverse=True); kid = kid.reshape(-1)
+        same = np.unique(np.round(P * 500).astype(np.int64), axis=0, return_inverse=True)[1].reshape(-1); pair = np.unique(np.stack([same[T].reshape(-1), np.repeat(kid, 3)], 1), axis=0); shared = np.bincount(pair[:, 0], minlength=same.max() + 1) > 1  # corners where one piece ends and the next begins
+        for kn, k in enumerate(keys):
+            t = T[kid == kn]; u, inv = np.unique(t, return_inverse=True); org = np.array([(k[0] + .5) * chunk, np.round((P[u, 1].min() + P[u, 1].max()) / 2), (k[1] + .5) * chunk]); q = P[u] - org; R = max(4., float(np.abs(q).max()) * 1.001); n = len(u)
             pq = np.concatenate([np.round(q / R * 32767), np.round(np.clip(Sw[u, None], 0, 1) * 32767)], 1).astype(np.int16); nq = np.concatenate([np.round(N[u] * 127), La[u, None]], 1).astype(np.int8); cq = np.concatenate([np.clip(C[u], 0, 1), np.clip(ao[u, None], 0, 1)], 1); lq = np.concatenate([LL[u], np.clip(Gl[u, None], 0, 1)], 1); idx = inv.reshape(-1).astype(np.uint32)
-            w = max(1, len(u)); head['chunks'].append(dict(g=grp, o=[round(float(x), 3) for x in org], r=R, n=len(u), i=len(idx), p=put(pq), nn=put(nq), uv=put(UV[u].astype(np.float32)), c=put(np.round(cq * 255).astype(np.uint8)), l=put(np.round(lq * 255).astype(np.uint8)), ix=put(idx.astype(np.uint16) if w < 65536 else idx), w32=int(w >= 65536)))
+            if leaf: V = [0, len(idx)] * (len(FAR) + 1)
+            else: idx, V = versions(idx, q, np.concatenate([N[u], cq, lq, UV[u], Sw[u, None]], 1), TOL, shared[same[u]])
+            count += np.array(V[1::2]) // 3; uo = UV[u].min(0); us = max(1e-6, float((UV[u] - uo).max()) / 65535)
+            head['chunks'].append(dict(g=grp, o=[round(float(x), 3) for x in org], r=R, n=n, i=V[1], v=V, m=len(idx), b=[round(float(x), 2) for x in [*P[u].min(0), *P[u].max(0)]], p=put(steps(pq)), nn=put(steps(nq)), uv=put(steps(np.round((UV[u] - uo) / us).astype(np.uint16))), uo=[float(uo[0]), float(uo[1]), us], c=put(steps(np.round(cq * 255).astype(np.uint8))), l=put(steps(np.round(lq * 255).astype(np.uint8))), ix=put(steps(idx if n >= 65536 else idx.astype(np.uint16))), w32=int(n >= 65536)))
     if terrain is not None: terrain.write(head, put, sc, lamps, cap)
     if walk is not None: walk(head, put, g, terrain)
-    h = json.dumps(head, separators=(',', ':'), default=lambda o: o.tolist() if hasattr(o, 'tolist') else str(o)).encode(); h += b' ' * (-len(h) % 4); raw = struct.pack('<4sI', b'WTL1', len(h)) + h + bytes(blob); z = zlib.compress(raw, 9); open(path, 'wb').write(z)
-    print(os.path.basename(path), len(head['chunks']), 'chunks', sum(len(v['t']) for v in g.V) // 1000, 'k tris', sum(len(v['p']) for v in g.V) // 1000, 'k verts', round(len(z) / 1e6, 2), 'MB')
+    h = json.dumps(head, separators=(',', ':'), default=lambda o: o.tolist() if hasattr(o, 'tolist') else str(o)).encode(); h += b' ' * (-len(h) % 4); raw = struct.pack('<4sI', b'WTL2', len(h)) + h + bytes(blob); z = zlib.compress(raw, 9); open(path, 'wb').write(z)
+    print(os.path.basename(path), len(head['chunks']), 'chunks', *(f'{c // 1000}' for c in count), 'k tris near to far', sum(len(v['p']) for v in g.V) // 1000, 'k verts', round(len(z) / 1e6, 2), 'MB')
 
 
 class Terrain:
     """Heights on a square grid, with four painted weights (what grows and lies where)."""
+    STEP = 60; FAR = (.006, .015, .04, .10)  # finer than elsewhere: where ground meets water a little height is a long way
     def __init__(s, size, res, hfn, x0=0., z0=0.): s.size, s.n, s.x0, s.z0 = size, res, x0, z0; ax = np.linspace(-size / 2, size / 2, res); s.X, s.Z = np.meshgrid(ax + x0, ax + z0); s.H = hfn(s.X, s.Z).astype(np.float32); s.W = np.zeros((res, res, 4), np.float32); s.C = np.zeros((res, res, 3), np.float32) + .5
     def at(s, x, z): u = (np.asarray(x) - s.x0 + s.size / 2) / s.size * (s.n - 1); v = (np.asarray(z) - s.z0 + s.size / 2) / s.size * (s.n - 1); u = np.clip(u, 0, s.n - 1.001); v = np.clip(v, 0, s.n - 1.001); i, j = u.astype(int) if hasattr(u, 'astype') else int(u), v.astype(int) if hasattr(v, 'astype') else int(v); a, b = u - i, v - j; H = s.H; return (H[j, i] * (1 - a) + H[j, i + 1] * a) * (1 - b) + (H[j + 1, i] * (1 - a) + H[j + 1, i + 1] * a) * b
     def pts(s): return np.stack([s.X, s.H, s.Z], -1).reshape(-1, 3)
     def tris(s): P = s.pts(); n = s.n; i = np.arange(n * n).reshape(n, n); a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(); return P[np.concatenate([np.stack([a, c, b], 1), np.stack([b, c, d], 1)])]
     def write(s, head, put, sc, lamps, cap):
-        gz, gx = np.gradient(s.H, s.size / (s.n - 1)); N = nrm(np.stack([-gx, np.ones_like(gx), -gz], -1)).reshape(-1, 3); P = s.pts(); ao = bake_ao(sc, P + [0, .02, 0], N, 40, 3.).reshape(s.n, s.n); L = np.clip(bake_lamps(sc, P + [0, .02, 0], N, lamps) / cap, 0, 1) ** .5; head['terrain'] = dict(size=s.size, n=s.n, x0=s.x0, z0=s.z0, h=put(s.H.astype(np.float32)), w=put(np.round(np.clip(s.W, 0, 1) * 255).astype(np.uint8)), c=put(np.round(np.concatenate([np.clip(s.C, 0, 1), ao[..., None]], -1) * 255).astype(np.uint8)), l=put(np.round(np.concatenate([L.reshape(s.n, s.n, 3), np.ones((s.n, s.n, 1))], -1) * 255).astype(np.uint8)))
+        gz, gx = np.gradient(s.H, s.size / (s.n - 1)); N = nrm(np.stack([-gx, np.ones_like(gx), -gz], -1)).reshape(-1, 3); P = s.pts(); ao = bake_ao(sc, P + [0, .02, 0], N, 40, 3.).reshape(s.n, s.n); L = np.clip(bake_lamps(sc, P + [0, .02, 0], N, lamps) / cap, 0, 1) ** .5; W = np.clip(s.W, 0, 1).reshape(-1, 4); C = np.concatenate([np.clip(s.C, 0, 1), ao[..., None]], -1).reshape(-1, 4); L = L.reshape(-1, 3); lo, hi = float(s.H.min()), float(s.H.max()); hs = max(1e-6, (hi - lo) / 65535); flat = lambda a: steps(np.round(a).astype(np.uint8))
+        F = []; IX = []; at = 0  # pieces of 60 by 60 cells, cut as place.ts cuts them; the full grid it makes itself, here are the lighter ones
+        for J in range(0, s.n - 1, s.STEP):
+            for I in range(0, s.n - 1, s.STEP):
+                a, b = min(s.STEP, s.n - 1 - I) + 1, min(s.STEP, s.n - 1 - J) + 1; K = (np.arange(J, J + b)[:, None] * s.n + np.arange(I, I + a)).reshape(-1); k = np.arange(a * b).reshape(b, a); q, x, y, z = k[:-1, :-1].ravel(), k[1:, :-1].ravel(), k[:-1, 1:].ravel(), k[1:, 1:].ravel(); ix = np.stack([q, x, y, y, x, z], 1).reshape(-1); rim = np.zeros((b, a), bool); rim[0] = rim[-1] = True; rim[:, 0] = rim[:, -1] = True
+                v = []; n = len(ix); st = -1
+                for x in lighter(ix, P[K] - P[K].mean(0), np.concatenate([N[K], W[K], C[K], L[K]], 1), [.04] * 3 + [.06] * 4 + [.05] * 4 + [.06] * 3, rim.reshape(-1), s.FAR):
+                    if len(x) < n * .85: x = tidy(x, P[K]); IX.append(x); st, n = at, len(x); at += n
+                    v += [st, n]
+                F.append(v)
+        print('ground', 2 * (s.n - 1) ** 2, 'triangles, far', [sum(f[k * 2 + 1] for f in F) // 3 for k in range(len(s.FAR))]); head['terrain'] = dict(size=s.size, n=s.n, x0=s.x0, z0=s.z0, h=put(steps(np.round((s.H.reshape(-1) - lo) / hs).astype(np.uint16))), ho=lo, hs=hs, w=put(flat(W * 255)), c=put(flat(C * 255)), l=put(flat(np.concatenate([L, np.ones((len(L), 1))], -1) * 255)), v=F, m=at, ix=put(steps(np.concatenate(IX).astype(np.uint16))) if IX else 0)
 
 
 def walkgrid(bounds, cell=.25, top=60., clear=.30, step=.55, floors=None, seeds=None, water=None, mask=None):
@@ -187,6 +230,6 @@ def walkgrid(bounds, cell=.25, top=60., clear=.30, step=.55, floors=None, seeds=
                 if not (0 <= i < nx and 0 <= j < nz): print('  mark outside grid', n_); continue
                 if not ok[j, i]: q = np.argwhere(ok); b = q[np.argmin(((q - [j, i]) ** 2).sum(1))]; print('  mark not walkable', n_, 'nearest', round(float(np.hypot(*(b - [j, i]))) * cell, 1), 'm'); 
                 m['p'][1] = round(float(H[j, i]), 2)
-        hb = np.where(ok, np.clip(np.round((H + 40) * 200), 1, 65535), 0).astype(np.uint16); raw = np.clip(np.round((H + 40) * 200), 0, 65535).astype(np.uint16); head['walk'] = dict(x0=x0, z0=z0, nx=nx, nz=nz, cell=cell, h=put(hb), r=put(raw))
+        hb = np.where(ok, np.clip(np.round((H + 40) * 200), 1, 65535), 0).astype(np.uint16); raw = np.clip(np.round((H + 40) * 200), 0, 65535).astype(np.uint16); head['walk'] = dict(x0=x0, z0=z0, nx=nx, nz=nz, cell=cell, h=put(steps(hb.reshape(-1))), r=put(steps(raw.reshape(-1))))
         run.ok, run.H = ok, H
     return run
