@@ -15,12 +15,12 @@ a06 | polite, caught out, a little stiff | Captain Kagari. I was counting my ste
 a07 | quiet, probing, gentle
 a08 | flat, closing the subject
 a09 | low and grave, unhurried, like the start of a ghost story
-a10 | thoughtful, puzzled, low | An Oo-ray that brings umbrellas.
+a10 | thoughtful, puzzled, low | An Oo-ray... that brings umbrellas.
 a11 | grave, sad, careful
 a12 | teacherly, expectant, the hint of a smile
 a13 | reciting something learned by heart, flat, quiet
 a14 | warm and wistful, soft, a sad smile
-a20 | alarmed, urgent, calling out | Something's coming up through the puddles. Nee-chan!
+a20 | a little girl calling out a warning, alarmed, urgent | Something's coming up through the puddles! Nee-chan!
 a21 | low, steady, focused
 a22 | hushed, uncertain, troubled
 a23 | quiet and heavy, almost to himself
@@ -36,7 +36,7 @@ a40 | frightened, breath shaking, then slowly realising
 a41 | tender, simple, matter-of-fact
 a42 | low, gathering strength, fierce and resolute
 a50 | whispering, awed and a little scared
-a51 | whispering, gentle, protective
+a51 | soft and low, gentle, protective
 a52 | whispering, obedient, then pleading softly | All right. Nee-chan? Don't be mean to her.
 a60 | tender, fussing like a mother, almost singing
 a61 | careful, quiet, respectful
@@ -51,7 +51,7 @@ a72 | soft, sad and warm
 a73 | weeping quietly, full of regret
 a74 | shy, smiling through tears, whispering
 a75 | gentle, sincere, quiet
-a76 | whispering, overwhelmed with relief, tearful and happy
+a76 | soft, overflowing with relief and love, smiling through tears
 a77 | soft and warm, the voice catching
 a78 | quiet, tender, concerned | Nee-chan. Your face is wet.
 a79 | husky, hiding his tears, low
@@ -85,7 +85,7 @@ b21 | dry, affectionate, amused
 b22 | quiet, concerned | He sounded sad, though. When he said about Haroo.
 b23 | low, evasive, thoughtful
 b30 | calm, watching closely, low
-b31 | excited whisper, encouraging
+b31 | soft, excited, encouraging
 b32 | controlled, fierce and resolute, low
 b40 | hushed wonder turning uneasy | All the stalls are open. The lamps are lit. The food's still warm, nee-chan.
 b41 | low warning, tense, protective
@@ -110,7 +110,7 @@ b71 | choked with tears, sincere, almost whispering
 b72 | radiant, relieved, soft, fading away
 b73 | quiet, proud, tender
 b74 | husky, full of regret, slow
-mb1 | running up out of breath, bursting with excitement | Nee-chan! Nee-chan, you missed it! You missed the play!
+mb1 | an excited little girl, running up out of breath, happy | Nee-chan! Nee-chan, you missed it! You missed the play!
 mb2 | distracted, defensive, busy
 mb3 | cheerful, forgiving, eager
 mb4 | absent-minded, flat
@@ -134,7 +134,7 @@ c10 | professional, grave, low
 c20 | puzzled, uneasy, small
 c21 | too quick, evasive, tense
 c22 | teasing lightly, a little worried
-c30 | thrilled, laughing, amazed | Nee-chan, look down! We're driving on the sky!
+c30 | a little girl, thrilled, laughing, calling out | Nee-chan! Look down! We're driving on the sky!
 c31 | soft, amused
 c32 | cheerful, stubborn, giggling
 c33 | tender, with a soft smile
@@ -152,15 +152,15 @@ c57 | controlled fury, trembling, clipped
 c60 | fond, laughing a little through tears
 c61 | crying, remembering, struggling to stay composed
 c62 | weeping quietly, broken, short of breath
-c63 | very gentle, encouraging
+c63 | low, very gentle, encouraging, close
 c64 | small, hopeless, tearful
 c65 | soft, honest, gentle
-c66 | a broken whisper, crying, finally letting it out
+c66 | crying softly, the voice breaking, finally letting it out
 c67 | soft, warm, leading her on
 c68 | laughing through tears, imagining it
 c69 | tearful relief, wondering, soft
 c70 | a clear warm announcement, proud, holding back tears
-c71 | hushed, happy wonder, then curious | They all got off. They were laughing. Nee-chan, where do they go?
+c71 | hushed, happy, full of wonder, then curious | They all got off. They were laughing. Nee-chan, where do they go?
 c72 | quiet, tender
 c73 | small, curious
 c74 | low, grieving, honest
@@ -178,11 +178,11 @@ d03 | soft, hopeful
 d04 | flat, bitter, quiet
 d10 | shouting in panic
 d11 | in pain, short of breath, dry humour through clenched teeth
-d12 | shaking with anger, urgent
+d12 | low, tense, holding back anger
 d13 | in pain, sorrowful, urgent but gentle | Eetsuki. Kaito, listen to me. Haroo isn't sick. Haroo died in the spring.
 d14 | disbelieving, refusing it, panicked
 d15 | weak, breathing hard, full of pity | He got up the same night. And Eetsuki couldn't do it. So he has been keeping him in the old keep, and feeding him.
-d16 | horrified whisper, dreading the answer
+d16 | horrified, quiet, slow, dreading the answer
 d17 | grim, flat, exhausted
 d18 | guilty, close to tears, voice breaking
 d19 | low, shaking but resolute
@@ -204,18 +204,18 @@ d56 | smiling, brittle, too light, in denial
 d57 | low, trembling with anger | Nine people, Eetsuki.
 d58 | laughing softly through tears, horrified at himself
 d59 | quiet, intimate, hurt, pleading to be understood
-d60 | low, wounded, dangerous
+d60 | low, wounded, a warning
 d61 | bitter, goading, snarling, voice cracking
 d70 | sobbing, broken, gasping, begging for an answer
 d71 | crying, helpless, whispering
-d72 | very gentle, sad, knowing
+d72 | very gentle, sad, knowing, slow
 d73 | sleepy, tender, puzzled | Nee-chan. You're crying.
 d74 | smiling through tears, soothing a child
 d75 | tired, honest, very soft
 d76 | weeping, whispering, broken
 d77 | soft, forgiving, sleepy
-d78 | crying, pleading, shaking, whispering | Kaito. I can't hold it steady. Would you... just your hand. On mine.
-d79 | crying, steadying him, whispering firmly
+d78 | crying, pleading, the voice shaking | Kaito. I can't hold it steady. Would you... just your hand. On mine.
+d79 | fighting tears, firm and warm, steadying him
 d80 | happy, peaceful, drifting off to sleep
 d81 | numb, wondering, in tears, whispering
 d82 | alarmed, a frightened whisper | Eetsuki, your hands...
@@ -224,7 +224,7 @@ d84 | weak, urgent, loving, short of breath
 d85 | begging, sobbing, voice breaking
 d86 | dying, a faint smile, barely a whisper, the breath running out | You'd only get it stuck... in a tree.
 md1 | friendly, casual, gently curious
-md2 | numb, barely audible
+md2 | flat, numb, quiet
 md3 | chatty, warm, conspiratorial
 md4 | flat, the first hint of life
 md5 | delighted, laughing
@@ -235,10 +235,10 @@ md9 | low, confessing, ashamed, slow
 md10 | frightened, confused, very small, waking in the dark | Nee-chan? Why is it so dark? Why are you crying?
 md11 | hollow, bitter, quiet
 e01 | tender, dreading, barely able to speak | Heena.
-e02 | light, attentive, asking | Mm?
-e03 | voice breaking, afraid of the answer, whispering
+e02 | a little girl, light and attentive, asking | Hmm?
+e03 | quiet, afraid of the answer, the voice about to break
 e04 | cheerful, laughing at a silly question, a little out of breath
-e05 | whispering, fighting tears
+e05 | quiet, gentle, fighting tears
 e06 | brave, cold, a little breathless, still cheerful
 e07 | choked, gentle
 e08 | puzzled, slowly growing uneasy, small | Not long. Only... it feels like I should have found you by now.
@@ -255,7 +255,7 @@ e24 | shocked whisper, full of dread
 e25 | halting, sobbing, hollow
 e26 | screaming in denial, hysterical, voice breaking
 e30 | exhausted, gasping, in pain, despairing
-e31 | crying out, desperate, pleading | Nee-chan, stop! It's crying! Can't you hear it? It's only crying!
+e31 | a little girl crying out, desperate, pleading | Nee-chan, stop! It's crying! Can't you hear it? It's only crying!
 e40 | hollow, shattered, confessing, crying quietly
 e41 | barely a whisper, ashamed, crying
 e42 | crying, full of regret, the words tumbling out
@@ -263,14 +263,14 @@ e43 | trembling, realising, tender
 e44 | infinitely gentle, weeping, as if to a lost child
 e45 | calm, quiet, at peace
 e46 | a gentle peaceful whisper
-e47 | tiny, crying, a broken whisper
-e48 | forgiving, warm, smiling through tears, whispering
+e47 | tiny, crying, broken, soft
+e48 | low and soft, forgiving, warm, smiling through tears
 e50 | overjoyed, relieved, out of breath
-e51 | smiling through tears, the voice catching
-e52 | amazed, giggling
-e53 | soft, tender, a small laugh through tears
+e51 | soft, smiling through tears, the voice catching
+e52 | a little girl, amazed and delighted
+e53 | soft, tender, smiling through tears
 e54 | content, happy, trusting, a little sleepy
-e60 | casual, curious
+e60 | a little girl, casual and curious
 e61 | caught off guard, soft
 e62 | patient, explaining
 e63 | fond, warm, amused
@@ -282,25 +282,25 @@ e68 | glowing with pride
 e69 | aching, tearful, sincere
 e70 | joyful, whispering with wonder
 e71 | struggling to speak, in tears, halting
-e72 | light, shrugging it off
+e72 | light, kind, shrugging it off
 e73 | breaking down, sobbing, the words pouring out | It wasn't true. It wasn't true for one second. I would have carried you everywhere. I'd have been late for everything. I'm so sorry. I'm so sorry, Heena.
 e74 | tender, gentle, smiling, teasing a little
-e75 | crying, desperate to understand, voice cracking
+e75 | low, crying, desperate to understand
 e76 | surprised, gentle
-e77 | crying, exhausted, pleading
+e77 | low, exhausted, crying quietly
 e78 | simple, loving, softly smiling | You forgot your umbrella, nee-chan.
 e79 | simple, tender, very soft
-e80 | laughing and crying at once, barely a whisper
+e80 | soft, amazed, half laughing and half crying
 e81 | proud, hopeful, sweet
 e82 | crying, gentle, trying to be a big brother
 e83 | small, puzzled, soft
 e84 | smiling through tears, letting her go, voice breaking at the end
 e85 | cheerful, accepting, playfully strict
 e86 | whispering a promise, crying and smiling
-e87 | bursting with joy, calling out as she comes in at the door
+e87 | a little girl bursting with joy, calling out as she comes in at the door
 e88 | crying softly, full of love, letting go | Welcome home, Heena.
 f01 | gentle, careful, quiet
-f02 | quiet, sad, at peace
+f02 | soft, low, sad, at peace
 f03 | regretful, soft, sincere
 f04 | fond, smiling, a catch in the throat
 f05 | warm, humble, inviting
@@ -315,9 +315,9 @@ f13 | curious, puzzled
 f14 | soft, smiling, sharing a secret
 f15 | quiet, tender, thoughtful, talking to someone he loves
 f16 | smiling through tears, peaceful, almost whispering | It was sunny, Heena.
-k_light | a short sharp fighting shout
-k_heavy | a long powerful fighting shout | Haaaah!
-k_hurt | a grunt of pain | Ngh!
+k_light | a young swordsman's short, sharp battle cry, explosive
+k_heavy | a young swordsman's long, powerful battle cry | Haaaah!
+k_hurt | a young man grunting in sudden pain | Ngh!
 k_f1 | shouting the name of a sword technique, fierce, sharp
 k_f2 | shouting the name of a sword technique, fierce, sharp
 k_f3 | shouting the name of a sword technique, fierce, thunderous
@@ -327,7 +327,7 @@ k_art2 | quiet, sorrowful, controlled
 k_art3 | warm, commanding, gentle strength
 k_art4 | roaring at the sky
 sh_p2 | distraught, wailing, searching in the dark
-sh_t1 | pleading, then shrieking
+sh_t1 | pleading, desperate, then shouting
 ts_p2 | intense, cold, smiling
 ts_p3 | screaming through tears, desperate
 mi_p2 | a cold formal announcement, trembling

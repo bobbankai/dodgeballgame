@@ -52,6 +52,13 @@ def sway(c, k):
     F = len(c['q']); n = int(k * F); t = (F - 1) * (1 - np.cos(2 * np.pi * np.arange(n + 1) / n)) / 2; i = np.minimum(t.astype(int), F - 2); u = (t - i)[:, None]; return {**c, 'q': nrm(slerp(c['q'][i], c['q'][i + 1], np.repeat(u, 22, 1))), 'p': c['p'][i] * (1 - u) + c['p'][i + 1] * u, 'fps': 30}
 
 
+def bow(pose, body, own=None):
+    """How deep a line may bow (see unbow): a face is there to be seen, unless the words want it hidden. `own`: what acting.txt says for this line, trunk/head."""
+    if own: return own
+    if re.search(r'bows? (the head )?deep|stays bowed', body): return 60, 60
+    return (34, 31) if POSES[pose].get('low') else (46, 38)
+
+
 def pin(src, pose, frames, last=None):
     """First and last picture are the resting pose, exactly (or the last one another: `last`; or free: `last` is '')."""
     k = [still(src, p) for p in ((pose,) if last == '' else (pose, last or pose))]; return [dict(type='fullbody', frame_indices=[0, frames - 1][:len(k)], local_joints_rot=[a[0] for a in k], root_positions=[a[1] for a in k], smooth_root_2d=[[0., 0.]] * len(k))]
@@ -147,7 +154,7 @@ def pack(src):
     for i, (pose, f, body) in A.items():
         lines[i] = f"{pose}|{round(D.get(i, 3), 2)}|{','.join(n if not at else f'{n}@{at:g}' for n, at in f)}"; p = f'{src}/v_{i}.npz'
         if not os.path.exists(p) or pose not in rest: continue
-        o = POSES[pose]; z = rest[pose]; c = join(retarget(pack_source(p)), z, z)
+        o = POSES[pose]; z = rest[pose]; c = join(retarget(pack_source(p), bow=bow(pose, body)), z, z)
         c['curl'] = hands(c, body, o.get('hands', .34)); add(CHAP(i), 'v_' + i, c, d=D.get(i, 3) + .55 if D.get(i, 3) + .55 >= 2.4 else 2.4, s=pose, r=z['q'][0, 4:6].round(4).reshape(-1).tolist(), **({'low': 1} if o.get('low') else {}))
     for k, (B, R) in P.items():
         if not R: continue
