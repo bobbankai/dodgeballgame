@@ -113,7 +113,29 @@ copies as well, and lay them side by side with `twins.cjs`.
 - **Grass** stands in patches (`plot`): only those in view are drawn, the nearest first.
 - **No litter in a frame.** What is thrown away sixty times a second comes back as a stutter. Lists that change each frame are filled in
   place, and only the part in use goes to the graphics chip (`send()` in `fx.ts`).
-- **What the great Forms call up is drawn once, unseen, before the first scene** (`Game.ready`), so no shader is built in the middle of a fight.
+
+### Nothing is made in sight
+
+A shader, a picture or a shape that is needed for the first time holds up the frame that needs it: that was a quarter to half a second for every
+leading figure who stepped out, in the middle of a film. All of it now happens behind the dark:
+
+- **`Game.ready()`**, before the first scene, draws unseen whatever has no place and no owner: every kind of effect (`wakeFx`), the ring round a fight,
+  a danger strip, his mirror images, the great Forms, a blade and an umbrella.
+- **`Game.dress(cast)`** is the dressing room. Whoever appears soon is unpacked, armed and drawn far below the ground, once with everything and once the
+  quick way, in the world, in the water and as a shadow; the bodies then wait as spares. Every beat says who appears in it and how many at once
+  (`who: ['hina', 'kage*2']`), every chapter who lives in its memory (`past`). `Flow.prep` dresses all of them up to the next change of place while the
+  curtain is down, `Ctx.memory` its own in the white. **A new figure in a scene or a wave belongs in `who`**, or the game stumbles over it again.
+  They come one after the other, because a picture just unpacked lies in memory twice; nobody is pushed off a full shelf for them; and
+  on a slow line it is given up after nine seconds.
+- **A new place is drawn whole before the curtain opens** (`newly`, `Place.wake`): three pictures of everything there is, wherever the eye is, with
+  the train that comes later, every kind of grass, and the rain that has not begun.
+- **A thing is shaped once** (`alike` in `props.ts`): the next sword shares the shape of the first and costs nothing. So never change the geometry of a thing.
+- **A wave steps out one with each picture**, not all in the same.
+- Easily broken again by: a material made for each object (make one for all, with `onObjectUpdate` for what differs, as `strip()` does); something three.js
+  rewrites when it is first drawn (`skinIndex`), so that the second body looks new to it; a shader that goes with its last wearer (`shared()`).
+
+`tools/check/hitch.cjs ch=1` plays a chapter on WebGPU as an iPhone runs it, without drawing a dot, and lists every visible moment in which something was
+made or that took long. `why=8` says where the time of the longest went. It should end with "0 shaders made in sight, 0 described anew".
 
 ### Loading (`core/net.ts`)
 
@@ -135,7 +157,7 @@ Try it with `tools/check/slow.cjs`; everything looks fine on a fast line.
 - `handOver(texture)` drops the decoded pixels once the graphics chip has them.
 - `shared(material)` and `keepShaders()` keep shaders alive when their last wearer leaves, so they are not built again.
 - Bodies are reused: `figure(name)` borrows one, `fig.free()` gives it back. `SIZES` in `figure.ts` sets how large a
-  character's sheets are per tier and how many MB of idle characters are kept.
+  character's sheets are per tier and how many MB of idle characters are kept. A new part of the story puts away whoever has no part in it (`clearShelf`).
 
 ## Scenes and cancelling
 
@@ -343,6 +365,7 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/same.cjs out=v/d` | An old copy of the game against this one, dot by dot, in twelve places (`scenes.cjs`), also in the middle of a film |
 | `tools/check/twins.cjs a=v/old b=v/new out=v/t.jpg` | Every line of the story as two copies show it (`heads.cjs all=1`), old beside new: has a scene lost something? |
 | `tools/check/cost.cjs`, `speed.cjs` | How much there is to draw, before and after; what a frame costs the processor. Run them alone |
+| `tools/check/hitch.cjs ch=1` | What would make a phone stumble: every visible moment of a chapter in which a shader, a picture or a shape had to be made first, or the program took too long. `arts=1` with the great Forms, `why=8` with reasons, `all=1` also what happens in the dark |
 | `tools/check/frame.cjs` | The bill of one frame as an iPhone's chip would write it: passes, what is read from and written to memory, letters |
 
 ## Packing

@@ -28,7 +28,13 @@ export class Place {
     this.leafy(0, 0, 0); // counted now, behind the curtain, and not in the middle of a fight
   }
   /** The train of the snow halt, `x` metres from where it stops (null: it has not come). */
-  train(x: number | null) { const T = this.groups.train; if (T) for (const G of [T, this.groups.riders]) { G.visible = x !== null; G.position.x = x || 0; } }
+  train(x: number | null) { const T = this.groups.train; if (T) for (const G of [T, this.groups.riders]) { G.visible = x !== null; G.position.x = x || 0; this.asleep.delete(G); } }
+  private woke = 0; private asleep = new Set<THREE.Object3D>();
+  /** The first pictures of a place are drawn behind the curtain, and the whole of it, wherever the eye is: what comes into view further down the road is then long on the graphics chip. 2: with everything overhead as if it stood in the way of the eye; 1: as it is; 0: that was all. */
+  wake(k: number) {
+    this.woke = k; for (const p of this.pieces) p.m.frustumCulled = !k; if (this.water) this.water.frustumCulled = !k; for (const g of this.grass) g.wake = k > 0;
+    if (k) { for (const G of Object.values(this.groups)) if (!G.visible) { G.visible = true; this.asleep.add(G); } } else { for (const G of this.asleep) G.visible = false; this.asleep.clear(); }
+  }
   private lo: Float32Array | null = null; private hi: Float32Array | null = null; private tiny: Uint8Array | null = null;
   /** Roofs as the eye meets them: the lowest and highest point over each cell. Cords, lanterns and curtains are too small to matter (`tiny`), but for a picture that has been composed (`clad`). */
   private roofs(over: { p: Int16Array; ix: Uint16Array | Uint32Array; i: number; r: number; o: number[] }[]) {
@@ -98,7 +104,7 @@ export class Place {
   /** Fewer blades, evenly. */
   thin(k: number) { for (const g of this.grass) g.share(k); }
   /** What hangs overhead can open where it would hide the hero. Only the pieces near that line are drawn with the shader that asks; the others are plain walls to the chip. */
-  private hung(cam: THREE.Vector3) { const s = (U.sight as any).value as THREE.Vector4, ray = this.ray, at = this.near; for (const p of this.pieces) { if (p.m.name !== 'over') continue; let on = s.w > 0; if (on) { ray.origin.copy(cam).sub(p.by.position); ray.direction.set(s.x, s.y, s.z).sub(cam); const L = ray.direction.length() || 1; ray.direction.divideScalar(L); this.wide.copy(p.box).expandByScalar(1.2); on = this.wide.containsPoint(ray.origin) || !!ray.intersectBox(this.wide, at) && at.distanceTo(ray.origin) < L; } p.m.material = on ? hm! : pm!; } }
+  private hung(cam: THREE.Vector3) { const s = (U.sight as any).value as THREE.Vector4, ray = this.ray, at = this.near; for (const p of this.pieces) { if (p.m.name !== 'over') continue; let on = s.w > 0; if (this.woke) on = this.woke > 1; else if (on) { ray.origin.copy(cam).sub(p.by.position); ray.direction.set(s.x, s.y, s.z).sub(cam); const L = ray.direction.length() || 1; ray.direction.divideScalar(L); this.wide.copy(p.box).expandByScalar(1.2); on = this.wide.containsPoint(ray.origin) || !!ray.intersectBox(this.wide, at) && at.distanceTo(ray.origin) < L; } p.m.material = on ? hm! : pm!; } }
   private ray = new THREE.Ray(); private wide = new THREE.Box3();
   update(dt: number, lens: THREE.PerspectiveCamera, cam: THREE.Vector3, fwd: THREE.Vector3) { this.hung(cam); for (const g of this.grass) g.follow(lens, cam, fwd); for (const r of (this.rings as any).array) { r.z += dt; r.w *= Math.exp(-dt * 2.2); } (U.waterY as any).value = this.waterY; }
   /** Walkable height at a point, or null. `raw` also answers over water and props. */

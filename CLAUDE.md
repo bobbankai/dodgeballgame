@@ -154,6 +154,8 @@ fights, memory and tools work, and the rules that keep them working) and `docs/D
   `tools/check/film.cjs art=dragon`, wide and upright (`w=390 h=844`). Whatever a film touches is put back in `clear()`.
 - A change made for speed must leave the picture alone: compare an old copy with this one (`tools/check/same.cjs`, and `twins.cjs` for every line of
   the story), then measure (`cost.cjs`, `speed.cjs`). How the speed is won, and the traps, are under "What keeps it fast" in `docs/ENGINE.md`.
+- Nothing may be made in sight: whoever appears in a scene or a wave belongs in that beat's `who` (`['hina', 'kage*2']`), the people of a memory in the chapter's `past`; they are
+  unpacked and drawn behind the curtain (`Game.dress`). `tools/check/hitch.cjs ch=1` must end with "0 shaders made in sight, 0 described anew".
 - iPhones refuse some shaders a computer takes, and then things are simply missing: no filtered or compared `FloatType` picture, and after touching a
   shader play a chapter with `phone=1` and run `tools/check/webkit.sh` (Safari's own compiler). `src/render/trust.ts` checks the picture on the player's phone.
 - Anything a scene loads goes through `g.live(...)`, anything it does each frame through `stage.every(f)`: a player can

@@ -21,7 +21,7 @@ function patch(T: number, order: number[], blades: number, seg: number, most: nu
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('cell', new THREE.Float32BufferAttribute(Q, 3)); g.setIndex(I); const plot = new THREE.InstancedBufferAttribute(new Float32Array(most * 2), 2).setUsage(THREE.DynamicDrawUsage); g.setAttribute('plot', plot); g.instanceCount = 0; return { g, plot, per: T * T * blades * (seg * 2 - 1) * 3 };
 }
 export class Growth extends THREE.Group {
-  material: any; /** What stands in the water in its place. */ glass: THREE.Mesh | null = null; private parts: { m: THREE.Mesh; g: THREE.InstancedBufferGeometry; plot: THREE.InstancedBufferAttribute; per: number }[] = []; private far: Float32Array; private spots: Float32Array; private cen = uniform(new THREE.Vector2());
+  material: any; /** All of it is drawn, if only as one patch, so that the graphics chip knows it (`Place.wake`). */ wake = false; /** What stands in the water in its place. */ glass: THREE.Mesh | null = null; private parts: { m: THREE.Mesh; g: THREE.InstancedBufferGeometry; plot: THREE.InstancedBufferAttribute; per: number }[] = []; private far: Float32Array; private spots: Float32Array; private cen = uniform(new THREE.Vector2());
   private T: number; private wide: number; private cell: number; private tall: number; private most: number; private F = new THREE.Frustum(); private M = new THREE.Matrix4(); private box = new THREE.Box3();
   constructor(o: GrassOpt, private maps: Maps, sun: SunShadow, count: number, private R: number, private blades: number) {
     super(); this.name = 'grass'; const side = Math.ceil(Math.sqrt(count)), cell = this.cell = R * 2 / side, near = blades === 1, T = this.T = Math.max(4, Math.round(R / 5 / cell)), wide = this.wide = T * cell, half = side % 2 / 2; this.tall = (o.h ?? .34) * 1.82; /* the longest blade there can be */ const order = Array.from({ length: T * T }, (_, i) => i); for (let i = T * T - 1, a = 9301; i > 0; i--) { a = (Math.imul(a, 1103515245) + 12345) & 0x7fffffff; const j = (a >>> 8) % (i + 1), x = order[i]; order[i] = order[j]; order[j] = x; } // shuffled, so that drawing only the first part thins it evenly
@@ -67,6 +67,6 @@ export class Growth extends THREE.Group {
       const ex = Math.max(x - c.x, 0, c.x - x - wide), ez = Math.max(z - c.z, 0, c.z - z - wide), d = ex * ex + ez * ez; let q = k++; for (; q > 0 && far[q - 1] > d; q--) { far[q] = far[q - 1]; A[q * 2] = A[q * 2 - 2]; A[q * 2 + 1] = A[q * 2 - 1]; } far[q] = d; A[q * 2] = i * T; A[q * 2 + 1] = j * T;
     }
     const edge = this.blades === 1 ? 4.2 : FAR, full = edge * edge; let s = 0; while (s < k && far[s] < full) s++; const put = (p: typeof this.parts[0], a: number, b: number) => { (p.plot.array as Float32Array).set(A.subarray(a * 2, b * 2)); p.g.instanceCount = b - a; if (p.m !== this.glass) p.m.visible = b > a; if (b > a) { p.plot.clearUpdateRanges(); p.plot.addUpdateRange(0, (b - a) * 2); p.plot.needsUpdate = true; } };
-    const [a, b, g] = this.parts; put(a, 0, s); put(b, s, k); if (g) put(g, 0, k); this.visible = k > 0;
+    const [a, b, g] = this.parts; put(a, 0, s); put(b, s, k); if (g) put(g, 0, k); this.visible = k > 0; if (this.wake) { for (const p of this.parts) { p.g.instanceCount ||= 1; if (p.m !== this.glass) p.m.visible = true; } this.visible = true; }
   }
 }

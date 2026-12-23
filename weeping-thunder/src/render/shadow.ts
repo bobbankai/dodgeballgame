@@ -2,10 +2,10 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, common, vec2, vec3, vec4, float, texture, normalWorld, min, max, abs, mix, smoothstep, sqrt, floor, dot } from './tsl';
 import { nz } from './noise';
-import { U } from './env';
+import { U } from './env'; import { shared } from './keep';
 /** What throws a shadow; and, of that, what never moves. */
 export const SHADOW_LAYER = 1, STILL_LAYER = 2; /** Outlines: nobody misses them in a puddle. */ export const INK_LAYER = 3;
-const mat: any = new THREE.NodeMaterial(); mat.isShadowPassMaterial = true; mat.name = 'shadow'; mat.colorNode = vec4(0, 0, 0, 1); mat.fog = false; mat.lights = false;
+const mat: any = shared(new THREE.NodeMaterial()); mat.isShadowPassMaterial = true; mat.name = 'shadow'; mat.colorNode = vec4(0, 0, 0, 1); mat.fog = false; mat.lights = false;
 /** Picks how finely the scenery is drawn for the next picture (`Place.lighten`). */ export type Detail = ((eye: THREE.Vector3 | null, out: number) => void) | null;
 class Cascade {
   cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200); rt: THREE.RenderTarget; depth: THREE.DepthTexture; m = common(new THREE.Matrix4()); texel = common(0);
