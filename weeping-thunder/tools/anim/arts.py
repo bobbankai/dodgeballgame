@@ -99,7 +99,7 @@ def arts(N):
 if __name__ == '__main__':
     import clips
     clips.C.clear(); arts(vars(clips)); O = os.path.join(HERE, '../../public/anims/clips'); J = json.load(open(O + '.json')); D = open(O + '.bin', 'rb').read(); old = J['clips']; at = sorted(v['o'] for v in old.values()) + [len(D)]
-    write(clips.C, '/tmp/arts'); K = json.load(open('/tmp/arts.json'))['clips']; E = open('/tmp/arts.bin', 'rb').read(); ko = sorted(v['o'] for v in K.values()) + [len(E)]; out = bytearray(); ix = {}
+    tmp = os.path.join(tempfile.mkdtemp(), 'arts'); write(clips.C, tmp); K = json.load(open(tmp + '.json'))['clips']; E = open(tmp + '.bin', 'rb').read(); ko = sorted(v['o'] for v in K.values()) + [len(E)]; out = bytearray(); ix = {}
     for src, tab, ends in ((D, old, at), (E, K, ko)):
         for n, v in tab.items():
             if tab is old and n in K: continue

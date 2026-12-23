@@ -2,7 +2,7 @@
 // that follows the eye, stepped lamp light, and an ink shell whose width stays steady on screen. Cloth, hair and lacquer
 // carry painted relief, so folds, seams and strands turn with the light instead of being fixed in the picture.
 import * as THREE from 'three/webgpu';
-import { Fn, If, bool, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, exp, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, frontFacing, fwidth } from './tsl';
+import { Fn, If, bool, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, normalViewGeometry, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, exp, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, frontFacing, fwidth } from './tsl';
 import { U } from './env'; import { ambient, lampLight, throughAir, tilt, inSight } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush, within } from './noise'; import { ID, gbuf } from './gbuf';
 const eq = (r: any, k: number) => float(1).sub(step(.5, abs(r.sub(k))));
 export type CharUniforms = ReturnType<typeof charUniforms>;
@@ -81,7 +81,8 @@ export function inkMaterial(map: THREE.Texture) {
   const wp = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, d = length(cameraPosition.sub(wp)); const w = min(max(d.mul(max(.00125, U.projInfo.y.mul(2.3).div(U.res.y))), .0011), .0095).mul(vc.g.mul(2)).mul(u.inkW); // about a pixel wide at least: thinner, a line falls to dots
   m.positionNode = layered(positionLocal.add(normalize(normalLocal).mul(w)), vc);
   const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
-  m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)).and(max(u.dissolve, giveWay()).lessThan(.02)).and(u.fade.greaterThan(dith.mul(.98).add(.01))).and(u.ghost.lessThan(.5));
+  const behind = dot(normalViewGeometry, normalize(positionView)).greaterThan(-.3); // an outline lies behind what it surrounds: where cloth is folded over and turned inside out it would come out in front, a black stain on the coat
+  m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)).and(behind).and(max(u.dissolve, giveWay()).lessThan(.02)).and(u.fade.greaterThan(dith.mul(.98).add(.01))).and(u.ghost.lessThan(.5));
   m.colorNode = Fn(() => { const e = dot(ambient(vec3(0, 1, 0)).add(U.sunCol.mul(U.sunPow).mul(.35)), vec3(.333)); const c = mix(u.ink, t.rgb.mul(t.rgb).mul(.5), .45).mul(e.mul(.55).add(.06)); return vec4(throughAir(mix(c, u.flash.rgb, u.flash.a.mul(mix(float(.85), float(.4), u.big))).add(u.glow.rgb.mul(u.glow.a).mul(.5)), positionWorld), 1); })();
   m.mrtNode = mrt({ aux: gbuf(normalView, ID.body, positionView.z.negate()) });
   return m;
