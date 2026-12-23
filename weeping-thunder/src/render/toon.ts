@@ -9,7 +9,7 @@ export type CharUniforms = ReturnType<typeof charUniforms>;
 /** Each figure carries its own state; the materials read it from the object being drawn, so every copy shares one shader. */
 export function charUniforms() {
   const v = <T,>(value: T) => ({ value });
-  return { flash: v(new THREE.Vector4(1, 1, 1, 0)), dissolve: v(0), disCol: v(new THREE.Color(0x66aaff)), glow: v(new THREE.Vector4(.4, .7, 1, 0)), tint: v(new THREE.Color(1, 1, 1)), ink: v(new THREE.Color(0x120a1c)), inkW: v(1), shade: v(0), emis: v(new THREE.Color(0x66bbff)), emisPow: v(1), ghost: v(0), fade: v(1), lining: v(new THREE.Color(0x888888)), /** 1 for giants: they open where they would hide the hero, and a blow only lights their edges */ big: v(0), /** 0..1, for anybody else who has stepped between the eye and the hero: only their outlines stay */ way: v(0), /** faces: how wet the eyes are, how much runs down, how red the cheeks, and the time */ cry: v(new THREE.Vector4()), /** where an eye is before anything moves: x, its lower lid, half its width, the chin */ eyeAt: v(new THREE.Vector4(.044, 1.587, .024, 1.496)) };
+  return { flash: v(new THREE.Vector4(1, 1, 1, 0)), dissolve: v(0), /** hands that turn to light: where in the world each one leaves from, and how far it has come (w, metres; 0: whole) */ ebbL: v(new THREE.Vector4()), ebbR: v(new THREE.Vector4()), disCol: v(new THREE.Color(0x66aaff)), glow: v(new THREE.Vector4(.4, .7, 1, 0)), tint: v(new THREE.Color(1, 1, 1)), ink: v(new THREE.Color(0x120a1c)), inkW: v(1), shade: v(0), emis: v(new THREE.Color(0x66bbff)), emisPow: v(1), ghost: v(0), fade: v(1), lining: v(new THREE.Color(0x888888)), /** 1 for giants: they open where they would hide the hero, and a blow only lights their edges */ big: v(0), /** 0..1, for anybody else who has stepped between the eye and the hero: only their outlines stay */ way: v(0), /** faces: how wet the eyes are, how much runs down, how red the cheeks, and the time */ cry: v(new THREE.Vector4()), /** where an eye is before anything moves: x, its lower lid, half its width, the chin */ eyeAt: v(new THREE.Vector4(.044, 1.587, .024, 1.496)) };
 }
 const DEFU = charUniforms();
 const u: any = Object.fromEntries(Object.entries(DEFU).map(([k, d]: any) => [k, uniform(typeof d.value === 'object' ? d.value.clone() : d.value).onObjectUpdate(({ object }: any, self: any) => { const cu = object.userData.cu || DEFU, x = cu[k].value; if (typeof x === 'object') self.value.copy(x); else self.value = x; })]));
@@ -17,6 +17,7 @@ const u: any = Object.fromEntries(Object.entries(DEFU).map(([k, d]: any) => [k, 
 const atLens = () => smoothstep(1.25, .7, length(positionWorld.sub(cameraPosition))).mul(u.fade.greaterThan(.99).select(float(1), float(0))).mul(U.sight.w);
 const giveWay = () => max(max(inSight(positionWorld, 1.15, .7).mul(u.big), u.way).mul(U.sight.w), atLens());
 /** The outlines: like a drawing not yet painted, so that it is still clear who stands there. */
+const ebbing = (vc: any) => { const one = (h: any) => saturate(h.w.sub(length(positionWorld.sub(h.xyz))).div(h.w.mul(.62).add(1e-4))); return max(one(u.ebbL), one(u.ebbR)).mul(eq(round(vc.r.mul(12.75)), 0)); };
 const outlines = () => abs(dot(normalize(normalView), normalize(positionView))).lessThan(.38).and(u.way.greaterThan(.01)).and(max(u.dissolve, atLens()).lessThan(.02));
 /** Inner layers of clothing sit a little further along the view ray: same place on screen, always behind what covers them. */
 const layered = (p: any, vc: any) => { const c = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz; const d = normalize(p.sub(c)); return p.add(d.mul(float(1).sub(vc.a).mul(.08).add(saturate(dot(normalize(normalLocal), d)).mul(.014)))); }; // the far wall of a thin fold is also set back a little, so it never shows through the near one
@@ -27,7 +28,7 @@ function bodyMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Tex
   const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.DoubleSide; m.name = (isFace ? 'char-face' : 'char-body') + ['-solid', '-cut', ''][how];
   const vc = attribute('color', 'vec4'), t = texture(map, uv());
   const d1 = positionWorld.xy.mul(.9).add(positionWorld.z.mul(.7)), d2 = positionWorld.zy.mul(3.1), disN = within(nz(d1), d1).r.mul(.7).add(within(nz(d2), d2).g.mul(.3));
-  const whole = Fn(() => { const gone = max(u.dissolve, giveWay()).toVar(), on = bool(true).toVar(); If(gone.greaterThan(0), () => { on.assign(disN.greaterThan(gone.mul(1.12).sub(.06)).or(outlines())); }); return on; })(); // almost nobody is dissolving
+  const whole = Fn(() => { const gone = max(max(u.dissolve, giveWay()), ebbing(vc)).toVar(), on = bool(true).toVar(); If(gone.greaterThan(0), () => { on.assign(disN.greaterThan(gone.mul(1.12).sub(.06)).or(outlines())); }); return on; })(); // almost nobody is dissolving
   const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
   if (how) m.maskNode = how < 2 ? t.a.greaterThan(.42) : t.a.greaterThan(.42).and(whole).and(u.fade.greaterThan(dith.mul(.98).add(.01)));
   m.positionNode = layered(positionLocal, vc);
@@ -92,7 +93,7 @@ function bodyMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Tex
     const fr = pow(float(1).sub(saturate(dot(N, V))), 2.4).toVar(); If(u.glow.a.greaterThan(0), () => { const zap = nz(P.xy.mul(1.7).add(vec2(U.time.mul(1.9), U.time.mul(-2.7)))).b, zz = smoothstep(.8, .93, zap.add(fr.mul(.12))); col.addAssign(u.glow.rgb.mul(u.glow.a).mul(fr.mul(1.6).add(zz.mul(2.2)))); });
     col.assign(mix(col, vec3(.012, .01, .022).add(fr.mul(U.rimCol).mul(.14)), u.shade.mul(float(1).sub(max(glowR, paper)))));
     col.assign(mix(col, u.flash.rgb.mul(fr.mul(.8).add(1)), u.flash.a.mul(mix(float(1), fr.mul(1.1).add(.05).min(.8), u.big))));
-    if (how > 1) If(u.dissolve.greaterThan(0), () => { const dE = float(1).sub(smoothstep(0, .09, disN.sub(u.dissolve.mul(1.12).sub(.06)))).mul(step(.001, u.dissolve)); col.addAssign(u.disCol.mul(dE).mul(5)); });
+    if (how > 1) { const eb = ebbing(vc).toVar(), away = max(u.dissolve, eb).toVar(); If(away.greaterThan(0), () => { const dE = float(1).sub(smoothstep(0, .09, disN.sub(away.mul(1.12).sub(.06)))).mul(step(.001, away)); col.addAssign(u.disCol.mul(dE).mul(5)); col.addAssign(u.disCol.mul(smoothstep(0, .5, eb)).mul(.55)); }); }
     if (how > 1) col.assign(mix(col, u.emis.mul(fr.mul(1.8).add(.25)).add(base.mul(.35)), u.ghost));
     return vec4(sane(throughAir(col, P)), 1);
   })();
@@ -109,7 +110,7 @@ function shell(map: THREE.Texture, how: number) {
   m.positionNode = how < 2 ? layered(positionLocal.add(n.mul(w.mul(wrong.oneMinus()))).add(away.mul(wrong.mul(.035))), vc) : layered(positionLocal.add(n.mul(w)), vc);
   const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
   const behind = dot(normalViewGeometry, normalize(positionView)).greaterThan(-.3);
-  if (how === 1) m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)); else if (how) m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)).and(behind).and(max(u.dissolve, giveWay()).lessThan(.02)).and(u.fade.greaterThan(dith.mul(.98).add(.01))).and(u.ghost.lessThan(.5));
+  if (how === 1) m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)); else if (how) m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)).and(behind).and(max(max(u.dissolve, giveWay()), ebbing(vc)).lessThan(.02)).and(u.fade.greaterThan(dith.mul(.98).add(.01))).and(u.ghost.lessThan(.5));
   m.colorNode = Fn(() => { const e = dot(ambient(vec3(0, 1, 0)).add(U.sunCol.mul(U.sunPow).mul(.35)), vec3(.333)); const c = mix(u.ink, t.rgb.mul(t.rgb).mul(.5), .45).mul(e.mul(.55).add(.06)); return vec4(throughAir(mix(c, u.flash.rgb, u.flash.a.mul(mix(float(.85), float(.4), u.big))).add(u.glow.rgb.mul(u.glow.a).mul(.5)), positionWorld), 1); })();
   m.mrtNode = mrt({ aux: gbuf(normalView, ID.body) });
   return m;

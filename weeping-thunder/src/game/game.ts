@@ -93,7 +93,7 @@ export class Game {
       }
       F.root.visible = !near;
       if (F.plain) { // whoever lets nothing through is drawn the quick way
-        const c = F.cu, H = F.height * k; let open = c.dissolve.value > 0 || c.fade.value < .999 || c.ghost.value > 0; if (!open && !shot) { const u = Math.max(0, Math.min(H, cp.y - r.y)), d = Math.hypot(cp.x - r.x, cp.y - r.y - u, cp.z - r.z); open = c.way.value > .004 || d < 1.4 + .9 * k;
+        const c = F.cu, H = F.height * k; let open = c.dissolve.value > 0 || c.fade.value < .999 || c.ghost.value > 0 || c.ebbL.value.w > 0 || c.ebbR.value.w > 0; if (!open && !shot) { const u = Math.max(0, Math.min(H, cp.y - r.y)), d = Math.hypot(cp.x - r.x, cp.y - r.y - u, cp.z - r.z); open = c.way.value > .004 || d < 1.4 + .9 * k;
           if (!open && c.big.value > 0) { const s = (U.sight as any).value, ax = s.x - cp.x, ay = s.y - cp.y, az = s.z - cp.z, L = Math.max(.1, Math.hypot(ax, ay, az)), wide = 1.2 * k; for (let i = 0; i <= 4 && !open; i++) { const x = r.x - cp.x, y = r.y + H * i / 4 - cp.y, z = r.z - cp.z, w = (x * ax + y * ay + z * az) / L; open = w - wide < L && w + wide > 0 && Math.sqrt(Math.max(0, x * x + y * y + z * z - w * w)) - wide < 1.5 * (Math.max(w, 0) / L + .3); } } }
         F.plain(!open);
       }

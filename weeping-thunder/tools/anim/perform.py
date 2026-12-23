@@ -78,7 +78,7 @@ def jobs(src, out, ids=None):
         if pose not in POSES: print('no pose', pose, i); continue
         t = seconds(i, D); n = int(round(t * 30)); J.append(dict(id='v_' + i, prompt=body, t=n / 30, seed=int.from_bytes(i.encode(), 'little') % 9973, cons=pin(src, pose, n)))
     for i, m in MOVES.items():
-        if ids and 'm_' + i not in ids or 'parts' in m or 'from' in m: continue
+        if ids and 'm_' + i not in ids or 'parts' in m or 'from' in m or i.startswith('v_'): continue
         n = int(round(m['t'] * 30)); J.append(dict(id='m_' + i, prompt=m['say'], t=n / 30, seed=m.get('seed', 5), cons=pin(src, m['a'], n, m.get('b', ''))))
     json.dump(J, open(out, 'w')); print(len(J), 'motions,', round(sum(j['t'] for j in J)), 's')
 
@@ -138,7 +138,7 @@ def splice(src, parts, m=.7):
 
 
 def gesture(o, z):
-    """Something small done by somebody who stands and waits. The breathing body and its feet stay as they are; the head, the trunk and the left hand (the right one may hold
+    """Something small done by somebody who stands and waits, or (named v_<line>) what one hand does while a line is spoken. The breathing body and its feet stay as they are; the head, the trunk and the left hand (the right one may hold
     a sword) do what the `keys` say, in the solver's own words (solve.py), or what a motion does seen in a mirror (`mirror`)."""
     if 'mirror' in o: c = mirror(o['mirror']); n = len(c['q']); s = c['q']; up = [1, 2, 3, 4, 5, 6, 7, 8, 9]; arm = np.ones(n)
     else:
@@ -165,6 +165,7 @@ def pack(src):
         if 'walk' in o: c = walk(c); r = np.median(c['q'][:, 4:6], 0); r /= np.linalg.norm(r, axis=1, keepdims=True); add('rest', 'q_' + n, c, l=1, r=r.round(4).reshape(-1).tolist(), v=round(c['v'], 3)); print(n, 'walks', round(c['v'], 2), 'm/s', round(c['dur'], 2), 's'); continue
         a, b = o['a'], o.get('b', len(c['q'])); c = {**c, 'q': c['q'][a:b], 'p': c['p'][a:b] - c['p'][a] * [1, 0, 1]}; c = sway(upright(c, o), o['sway']) if o.get('sway') else close(upright(c, o), 24); c['dur'] = (len(c['q']) - 1) / 30; g = o.get('hands', .34); c['curl'] = np.tile([g, g, 0, 0], (len(c['q']), 1)); rest[n] = c; r = c['q'][0, 4:6].round(4).reshape(-1).tolist(); add('rest', 'q_' + n, c, l=1, r=r, **({'low': 1} if o.get('low') else {}))
     for n, o in MOVES.items():
+        if n.startswith('v_'): continue
         p = f"{src}/{o['parts'][0][0] if 'parts' in o else o.get('from', 'm_' + n)}.npz"
         if 'keys' in o or o.get('mirror'):
             z = rest[o['a']]; c = gesture({**o, 'mirror': retarget(pack_source(p))} if o.get('mirror') else o, z); c = join(c, z, z, 12); c['dur'] = (len(c['q']) - 1) / 30; g = POSES[o['a']].get('hands', .34); c['curl'] = np.tile([g, g, 0, 0], (len(c['q']), 1)).astype(float)
@@ -176,8 +177,12 @@ def pack(src):
     for i, (pose, f, body) in A.items():
         lines[i] = f"{pose}|{round(D.get(i, 3), 2)}|{','.join(n if not at else f'{n}@{at:g}' for n, at in f)}"; p = f'{src}/v_{i}.npz'
         if not os.path.exists(p) or pose not in rest: continue
-        o = POSES[pose]; z = rest[pose]; c = join(retarget(pack_source(p), bow=bow(pose, body)), z, z)
-        c['curl'] = hands(c, body, o.get('hands', .34)); add(CHAP(i), 'v_' + i, c, d=D.get(i, 3) + .55 if D.get(i, 3) + .55 >= 2.4 else 2.4, s=pose, r=z['q'][0, 4:6].round(4).reshape(-1).tolist(), **({'low': 1} if o.get('low') else {}))
+        o = POSES[pose]; z = rest[pose]; c = join(retarget(pack_source(p), bow=bow(pose, body)), z, z); g = o.get('hands', .34)
+        if 'v_' + i in MOVES: # the body is the recorded one; what the left hand and the eyes do is written down (moves.json)
+            m = MOVES['v_' + i]; e = gesture({**m, 't': (len(c['q']) - 1) / 30}, dict(q=np.concatenate([c['q'], c['q'][-1:]]), p=np.concatenate([c['p'], c['p'][-1:]]))); c = join({**c, **e}, z, z, 12)
+        c['curl'] = hands(c, body, g)
+        if 'v_' + i in MOVES: c['curl'][:, 0] = g + (c['open'][:len(c['curl'])] - g) * c['arm'][:len(c['curl'])]
+        add(CHAP(i), 'v_' + i, c, d=D.get(i, 3) + .55 if D.get(i, 3) + .55 >= 2.4 else 2.4, s=pose, r=z['q'][0, 4:6].round(4).reshape(-1).tolist(), **({'low': 1} if o.get('low') else {}))
     for k, (B, R) in P.items():
         if not R: continue
         open(f'{PUB}/anims/acts_{k}.bin', 'wb').write(bytes(B)); print(k, len(R), 'clips', round(len(B) / 1e3), 'KB')
