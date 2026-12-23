@@ -151,6 +151,8 @@ fights, memory and tools work, and the rules that keep them working) and `docs/D
   `tools/check/film.cjs art=dragon`, wide and upright (`w=390 h=844`). Whatever a film touches is put back in `clear()`.
 - A change made for speed must leave the picture alone: compare an old copy with this one (`tools/check/same.cjs`, and `twins.cjs` for every line of
   the story), then measure (`cost.cjs`, `speed.cjs`). How the speed is won, and the traps, are under "What keeps it fast" in `docs/ENGINE.md`.
+- iPhones refuse some shaders a computer takes, and then things are simply missing: no filtered or compared `FloatType` picture, and after touching a
+  shader play a chapter with `phone=1` and run `tools/check/webkit.sh` (Safari's own compiler). `src/render/trust.ts` checks the picture on the player's phone.
 - Anything a scene loads goes through `g.live(...)`, anything it does each frame through `stage.every(f)`: a player can
   leave or restart at any instant.
 - Surface shaders end in `sane()`: one NaN pixel otherwise blooms into a coloured blot. A packed `.w` attribute needs

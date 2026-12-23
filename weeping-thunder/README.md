@@ -9,6 +9,7 @@ them needed someone to hear. Five chapters, a prologue and an epilogue; the self
 ```
 cd weeping-thunder && npm install && npx vite      # http://localhost:5180
 npx vite build                                      # dist/, any static host, relative paths
+node tools/host.mjs dist https://its.address/       # link preview, home-screen icon, long caching
 ```
 
 URL options: `?ch=3&beat=2` starts at a beat, `?quality=low|medium|high|ultra`, `?gl` forces WebGL 2 and `?gpu` WebGPU,

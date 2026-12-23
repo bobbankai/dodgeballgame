@@ -1,0 +1,12 @@
+// Makes a finished build ready for a public address: the picture people see when the link is sent, an icon for the home screen, and long caching for everything whose
+// address changes with its content.   node tools/host.mjs <built folder> <https://the.address/>
+import { readFileSync, writeFileSync, copyFileSync, readdirSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url';
+const [dir, url] = process.argv.slice(2), here = join(dirname(fileURLToPath(import.meta.url)), 'host'), name = 'Weeping Thunder', text = 'An anime sword-fighting story about a boy, a bell, and the last thing his sister said. Five chapters, playable in the browser on phone or computer.';
+if (!dir || !/^https:\/\/.+\/$/.test(url || '')) { console.error('node tools/host.mjs <built folder> <https://the.address/>'); process.exit(1); }
+for (const f of readdirSync(here)) copyFileSync(join(here, f), join(dir, f));
+const tag = (k, n, v) => `<meta ${k}="${n}" content="${v}">`, page = join(dir, 'index.html'), html = readFileSync(page, 'utf8'); if (html.includes('og:title')) { console.log('already done'); process.exit(0); }
+writeFileSync(page, html.replace('</head>', ['<link rel="icon" href="./icon-48.png">', '<link rel="apple-touch-icon" href="./icon-180.png">', '<link rel="manifest" href="./site.webmanifest">', tag('name', 'apple-mobile-web-app-capable', 'yes'), tag('name', 'mobile-web-app-capable', 'yes'), tag('name', 'apple-mobile-web-app-title', name), tag('name', 'apple-mobile-web-app-status-bar-style', 'black-translucent'),
+  tag('property', 'og:type', 'website'), tag('property', 'og:title', name + ' 哭雷'), tag('property', 'og:description', text), tag('property', 'og:url', url), tag('property', 'og:image', url + 'cover.jpg'), tag('property', 'og:image:width', '1200'), tag('property', 'og:image:height', '630'), tag('name', 'twitter:card', 'summary_large_image')].join('\n') + '\n</head>'));
+writeFileSync(join(dir, 'site.webmanifest'), JSON.stringify({ name, short_name: name, description: text, start_url: './', scope: './', display: 'fullscreen', background_color: '#05060c', theme_color: '#05060c', icons: [192, 512].map(n => ({ src: `./icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any' })) }));
+writeFileSync(join(dir, '_headers'), ['assets', 'env', 'chars', 'anims', 'audio'].map(d => `/${d}/*\n  Cache-Control: public, max-age=31536000, immutable\n`).join(''));
+console.log('ready for', url);

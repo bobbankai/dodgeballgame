@@ -56,6 +56,26 @@ shadow is redrawn only now and then.
 WebGPU is used where it is sound. Safari before 26.4 drops whole WebGPU frames (WebKit 301627), so it gets WebGL 2, which looks
 the same (`old()` in `main.ts`). `?gl` and `?gpu` force one; so does the setting "Drawn with".
 
+### On an iPhone
+
+The chips of iPhones up to the 15 cannot smooth or compare pictures of 32-bit numbers. three.js then leaves the sampler out of the
+shader, Safari refuses the shader, and everything drawn with it is missing: that once hid every map and most of Kaito, while a
+computer showed nothing wrong. So:
+
+- **No picture of `FloatType` that is filtered or compared.** Depth is `UnsignedIntType` (24 bits), everything else `HalfFloatType`.
+- **After touching a shader or a picture's format, play a chapter with `phone=1`** (`tools/story.cjs`, `film.cjs`). It takes away what the chip of an
+  iPhone 14 Pro lacks (`tools/check/a16.js`, both roads), and `probe=tools/check/shaders.js` looks at the map in every picture and hands over the shaders.
+- **Then let Safari's own compiler read them**: `tools/check/webkit.sh`. No shader has been refused since the fix, by the newest one or by Safari 26.4's.
+- `sane()` reads from the bits whether a colour is a number: with Apple's fast arithmetic a comparison may be taken for granted.
+
+`render/trust.ts` is the net under all this. It notes every shader the browser refuses, and a moment after each new place it compares the
+depth of the drawn picture, at 72 points, with where the map's shapes really are (`Place.meet`). Two looks in a row without
+the map, and the page starts again on the other road (WebGPU or WebGL) at the same beat; the note that says so lives in `window.name` and
+`localStorage`, belongs to one build, and allows one turn per road, so it never goes round in circles. The last line of the settings says what it
+found: ask for a picture of it when somebody reports missing things. The first look happens behind the loading screen (`first()`), where the
+frames are drawn one at a time: nothing holds the loop back there, and frames that pile up stall a phone for half a minute.
+In `?test`, and with `?gl` or `?gpu`, it only reports. Nothing about it is a guess about models of phones: it looks at the picture.
+
 ### What keeps it fast
 
 None of this may change the picture. After any change made for speed run `tools/check/same.cjs`, which plays the old and the new
@@ -216,7 +236,7 @@ and one browser cannot hold two WebGPU games).
 
 | Tool | What it does |
 |---|---|
-| `tools/story.cjs <out> <chapter> <beat>` | Plays the story itself and photographs every line. **The beat is a number from 0.** `every=16` adds fight pictures, `god=1`, `stop=2.path`, `again=30` repeats, `probe=file.js` runs a watcher |
+| `tools/story.cjs <out> <chapter> <beat>` | Plays the story itself and photographs every line. **The beat is a number from 0.** `every=16` adds fight pictures, `god=1`, `stop=2.path`, `again=30` repeats, `probe=file.js` runs a watcher, `phone=1` leaves only what an iPhone 14 Pro has (`gl=1` for WebGL) |
 | `tools/check/monkey.cjs ch=1 seed=7` | Plays at random, pausing, skipping, leaving and restarting at bad moments; reports errors, hangs, dark screens, leftovers |
 | `tools/check/view.cjs out=v/a scenes=street,stage` | Photographs places as a phone shows them, with brightness numbers |
 | `tools/check/line.cjs out=v/a ch=3 beat=6 ids=c60` | Photographs chosen story lines. `around=mio` shows a face from sixteen sides, to pick an angle |
@@ -225,12 +245,13 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/side.cjs out=v/s who=husk what=fall` | Films a body from the side: thrown and getting up (`fall`), guard broken (`break`), or any clip by name |
 | `tools/check/ui.cjs out=v/ui` | Measures every on-screen piece at five phone sizes and lists overlaps |
 | `tools/check/phone.cjs out=v/ph` | The real page in real time: touch, sound, hiding, turning |
+| `tools/check/webkit.sh build <dir>`, `run <dir> <files>` | Safari's own shader compiler, built here: does an iPhone take every shader of a `phone=1` run? |
 | `tools/check/reach.cjs` | Can every goal be walked to? |
 | `tools/check/film.cjs out=v/r.jpg art=dragon` | A great Form as a contact sheet, anywhere and against anyone (`place= at= mood= boss=`), whole, `short=1` or `skip=1.5` |
 | `tools/check/strip.cjs out=v/s.png clips=w_iai,w_draw` | One row of pictures per clip: the quickest way to judge a move |
 | `tools/check/fx.cjs out=v/f.jpg js=<file>` | A contact sheet of effects staged by a small script |
 | `tools/check/cover.cjs out=v/c place=l1` | The great Forms from random places in every fight: the shots in which something stands before him |
-| `tools/check/practice.cjs out=v/p` | The practice street as somebody would use it, with touch or keys |
+| `tools/check/practice.cjs out=v/p` | The practice street as somebody would use it, with touch or keys. `badge=1`: with a host's badge in the corner, and nothing of ours under it |
 | `tools/check/same.cjs out=v/d` | An old copy of the game against this one, dot by dot, in twelve places (`scenes.cjs`), also in the middle of a film |
 | `tools/check/twins.cjs a=v/old b=v/new out=v/t.jpg` | Every line of the story as two copies show it (`heads.cjs all=1`), old beside new: has a scene lost something? |
 | `tools/check/cost.cjs`, `speed.cjs` | How much there is to draw, before and after; what a frame costs the processor. Run them alone |
@@ -241,6 +262,11 @@ and one browser cannot hold two WebGPU games).
 `core/net.ts` unpacks them, because plain web hosts do not compress such files. For a host that serves only pages, pictures
 and text, `node tools/wrap.mjs <dist> <out>` turns every `.bin` and `.glb` into text and tells the page so (`WRAPPED`).
 The claude.ai page is made this way. The page must also start inside a frame without storage: `localStorage` may throw.
+
+For a normal web address, `node tools/host.mjs <dist> <https://the.address/>` adds what a link needs: the picture people see when it is sent, an icon and
+full screen for the home screen, and `_headers`, so that a browser keeps everything whose address changes with its content (`tools/host/` holds the pictures).
+https://weeping-thunder.higgsfield.app is made this way: the finished folder is `app/public` of the site "weeping-thunder" there, with no server code. That
+host puts a badge in the bottom corner, where the thumb fights; it stays, and `--foot` in `style.css` lifts the buttons, subtitles and lists above it.
 
 ## Releasing
 
