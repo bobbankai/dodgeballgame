@@ -42,6 +42,7 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
   hero falls back to its ink outlines (`cu.way`, set in `lens()`), and he is seen through it.
 - **Local exposure** (`le0`, `leBlur`, `around`) is an eighth of the size and stops at the outline of things, except where the picture is out of focus (`melts`): there its steps would show as stitches in the soft sky.
 - Surface shaders end in `sane()`: one NaN pixel otherwise blooms into a coloured blot.
+- `normalize()` of something that can be nothing at all (a speed of zero) gives no number, and a corner of a card that is no number takes the whole card away without a word: the flash and the glow of every blow were missing for months. Divide by `max(length, …)` instead, and let `tools/check/seen.cjs` look for whatever is drawn but not seen.
 
 ### Quality and speed
 
@@ -367,6 +368,7 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/twins.cjs a=v/old b=v/new out=v/t.jpg` | Every line of the story as two copies show it (`heads.cjs all=1`), old beside new: has a scene lost something? |
 | `tools/check/cost.cjs`, `speed.cjs` | How much there is to draw, before and after; what a frame costs the processor. Run them alone |
 | `tools/check/hitch.cjs ch=1` | What would make a phone stumble: every visible moment of a chapter in which a shader, a picture or a shape had to be made first, or the program took too long. `arts=1` with the great Forms, `why=8` with reasons, `all=1` also what happens in the dark |
+| `tools/check/seen.cjs` | Is what should be seen really seen? Every effect and every warning on the ground, in rain, on water, in grass and in the last place: the picture with it against the picture without it. Must end with "all seen". |
 | `tools/check/frame.cjs` | The bill of one frame as an iPhone's chip would write it: passes, what is read from and written to memory, letters |
 
 ## Packing
