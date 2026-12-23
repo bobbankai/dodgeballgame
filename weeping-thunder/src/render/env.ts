@@ -46,17 +46,17 @@ export function applyMood(m: Mood, k = 1) {
 export type PLight = { pos: THREE.Vector3; col: THREE.Color; pow: number; rad: number; flicker?: number; life?: number; age?: number; prio?: number; on?: boolean; seed?: number; baked?: number };
 /** Any number of lamps may exist; the few that matter most to the view are lit each frame. */
 export class LightPool {
-  list: PLight[] = []; max = MAX_LIGHTS; private sm = new Map<PLight, number>();
+  list: PLight[] = []; max = MAX_LIGHTS; private top: PLight[] = []; private score = new Float64Array(MAX_LIGHTS + 2);
   add(pos: THREE.Vector3, col: number, pow = 4, rad = 8, o: Partial<PLight> = {}) { const l: PLight = { pos: pos.clone(), col: new THREE.Color(col), pow, rad, on: true, seed: Math.random() * 99, ...o }; this.list.push(l); return l; }
-  remove(l: PLight) { const i = this.list.indexOf(l); if (i >= 0) this.list.splice(i, 1); this.sm.delete(l); }
-  clear() { this.list.length = 0; this.sm.clear(); }
+  remove(l: PLight) { const i = this.list.indexOf(l); if (i >= 0) this.list.splice(i, 1); }
+  clear() { this.list.length = 0; this.top.length = 0; }
   update(dt: number, cam: THREE.Vector3, focus: THREE.Vector3, t: number) {
     for (let i = this.list.length - 1; i >= 0; i--) { const l = this.list[i]; if (l.life) { l.age = (l.age || 0) + dt; if (l.age > l.life) this.remove(l); } }
-    const sc = this.list.filter(l => l.on !== false).map(l => ({ l, s: (l.prio || 1) * l.pow * l.rad / (12 + l.pos.distanceToSquared(focus) + .25 * l.pos.distanceToSquared(cam)) })).sort((a, b) => b.s - a.s);
-    const n = Math.min(this.max, sc.length), P = (U.lightPos as any).array, K = (U.lightCol as any).array;
-    const cut = sc.length > n ? sc[n].s : 0;
+    const S = this.score, L = this.top, most = this.max + 1; let m = 0; // the brightest few, and one more: what the next one would give is taken off, so none pops in
+    for (const l of this.list) { if (l.on === false) continue; const s = (l.prio || 1) * l.pow * l.rad / (12 + l.pos.distanceToSquared(focus) + .25 * l.pos.distanceToSquared(cam)); let q = m; while (q > 0 && S[q - 1] < s) q--; if (q >= most) continue; if (m < most) m++; for (let i = m - 1; i > q; i--) { S[i] = S[i - 1]; L[i] = L[i - 1]; } S[q] = s; L[q] = l; }
+    L.length = m; const n = Math.min(this.max, m), P = (U.lightPos as any).array, K = (U.lightCol as any).array, cut = m > n ? S[n] : 0;
     for (let i = 0; i < n; i++) {
-      const { l, s } = sc[i]; let p = l.pow * (l.baked ? .55 * (U.lampK as any).value + .45 : 1) * Math.min(1, (s - cut) / (s * .35 + 1e-6));
+      const l = L[i], s = S[i]; let p = l.pow * (l.baked ? .55 * (U.lampK as any).value + .45 : 1) * Math.min(1, (s - cut) / (s * .35 + 1e-6));
       if (l.flicker) p *= 1 - l.flicker * (.5 + .5 * Math.sin(t * 11 + l.seed) * Math.sin(t * 7.3 + l.seed * 2.1) + .25 * Math.sin(t * 23 + l.seed));
       if (l.life) { const k = 1 - l.age / l.life; p *= k * k; }
       P[i].set(l.pos.x, l.pos.y, l.pos.z, l.rad); K[i].set(l.col.r * p, l.col.g * p, l.col.b * p, l.baked || 0);

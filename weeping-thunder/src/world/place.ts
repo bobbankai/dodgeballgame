@@ -25,6 +25,7 @@ export class Place {
     for (const l of H.lamps) this.lamps.push(lights.add(new THREE.Vector3().fromArray(l.p), l.c, l.w, l.r, { baked: 1, flicker: .12 }));
     still(this.root); for (const k in this.groups) if (k !== 'move') still(this.groups[k]); // what passes the windows of the train is the one part that moves
     if (H.walk) { const w = H.walk; const n = w.nx * w.nz; this.walk = { ...w, h: steps(new Uint16Array(B, w.h, n), n), r: steps(new Uint16Array(B, w.r, n), n) }; this.roofs(over); }
+    this.leafy(0, 0, 0); // counted now, behind the curtain, and not in the middle of a fight
   }
   private lo: Float32Array | null = null; private hi: Float32Array | null = null; private tiny: Uint8Array | null = null;
   /** Roofs as the eye meets them: the lowest and highest point over each cell. Cords, lanterns and curtains are too small to matter (`tiny`), but for a picture that has been composed (`clad`). */
