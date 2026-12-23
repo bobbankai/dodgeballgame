@@ -47,6 +47,21 @@ export const easu = (tex: any, size: any) => Fn(() => {
   out.assign(clamp(aC.div(aW), low, top)); });
   return vec4(out, 1);
 })();
+/** Both at once, for screens finer than the eye: a wave-shaped kernel over twelve dots, drawn out along the edge it is on, pushes the brightness of the plain enlargement to where a sharp picture would have
+ *  it, and never past its neighbours. One pass instead of three, so the picture goes to memory once instead of three times. (After Snapdragon GSR 1 by Qualcomm, BSD-3-Clause.) `k` 0..1, `gather`: four dots can be asked for in one go. */
+export const enlarge = (tex: any, size: any, k: any, gather: boolean) => Fn(() => {
+  const p = uv().mul(size).sub(.5).toVar(), b = floor(p).toVar(), f = p.sub(b).toVar(), out = texture(tex, uv()).level(0).rgb.toVar(), hi = ivec2(size).sub(1), at = ivec2(int(b.x), int(b.y));
+  const four = (x: number, y: number) => { if (gather) return texture(tex, b.add(vec2(x + 1, y + 1)).div(size)).gather(1).toVar(); const t = (i: number, j: number) => textureLoad(tex, clamp(at.add(ivec2(x + i, y + j)), ivec2(0, 0), hi)).g; return vec4(t(0, 1), t(1, 1), t(1, 0), t(0, 0)).toVar(); }; // down left, down right, up right, up left
+  const L = four(-1, 0), R = four(1, 0), c = out.g;
+  const lo = min(min(L.y, L.z), min(R.x, R.w)).toVar(), top = max(max(L.y, L.z), max(R.x, R.w)).toVar();
+  If(top.sub(lo).greaterThan(2.5 / 255), () => {
+    const T = four(0, -1), B = four(0, 1), mean = L.y.add(L.z).add(R.x).add(R.w).mul(.25).toVar(); const V: [any, number, number][] = [[T.w, 0, -1], [T.z, 1, -1], [L.w, -1, 0], [L.z, 0, 0], [R.w, 1, 0], [R.z, 2, 0], [L.x, -1, 1], [L.y, 0, 1], [R.x, 1, 1], [R.y, 2, 1], [B.x, 0, 2], [B.y, 1, 2]];
+    const v = V.map(([q]) => q.sub(mean).toVar()), sum = v.reduce((a: any, q: any) => a.add(abs(q)), float(0)), st = float(10.14).div(max(sum, 1e-3)).toVar(), g = vec2(R.x.add(R.w).sub(L.y).sub(L.z), L.y.add(R.x).sub(L.z).sub(R.w)).toVar(); g.mulAssign(float(1).div(sqrt(dot(g, g).add(3e-5)))); st.mulAssign(st); const S = float(0).toVar(), W = float(0).toVar();
+    V.forEach(([, x, y], i) => { const d = vec2(x, y).sub(f), s = d.y.mul(g.x).sub(d.x.mul(g.y)), r = dot(d, d).add(s.mul(s).mul(saturate(v[i].mul(v[i]).mul(st)).mul(.7).sub(1))).min(4).toVar(), a = r.sub(4), w = r.sub(1).mul(a).mul(a).mul(a).toVar(); S.addAssign(w.mul(v[i])); W.addAssign(w); });
+    const want = clamp(S.div(W).mul(k.add(1)), lo.sub(mean), top.sub(mean)); out.addAssign(want.sub(c.sub(mean)).clamp(-.11, .11)); out.assign(saturate(out));
+  });
+  return vec4(out, 1);
+})();
 /** Sharpened colour at this pixel; `k` 0..1. */
 export const rcas = (tex: any, size: any, k: any) => Fn(() => {
   const q = floor(uv().mul(size)), at = ivec2(int(q.x), int(q.y)), hi = ivec2(size).sub(1), tap = (x: number, y: number) => textureLoad(tex, clamp(at.add(ivec2(x, y)), ivec2(0, 0), hi)).rgb.toVar();

@@ -15,11 +15,21 @@ export const SCREEN = { antialias: false, depth: false, stencil: false, alpha: f
 export const BRIEF = { resolveDepthBuffer: false, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false, storeMultisampledStencilBuffer: false };
 /** Dear things that lie behind are drawn last: what is hidden then is never worked out. The dome of the sky has to stand behind all there is (the sea reaches out 700 m). */
 export const BEHIND = { ground: 8, sky: 10, dome: 860 };
-/** WebGPU allows the ordinary shadow look-up only where every pixel goes the same way. Shadow maps have no smaller copies to choose from, so the one that never asks gives the same answer anywhere. */
+/** WebGPU allows the ordinary shadow look-up only where every pixel goes the same way, and never while corners are placed. Shadow maps have no smaller copies to choose from, so the one that never asks gives the same answer anywhere. */
 export function branching(r: THREE.WebGPURenderer) {
-  const B = r.backend as any; if (!B.isWebGPUBackend || B.branching) return; B.branching = true; const make = B.createNodeBuilder.bind(B);
-  B.createNodeBuilder = (o: any, q: any) => { const b = make(o, q), was = b.generateTextureCompare; b.generateTextureCompare = function (...a: any[]) { return was.apply(this, a).replace('textureSampleCompare(', 'textureSampleCompareLevel('); }; return b; };
+  const B = r.backend as any; if (B.branching) return; B.branching = true; const make = B.createNodeBuilder.bind(B);
+  B.createNodeBuilder = (o: any, q: any) => { const b = make(o, q), was = b.generateTextureCompare; b.generateTextureCompare = function (...a: any[]) { return was.call(this, a[0], a[1], a[2], a[3], a[4], a[5], 'fragment').replace('textureSampleCompare(', 'textureSampleCompareLevel('); }; return b; };
 }
+/** Everything the chip is told goes to it in one letter instead of twenty-six: in Safari each one is a trip to another process, and the chip starts anew with every letter. Only for passes that do not
+ *  need the same shared numbers at different values, since those are all delivered before the letter is read (shadows, mirror and the view each look from somewhere else, so each has a letter of its own). */
+export type Go = { open(): void; close(): void };
+export function oneGo(r: THREE.WebGPURenderer): Go {
+  const B = r.backend as any; if (!B.isWebGPUBackend) return { open() {}, close() {} }; if (B.go) return B.go; const D = B.device, Q = D.queue, make = D.createCommandEncoder.bind(D), send = Q.submit.bind(Q), held = {}; let on = false, inside = false, E: any = null, done: any = null;
+  D.createCommandEncoder = (d: any) => { if (!on || inside) return make(d); /* a picture that arrives while things are being drawn makes its smaller copies at once, before them */ if (!E) { E = make({ label: 'frame' }); done = E.finish.bind(E); E.finish = () => held; const begin = E.beginRenderPass.bind(E); E.beginRenderPass = (x: any) => { const p = begin(x), end = p.end.bind(p); inside = true; p.end = () => { inside = false; end(); }; return p; }; } return E; }; Q.submit = (L: any[]) => { const l = [...L].filter(x => x !== held); if (l.length) send(l); };
+  return B.go = { open() { on = true; }, close() { on = inside = false; if (E) { E = null; send([done()]); } } };
+}
+/** The fourth number of the finished picture says how near things are. What is laid over it (rain, sparks, light) leaves that number alone. */
+export function veiling(r: THREE.WebGPURenderer, over: (o: any) => boolean) { const P = (r.backend as any).pipelineUtils; if (!(r.backend as any).isWebGPUBackend || P.veiling) return; P.veiling = true; const make = P.createRenderPipeline.bind(P), mask = P._getColorWriteMask.bind(P); let v = false; P.createRenderPipeline = (o: any, ps: any) => { v = over(o); try { return make(o, ps); } finally { v = false; } }; P._getColorWriteMask = (m: any) => v ? 7 : mask(m); }
 /** How many dots a far thing may be out by, drawn with fewer triangles. */ export const MISS = .35;
 /** It will never be moved again. */
 export const still = (o: THREE.Object3D) => { o.updateMatrix(); o.matrixAutoUpdate = false; };

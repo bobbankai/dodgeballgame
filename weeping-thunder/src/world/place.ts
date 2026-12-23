@@ -95,7 +95,10 @@ export class Place {
   }
   /** Fewer blades, evenly. */
   thin(k: number) { for (const g of this.grass) g.share(k); }
-  update(dt: number, lens: THREE.PerspectiveCamera, cam: THREE.Vector3, fwd: THREE.Vector3) { for (const g of this.grass) g.follow(lens, cam, fwd); for (const r of (this.rings as any).array) { r.z += dt; r.w *= Math.exp(-dt * 2.2); } (U.waterY as any).value = this.waterY; }
+  /** What hangs overhead can open where it would hide the hero. Only the pieces near that line are drawn with the shader that asks; the others are plain walls to the chip. */
+  private hung(cam: THREE.Vector3) { const s = (U.sight as any).value as THREE.Vector4, ray = this.ray, at = this.near; for (const p of this.pieces) { if (p.m.name !== 'over') continue; let on = s.w > 0; if (on) { ray.origin.copy(cam).sub(p.by.position); ray.direction.set(s.x, s.y, s.z).sub(cam); const L = ray.direction.length() || 1; ray.direction.divideScalar(L); this.wide.copy(p.box).expandByScalar(1.2); on = this.wide.containsPoint(ray.origin) || !!ray.intersectBox(this.wide, at) && at.distanceTo(ray.origin) < L; } p.m.material = on ? hm! : pm!; } }
+  private ray = new THREE.Ray(); private wide = new THREE.Box3();
+  update(dt: number, lens: THREE.PerspectiveCamera, cam: THREE.Vector3, fwd: THREE.Vector3) { this.hung(cam); for (const g of this.grass) g.follow(lens, cam, fwd); for (const r of (this.rings as any).array) { r.z += dt; r.w *= Math.exp(-dt * 2.2); } (U.waterY as any).value = this.waterY; }
   /** Walkable height at a point, or null. `raw` also answers over water and props. */
   height(x: number, z: number) { const w = this.walk; if (!w) return 0; const i = Math.floor((x - w.x0) / w.cell), j = Math.floor((z - w.z0) / w.cell); if (i < 0 || j < 0 || i >= w.nx || j >= w.nz) return null; const v = w.h[j * w.nx + i]; return v ? v / 200 - 40 : null; }
   raw(x: number, z: number) { const w = this.walk; if (!w) return null; const i = Math.floor((x - w.x0) / w.cell), j = Math.floor((z - w.z0) / w.cell); if (i < 0 || j < 0 || i >= w.nx || j >= w.nz) return null; return w.r[j * w.nx + i] / 200 - 40; }

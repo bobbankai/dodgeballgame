@@ -1,6 +1,6 @@
 // Weapons and small things, shaped in code and shaded like the people who carry them.
 import * as THREE from 'three/webgpu';
-import { charMaterial, inkMaterial, charUniforms, CharUniforms } from '../render/toon'; import { SunShadow } from '../render/shadow'; import { U } from '../render/env'; import { forget, shared } from '../render/keep';
+import { charMaterial, inkMaterial, charUniforms, CharUniforms } from '../render/toon'; import { SunShadow, INK_LAYER } from '../render/shadow'; import { U } from '../render/env'; import { forget, shared } from '../render/keep';
 export const REG = { skin: 0, face: 1, eye: 2, line: 3, mouth: 4, hair: 5, cloth: 6, lining: 7, metal: 8, leather: 9, glow: 10, /** paper with a flame behind it */ paper: 11 };
 const PAL = 64, pal = new Uint8Array(PAL * PAL * 4).fill(255), palTex = new THREE.DataTexture(pal, PAL, PAL); palTex.magFilter = palTex.minFilter = THREE.NearestFilter; palTex.colorSpace = THREE.SRGBColorSpace; palTex.needsUpdate = true; const palIx = new Map<number, number>();
 export const maskTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); maskTex.needsUpdate = true;
@@ -30,7 +30,7 @@ export class Shape {
     const map = new Map<string, number[]>(), n = this.pos.length / 3, on = new Float32Array(this.nrm); for (let i = 0; i < n; i++) { const k = `${Math.round(this.pos[i * 3] * 5e3)},${Math.round(this.pos[i * 3 + 1] * 5e3)},${Math.round(this.pos[i * 3 + 2] * 5e3)}`; const e = map.get(k); e ? e.push(i) : map.set(k, [i]); }
     for (const e of map.values()) { let x = 0, y = 0, z = 0; for (const i of e) { x += this.nrm[i * 3]; y += this.nrm[i * 3 + 1]; z += this.nrm[i * 3 + 2]; } const l = Math.hypot(x, y, z) || 1; for (const i of e) { on[i * 3] = x / l; on[i * 3 + 1] = y / l; on[i * 3 + 2] = z / l; } } g.userData.on = new THREE.BufferAttribute(on, 3); return g;
   }
-  mesh(cu: CharUniforms = charUniforms(), ink = true) { const g = this.geo(), o = new THREE.Group(); const m = new THREE.Mesh(g, mats![0]); m.userData.cu = cu; m.layers.enable(1); if (this.alt) m.morphTargetInfluences = [0]; o.add(m); if (ink) { const ig = g.clone(); ig.setAttribute('normal', g.userData.on); const k = new THREE.Mesh(ig, mats![1]); k.userData.cu = cu; if (this.alt) k.morphTargetInfluences = m.morphTargetInfluences; o.add(k); } o.userData.cu = cu; made.set(o, 0); return o; }
+  mesh(cu: CharUniforms = charUniforms(), ink = true) { const g = this.geo(), o = new THREE.Group(); const m = new THREE.Mesh(g, mats![0]); m.userData.cu = cu; m.layers.enable(1); if (this.alt) m.morphTargetInfluences = [0]; o.add(m); if (ink) { const ig = g.clone(); ig.setAttribute('normal', g.userData.on); const k = new THREE.Mesh(ig, mats![1]); k.layers.set(INK_LAYER); k.userData.cu = cu; if (this.alt) k.morphTargetInfluences = m.morphTargetInfluences; o.add(k); } o.userData.cu = cu; made.set(o, 0); return o; }
 }
 const ell = (n: number, a: number, b: number) => Array.from({ length: n }, (_, i) => [Math.cos(i / n * Math.PI * 2) * a, Math.sin(i / n * Math.PI * 2) * b]);
 const curve = (z: number, L: number, k: number) => -k * (z / L) * (z / L);

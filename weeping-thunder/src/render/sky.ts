@@ -2,7 +2,7 @@
 // horizon. The clouds were marched offline and hold how they look lit from six sides; the sun of the moment mixes them.
 import * as THREE from 'three/webgpu';
 import { Fn, If, vec2, vec3, vec4, float, positionWorld, cameraPosition, normalize, dot, mix, smoothstep, saturate, max, pow, mrt, abs, floor, fract, sin, common, atan, texture, step, length, asin } from './tsl';
-import { U } from './env'; import { sane, nz, hash12, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { grabImage } from '../core/net'; import { handOver } from './keep'; import { BEHIND } from './lean';
+import { U } from './env'; import { sane, nz, hash12, ANISO } from './noise'; import { ID, gbuf, kept, FAR } from './gbuf'; import { grabImage } from '../core/net'; import { handOver } from './keep'; import { BEHIND } from './lean';
 export const eclipse = common(0), tower = common(0);
 const T: Record<string, any> = {}; let ready = false;
 export async function skyInit() {
@@ -51,6 +51,6 @@ export function makeSky() {
     c.addAssign(U.flashCol.mul(U.flash).mul(cl.a.mul(.5).add(.12)));
     return vec4(sane(c), 1);
   })();
-  m.mrtNode = mrt({ aux: gbuf(vec2(0), ID.env, float(5000)) });
+  m.mrtNode = mrt({ aux: gbuf(vec2(0), ID.env), output: kept(FAR) });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(BEHIND.dome, 48, 24), m); mesh.frustumCulled = false; mesh.renderOrder = BEHIND.sky; mesh.onBeforeRender = (_r, _s, cam) => { mesh.position.setFromMatrixPosition(cam.matrixWorld); mesh.updateMatrixWorld(); }; return mesh;
 }

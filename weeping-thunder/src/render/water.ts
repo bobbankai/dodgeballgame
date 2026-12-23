@@ -22,6 +22,6 @@ export function waterMaterial(o: WaterOpt, hTex: THREE.Texture | null, ext: any,
     If(dep.lessThan(.28), () => { const fq = q.mul(.6).add(t.mul(.02)), fo = smoothstep(.16, .02, dep.add(within(nz(fq), fq).g.sub(.5).mul(.16)).add(sin(t.mul(.9).add(q.x.mul(.3))).mul(.03))).mul(o.foam ?? .5); col.assign(mix(col, E.mul(.75), fo.mul(smoothstep(-.02, .01, dep)))); }); void max; // only where it is shallow
     return vec4(sane(throughAir(col, P)), 1);
   })();
-  /* it faces up: left at zero it would seem to face the eye, and the shading of nooks and corners would darken open water */ m.mrtNode = mrt({ aux: gbuf(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, ID.water, positionView.z.negate()) }); return m;
+  /* it faces up: left at zero it would seem to face the eye, and the shading of nooks and corners would darken open water */ m.mrtNode = mrt({ aux: gbuf(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, ID.water) }); return m;
 }
 void uniform;

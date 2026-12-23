@@ -20,13 +20,16 @@ const giveWay = () => max(max(inSight(positionWorld, 1.15, .7).mul(u.big), u.way
 const outlines = () => abs(dot(normalize(normalView), normalize(positionView))).lessThan(.38).and(u.way.greaterThan(.01)).and(max(u.dissolve, atLens()).lessThan(.02));
 /** Inner layers of clothing sit a little further along the view ray: same place on screen, always behind what covers them. */
 const layered = (p: any, vc: any) => { const c = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz; const d = normalize(p.sub(c)); return p.add(d.mul(float(1).sub(vc.a).mul(.08).add(saturate(dot(normalize(normalLocal), d)).mul(.014)))); }; // the far wall of a thin fold is also set back a little, so it never shows through the near one
-export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Texture | null, sun: SunShadow, isFace: boolean) {
-  const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.DoubleSide; m.name = isFace ? 'char-face' : 'char-body';
+/** The full material asks of every dot whether it is there at all (holes in the picture, dissolving, giving way). As long as nothing of that is going on, a figure is drawn with `quick` instead: one for the
+ *  triangles without holes, which lets nothing through, so that a phone's chip works out only the nearest of several layers; and one for the last few with holes (see tools/chars/solid.py, `Figure.plain`). */
+export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Texture | null, sun: SunShadow, isFace: boolean) { const f: any = bodyMaterial(map, mask, relief, sun, isFace, 2); f.quick = [0, 1].map(k => bodyMaterial(map, mask, relief, sun, isFace, k)); f.quick.full = f; return f; }
+function bodyMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Texture | null, sun: SunShadow, isFace: boolean, how: number) {
+  const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.DoubleSide; m.name = (isFace ? 'char-face' : 'char-body') + ['-solid', '-cut', ''][how];
   const vc = attribute('color', 'vec4'), t = texture(map, uv());
   const d1 = positionWorld.xy.mul(.9).add(positionWorld.z.mul(.7)), d2 = positionWorld.zy.mul(3.1), disN = within(nz(d1), d1).r.mul(.7).add(within(nz(d2), d2).g.mul(.3));
   const whole = Fn(() => { const gone = max(u.dissolve, giveWay()).toVar(), on = bool(true).toVar(); If(gone.greaterThan(0), () => { on.assign(disN.greaterThan(gone.mul(1.12).sub(.06)).or(outlines())); }); return on; })(); // almost nobody is dissolving
   const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
-  m.maskNode = t.a.greaterThan(.42).and(whole).and(u.fade.greaterThan(dith.mul(.98).add(.01)));
+  if (how) m.maskNode = how < 2 ? t.a.greaterThan(.42) : t.a.greaterThan(.42).and(whole).and(u.fade.greaterThan(dith.mul(.98).add(.01)));
   m.positionNode = layered(positionLocal, vc);
   m.colorNode = Fn(() => {
     const reg = round(vc.r.mul(12.75)).toVar(), P = positionWorld.toVar(), V = normalize(cameraPosition.sub(P)).toVar(), Nw = normalize(normalWorld).toVar(), inner = frontFacing.select(float(0), step(0, dot(Nw, V))).toVar(); // a sliver of folded cloth seen edge-on is not its lining: shade it like the outside, or folds grow dotted lines
@@ -68,23 +71,26 @@ export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: TH
     const fr = pow(float(1).sub(saturate(dot(N, V))), 2.4).toVar(); If(u.glow.a.greaterThan(0), () => { const zap = nz(P.xy.mul(1.7).add(vec2(U.time.mul(1.9), U.time.mul(-2.7)))).b, zz = smoothstep(.8, .93, zap.add(fr.mul(.12))); col.addAssign(u.glow.rgb.mul(u.glow.a).mul(fr.mul(1.6).add(zz.mul(2.2)))); });
     col.assign(mix(col, vec3(.012, .01, .022).add(fr.mul(U.rimCol).mul(.14)), u.shade.mul(float(1).sub(max(glowR, paper)))));
     col.assign(mix(col, u.flash.rgb.mul(fr.mul(.8).add(1)), u.flash.a.mul(mix(float(1), fr.mul(1.1).add(.05).min(.8), u.big))));
-    If(u.dissolve.greaterThan(0), () => { const dE = float(1).sub(smoothstep(0, .09, disN.sub(u.dissolve.mul(1.12).sub(.06)))).mul(step(.001, u.dissolve)); col.addAssign(u.disCol.mul(dE).mul(5)); });
-    col.assign(mix(col, u.emis.mul(fr.mul(1.8).add(.25)).add(base.mul(.35)), u.ghost));
+    if (how > 1) If(u.dissolve.greaterThan(0), () => { const dE = float(1).sub(smoothstep(0, .09, disN.sub(u.dissolve.mul(1.12).sub(.06)))).mul(step(.001, u.dissolve)); col.addAssign(u.disCol.mul(dE).mul(5)); });
+    if (how > 1) col.assign(mix(col, u.emis.mul(fr.mul(1.8).add(.25)).add(base.mul(.35)), u.ghost));
     return vec4(sane(throughAir(col, P)), 1);
   })();
-  m.mrtNode = mrt({ aux: gbuf(normalView, isFace ? ID.face : ID.body, positionView.z.negate()) });
+  m.mrtNode = mrt({ aux: gbuf(normalView, isFace ? ID.face : ID.body) });
   return m;
 }
-export function inkMaterial(map: THREE.Texture) {
-  const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.BackSide; m.name = 'ink';
+export function inkMaterial(map: THREE.Texture) { const f: any = shell(map, 2); f.quick = [0, 1].map(k => shell(map, k)); f.quick.full = f; return f; }
+function shell(map: THREE.Texture, how: number) {
+  const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.BackSide; m.name = 'ink' + ['-solid', '-cut', ''][how];
   const vc = attribute('color', 'vec4'), t = texture(map, uv());
   const wp = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, d = length(cameraPosition.sub(wp)); const w = min(max(d.mul(max(.00125, U.projInfo.y.mul(2.3).div(U.res.y))), .0011), .0095).mul(vc.g.mul(2)).mul(u.inkW); // about a pixel wide at least: thinner, a line falls to dots
-  m.positionNode = layered(positionLocal.add(normalize(normalLocal).mul(w)), vc);
+  // an outline lies behind what it surrounds: where cloth is folded over and turned inside out it would come out in front, a black stain on the coat. Such corners are pushed back behind the cloth
+  const eyeL = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz, n = normalize(normalLocal), away = normalize(positionLocal.sub(eyeL)), wrong = smoothstep(.24, .40, dot(n, away).negate());
+  m.positionNode = how < 2 ? layered(positionLocal.add(n.mul(w.mul(wrong.oneMinus()))).add(away.mul(wrong.mul(.035))), vc) : layered(positionLocal.add(n.mul(w)), vc);
   const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
-  const behind = dot(normalViewGeometry, normalize(positionView)).greaterThan(-.3); // an outline lies behind what it surrounds: where cloth is folded over and turned inside out it would come out in front, a black stain on the coat
-  m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)).and(behind).and(max(u.dissolve, giveWay()).lessThan(.02)).and(u.fade.greaterThan(dith.mul(.98).add(.01))).and(u.ghost.lessThan(.5));
+  const behind = dot(normalViewGeometry, normalize(positionView)).greaterThan(-.3);
+  if (how === 1) m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)); else if (how) m.maskNode = t.a.greaterThan(.42).and(vc.g.greaterThan(.02)).and(behind).and(max(u.dissolve, giveWay()).lessThan(.02)).and(u.fade.greaterThan(dith.mul(.98).add(.01))).and(u.ghost.lessThan(.5));
   m.colorNode = Fn(() => { const e = dot(ambient(vec3(0, 1, 0)).add(U.sunCol.mul(U.sunPow).mul(.35)), vec3(.333)); const c = mix(u.ink, t.rgb.mul(t.rgb).mul(.5), .45).mul(e.mul(.55).add(.06)); return vec4(throughAir(mix(c, u.flash.rgb, u.flash.a.mul(mix(float(.85), float(.4), u.big))).add(u.glow.rgb.mul(u.glow.a).mul(.5)), positionWorld), 1); })();
-  m.mrtNode = mrt({ aux: gbuf(normalView, ID.body, positionView.z.negate()) });
+  m.mrtNode = mrt({ aux: gbuf(normalView, ID.body) });
   return m;
 }
 void sin; void select;

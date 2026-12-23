@@ -47,10 +47,11 @@ class Trust {
   async measure(g: Game): Promise<Point[] | null> {
     const P = g.place, p = g.pipe, W = p.main.width, H = p.main.height, out: Point[] = []; if (!P || g.packed || g.dry || W < 16) return null;
     const gl = this.road === 'webgl', cam = g.camera, eye = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld), un = cam.projectionMatrixInverse.clone(), turn = new THREE.Matrix3().setFromMatrix4(cam.matrixWorld), Y = ROWS.map(v => Math.floor(v * H)), row = (y: number, k: number) => p.r.readRenderTargetPixelsAsync(p.main, 0, gl ? H - 1 - y : y, W, 1, k) as Promise<any>;
-    const asked = Promise.all(Y.map(y => Promise.all([row(y, 0), row(y, 1)]))); if (gl) { const B = (p.r as any).backend; B.state.bindFramebuffer(B.gl.READ_FRAMEBUFFER, null); } /* three leaves it bound while it waits */ const got = await asked, half = THREE.DataUtils.fromHalfFloat, v = new THREE.Vector3(); if (gl && got.every(r => r.every(a => !a.some((x: number) => x)))) return null; // some phones cannot read such a picture back: nothing is known then
+    const asked = Promise.all(Y.map(y => row(y, 1))); // colour, and in its fourth number one over the distance
+     if (gl) { const B = (p.r as any).backend; B.state.bindFramebuffer(B.gl.READ_FRAMEBUFFER, null); } /* three leaves it bound while it waits */ const got = await asked, half = THREE.DataUtils.fromHalfFloat, v = new THREE.Vector3(); if (gl && got.every(a => !a.some((x: number) => x))) return null; // some phones cannot read such a picture back: nothing is known then
     let t0 = performance.now(); for (let j = 0; j < Y.length; j++) for (let i = 0; i < 9; i++) {
       if (performance.now() - t0 > 5) { await new Promise(r => setTimeout(r, 12)); t0 = performance.now(); if (g.place !== P) return null; } // a little at a time: nobody must feel this
-      const x = Math.floor((i + .5) / 9 * W); v.set((x + .5) / W * 2 - 1, 1 - (Y[j] + .5) / H * 2, .5).applyMatrix4(un).normalize(); const face = -v.z, m = P.meet(eye, v.applyMatrix3(turn), 70); if (!m) continue; const c = got[j][0], k = x * 4; out.push([m[0] * face, 1 / Math.max(half(got[j][1][k + 3]), 1e-5), half(c[k]) + half(c[k + 1]) + half(c[k + 2]), m[1]]);
+      const x = Math.floor((i + .5) / 9 * W); v.set((x + .5) / W * 2 - 1, 1 - (Y[j] + .5) / H * 2, .5).applyMatrix4(un).normalize(); const face = -v.z, m = P.meet(eye, v.applyMatrix3(turn), 70); if (!m) continue; const c = got[j], k = x * 4; out.push([m[0] * face, 1 / Math.max(half(c[k + 3]), 1e-5), half(c[k]) + half(c[k + 1]) + half(c[k + 2]), m[1]]);
     } return out;
   }
   /** Nearer things may stand before the map (people, grass, water, rain); nothing may be further than it. Judged for each kind of paint by itself: a street without its houses is still a missing map. */

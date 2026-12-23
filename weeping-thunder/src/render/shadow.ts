@@ -4,13 +4,13 @@ import { Fn, If, common, vec2, vec3, vec4, float, texture, normalWorld, min, max
 import { nz } from './noise';
 import { U } from './env';
 /** What throws a shadow; and, of that, what never moves. */
-export const SHADOW_LAYER = 1, STILL_LAYER = 2;
+export const SHADOW_LAYER = 1, STILL_LAYER = 2; /** Outlines: nobody misses them in a puddle. */ export const INK_LAYER = 3;
 const mat: any = new THREE.NodeMaterial(); mat.isShadowPassMaterial = true; mat.name = 'shadow'; mat.colorNode = vec4(0, 0, 0, 1); mat.fog = false; mat.lights = false;
 /** Picks how finely the scenery is drawn for the next picture (`Place.lighten`). */ export type Detail = ((eye: THREE.Vector3 | null, out: number) => void) | null;
 class Cascade {
   cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200); rt: THREE.RenderTarget; depth: THREE.DepthTexture; m = common(new THREE.Matrix4()); texel = common(0);
   constructor(public size: number, public res: number) {
-    this.depth = new THREE.DepthTexture(res, res); this.depth.compareFunction = THREE.LessEqualCompare; this.depth.minFilter = this.depth.magFilter = THREE.LinearFilter; this.depth.type = THREE.UnsignedIntType; // never FloatType: iPhones cannot filter float pictures, so three then leaves out this map's sampler and every lit surface is refused
+    this.depth = new THREE.DepthTexture(res, res); this.depth.compareFunction = THREE.LessEqualCompare; this.depth.minFilter = this.depth.magFilter = THREE.LinearFilter; this.depth.type = THREE.UnsignedShortType; // steps of 3 mm, for half the memory. Never FloatType: iPhones cannot filter float pictures, so three then leaves out this map's sampler and every lit surface is refused
     this.rt = new THREE.RenderTarget(res, res, { count: 0 as any }); this.rt.depthTexture = this.depth; this.cam.layers.set(SHADOW_LAYER);
   }
   place(focus: THREE.Vector3, dir: THREE.Vector3) {
@@ -48,6 +48,14 @@ export class SunShadow {
     If(max(abs(a.x.sub(.5)), abs(a.y.sub(.5))).lessThan(.49), () => { v.assign(texture(this.near.depth, a.xy).level(0).compare(a.z.sub(.0006))); }).Else(() => { const b = (this.far.m as any).mul(vec4(p, 1)).xyz.toVar(); If(max(abs(b.x.sub(.5)), abs(b.y.sub(.5))).lessThan(.49), () => { v.assign(texture(this.far.depth, b.xy).level(0).compare(b.z.sub(.001))); }); });
     return v;
   });
+  /** For the corners of small things: four filtered looks round about, and nothing to step off from. */
+  corner(p: any) { return Fn(() => {
+    const a = (this.near.m as any).mul(vec4(p, 1)).xyz.toVar(), v = float(1).toVar(), at = (c: Cascade, q: any, r: number, off: number) => { const s = float(0).toVar(); for (const [x, y] of [[-.4, -1], [1, -.4], [.4, 1], [-1, .4]]) s.addAssign(texture(c.depth, q.xy.add(vec2(x, y).mul(r / c.res))).level(0).compare(q.z.sub(off))); return s.mul(.25); };
+    If(max(abs(a.x.sub(.5)), abs(a.y.sub(.5))).lessThan(.46), () => { v.assign(at(this.near, a, 1.5, .0006)); }).Else(() => { const b = (this.far.m as any).mul(vec4(p, 1)).xyz.toVar(), ib = max(abs(b.x.sub(.5)), abs(b.y.sub(.5))).toVar(); If(ib.lessThan(.495), () => { v.assign(mix(at(this.far, b, .8, .0012), 1, smoothstep(.44, .495, ib))); }); });
+    v.assign(mix(float(1), v, this.amount)); If(U.cloudSh.greaterThan(0), () => { v.mulAssign(this.cloud(p)); }); return v;
+  })(); }
+  /** What drifting clouds leave of the sun. */
+  private cloud(p: any) { return mix(float(1), smoothstep(.36, .60, nz(p.xz.mul(.0085).add(vec2(U.time.mul(.0032), U.time.mul(.0013)))).level(0).r), U.cloudSh); }
   /** A tent of 3, 5 or 7 texels from 4, 9 or 16 filtered looks (after Castano, The Witness). Edges come out smooth and hold still. */
   private tent(depth: any, res: number, q: any, z: any, n: number) {
     const u = q.mul(res).toVar(), b = floor(u.add(.5)).toVar(), s = u.add(.5).sub(b).toVar(), o = b.sub(.5).div(res).toVar(), S = float(0).toVar();
@@ -57,8 +65,8 @@ export class SunShadow {
     return S.div(sum);
   }
   /** Sun visibility at a surface. `lit`: whether the sun can reach it at all; where it cannot, nothing is looked up and the answer is 0. Each point asks one map, and both only where the sharp one hands over to the wide one. */
-  at(p: any, n: any, lit: any = null) {
-    const taps = this.taps;
+  at(p: any, n: any, lit: any = null, most = 99) {
+    const taps = Math.min(this.taps, most);
     return Fn(() => {
       const v = float(lit ? 0 : 1).toVar(), look = () => {
         const nl = dot(n, U.sunDir), slant = sqrt(max(float(1).sub(nl.mul(nl)), .02)).toVar(); // step off the surface by exactly what the kernel could dip under it
@@ -71,7 +79,7 @@ export class SunShadow {
         v.assign(mix(float(1), mix(A, B, smoothstep(.43, .49, ia)), this.amount));
       };
       if (lit) If(lit, look); else look();
-      If(U.cloudSh.greaterThan(0), () => { const cloud = smoothstep(.36, .60, nz(p.xz.mul(.0085).add(vec2(U.time.mul(.0032), U.time.mul(.0013)))).r); v.mulAssign(mix(float(1), cloud, U.cloudSh)); });
+      If(U.cloudSh.greaterThan(0), () => { v.mulAssign(this.cloud(p)); });
       return v;
     })();
   }

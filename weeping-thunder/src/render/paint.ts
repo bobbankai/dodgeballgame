@@ -2,8 +2,8 @@
 // crevice + gloss), tinted per vertex, with occlusion and lantern light traced offline; moss, snow, damp and puddles are
 // decided here from the shape itself.
 import * as THREE from 'three/webgpu';
-import { screenCoordinate, Fn, If, vec2, vec3, vec4, float, int, common, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, cameraPosition, normalize, dot, cross, mix, smoothstep, saturate, max, min, abs, round, pow, exp2, mrt, sin, dFdx, dFdy, fwidth, length, reflect, modelWorldMatrix, sign, sqrt, log2, screenUV, step, floor, fract, inverseSqrt, select } from './tsl';
-import { U } from './env'; import { ambient, lampLight, lampShape, throughAir, tilt, inSight } from './lit'; import { handOver } from './keep'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, within, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky'; import { grabImage } from '../core/net';
+import { screenCoordinate, Fn, If, vec2, vec3, vec4, float, int, common, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, cameraPosition, normalize, dot, cross, mix, smoothstep, saturate, max, min, abs, round, pow, exp2, mrt, sin, dFdx, dFdy, fwidth, length, reflect, modelWorldMatrix, sign, sqrt, log2, screenUV, step, floor, fract, inverseSqrt, select, output, varying } from './tsl';
+import { U } from './env'; import { ambient, lampLight, lampShape, throughAir, airAt, tilt, inSight } from './lit'; import { handOver } from './keep'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, within, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky'; import { grabImage } from '../core/net';
 export const LAYERS = ['planks', 'beam', 'bark', 'ceramic', 'plaster', 'rock', 'masonry', 'paving', 'dirt', 'grass', 'moss', 'thatch', 'metal', 'snow', 'litter', 'gravel', 'kawara', 'tatami', 'barrel', 'cloth'];
 const LI = (n: string) => LAYERS.indexOf(n), COLS = 5;
 /** An attribute with something packed in its fourth number. three shares attributes by name, so without a name of its own `normal` as xyz anywhere in the shader would cut the w off everywhere. */
@@ -72,7 +72,7 @@ function light(o: { base: any; N: any; N0: any; P: any; V: any; ao: any; cav: an
   col.addAssign(rich.add(.03).mul(edge).mul(amb.mul(.5).add(sunE.mul(sh).mul(.22)).add(bk.mul(.4))).mul(.5));
   return { col, occ, gloss, bk };
 }
-const auxOf = (id: number, n: any = normalView) => mrt({ aux: gbuf(n, id, positionView.z.negate()) });
+const auxOf = (id: number, much?: any) => mrt({ aux: gbuf(normalView, id, much) });
 const SNOW = vec3(.82, .87, .95);
 /** `hung`: what hangs overhead (roofs, banners, awnings, lanterns) dissolves where it comes between the eye and the hero. Kept apart from the walls, which stay solid and cheap. */
 export function paintMaterial(hung = false) {
@@ -102,18 +102,20 @@ export function leafMaterial() {
   const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'leaf'; m.side = THREE.DoubleSide; m.alphaToCoverage = true; const pA = packed('position'), cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4');
   const wp = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, R = modelWorldMatrix.mul(vec4(1, 0, 0, 0)).x; const flut = sin(U.time.mul(7).add(wp.x.mul(7)).add(wp.y.mul(9)).add(wp.z.mul(8))).mul(.022).mul(pA.w).mul(U.wind.z.add(.3)); m.positionNode = positionLocal.add(windAt(wp, pA.w.mul(.42)).add(vec3(flut, flut.mul(.6), flut.negate())).div(R));
   const t = texture(leaves, uv()), lod = max(0, log2(length(fwidth(uv().mul(vec2(2048, 1536)))).max(1e-4))), a = t.a.mul(lod.mul(.2).add(1)); m.maskNode = a.greaterThan(inSight(positionWorld, .30, .4).mul(1.3).add(.30));
+  // lamps and air change slowly: at the corners of a card is often enough, and there are many cards behind each other
+  const lampV = varying(lA.rgb.mul(lA.rgb).mul(2.4).mul(U.lampK).add(lampLight(positionWorld, normalize(packed('normal').xyz), normalize(cameraPosition.sub(positionWorld)), float(0), float(.7), float(0), float(20), true).rgb)), airV = varying(airAt(positionWorld, U.camPos));
   m.colorNode = Fn(() => {
     const P = positionWorld.toVar(), N = normalize(packed('normal').xyz).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), L = U.sunDir; const cell = floor(uv().x.mul(4)).add(floor(uv().y.mul(3)).mul(4)), own = [2, 5, 6, 9, 11].map(k => smoothstep(.5, 0, abs(cell.sub(k)))).reduce((a: any, b: any) => max(a, b)); // blossoms and plumes carry their own colour
     const drawn = lin(t.rgb).toVar(), val = dot(drawn, vec3(.3, .59, .11)).toVar(), base = lin(cA.rgb).mul(mix(vec3(1), drawn.mul(mix(1.8, .95, own)), .94)).toVar(), br = brush(P.xz.add(P.y).mul(.23)).b.sub(.5).toVar(); base.mulAssign(br.mul(.3).add(1));
     N.assign(normalize(N.add(vec3(br, val.sub(.35).mul(1.1), br.negate()).mul(.42)))); // each painted leaf leans its own way
-    const sh = smoothstep(.2, .8, sun.at(P, N)).toVar(), nl = dot(N, L).mul(.5).add(.5), lit = smoothstep(.36, .82, nl).mul(sh).toVar(), ao = cA.a.toVar(), occ = ao.mul(ao.mul(.35).add(.65)).toVar();
+    const sh = smoothstep(.2, .8, sun.at(P, N, null, 4)).toVar(), nl = dot(N, L).mul(.5).add(.5), lit = smoothstep(.36, .82, nl).mul(sh).toVar(), ao = cA.a.toVar(), occ = ao.mul(ao.mul(.35).add(.65)).toVar();
     const sn = U.snow.mul(smoothstep(.62, .92, N.y.mul(.62).add(val.mul(.55)).add(br.mul(.3)))).toVar(); base.assign(mix(base, SNOW.mul(val.mul(.35).add(.72)), sn.mul(.92)));
     const amb = ambient(N).mul(mix(U.shadeN.mul(.30), vec3(1), occ)).toVar(), sunE = U.sunCol.mul(U.sunPow).toVar(); const tip = mix(vec3(.90, .98, 1.10), vec3(1.16, 1.06, .74), lit); const col = base.mul(tip).mul(amb.mul(mix(mix(vec3(1), U.shadeN, .30), vec3(1), lit)).add(sunE.mul(lit).mul(occ.mul(.6).add(.4)))).toVar();
     const back = pow(saturate(dot(V, L.negate()).mul(.6).add(.45)), 3).mul(sh); col.addAssign(base.mul(vec3(1.3, 1.15, .5)).mul(sunE).mul(back).mul(occ).mul(float(.9).sub(own.mul(.62))));
-    const lamp = lampLight(P, N, V, float(0), float(.7), float(0), float(20), true); col.addAssign(base.mul(lA.rgb.mul(lA.rgb).mul(2.4).mul(U.lampK).add(lamp.rgb)).mul(occ.mul(.5).add(.5)));
-    const rim = pow(float(1).sub(saturate(dot(N, V))), 3); col.addAssign(skyColor(vec3(0, 1, 0)).mul(U.wet.mul(.16).add(.03)).mul(rim).mul(ao)); return vec4(sane(throughAir(col, P)), saturate(a.sub(.46).div(max(fwidth(a), .05)).add(.5)));
+    col.addAssign(base.mul(lampV).mul(occ.mul(.5).add(.5)));
+    const rim = pow(float(1).sub(saturate(dot(N, V))), 3); col.addAssign(skyColor(vec3(0, 1, 0)).mul(U.wet.mul(.16).add(.03)).mul(rim).mul(ao)); return vec4(sane(mix(col, airV.rgb, airV.a)), saturate(a.sub(.46).div(max(fwidth(a), .05)).add(.5)));
   })();
-  m.mrtNode = auxOf(ID.foliage); return m;
+  m.mrtNode = auxOf(ID.foliage, output.a); return m;
 }
 export type Ground = { layers: string[]; tints: number[]; scales?: number[]; base?: string; baseTint?: number };
 /** Four things can lie on the ground; the taller stones of each push through first. */

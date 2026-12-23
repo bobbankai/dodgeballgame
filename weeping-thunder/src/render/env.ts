@@ -18,7 +18,7 @@ export const U = {
   lightPos: commonArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 1)), 'vec4'),
   lightCol: commonArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4'),
   lightN: common(0, 'int'),
-  camPos: V3(0, 0, 0), camFwd: V3(0, 0, -1), view: common(new THREE.Matrix4()), viewInv: common(new THREE.Matrix4()), projInfo: common(new THREE.Vector4()), res: common(new THREE.Vector2(1, 1)), near: common(.1), far: common(600),
+  camPos: V3(0, 0, 0), camFwd: V3(0, 0, -1), view: common(new THREE.Matrix4()), viewInv: common(new THREE.Matrix4()), projInfo: common(new THREE.Vector4()), /** turns the depth the chip keeps into one over the distance */ depthK: common(new THREE.Vector2(0, .1)), res: common(new THREE.Vector2(1, 1)), near: common(.1), far: common(600),
   waterY: common(-999), moss: common(0), mossCol: C(0x4f7a35), puddle: common(0), lampK: common(1),
 };
 export type Mood = {

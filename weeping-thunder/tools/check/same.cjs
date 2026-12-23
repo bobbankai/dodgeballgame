@@ -1,7 +1,7 @@
 // Is the picture still the same after a change that was only meant to make it faster? Two servers, an old copy of the game and this one, play the same seconds
 // with the same dice, and their pictures are compared dot by dot.
 //   git worktree add --detach <dir> <commit>; ln -s $PWD/node_modules <dir>/weeping-thunder/node_modules; (cd <dir>/weeping-thunder && npx vite --port 5181 --strictPort &)
-//   node tools/check/same.cjs out=v/same [scenes=street,snow] [a=5181 b=5180] [q=low] [gpu=1] [w=480 h=270] [film=dragon] [hud=1] [full=1]
+//   node tools/check/same.cjs out=v/same [scenes=street,snow] [a=5181 b=5180] [q=low] [gpu=1] [w=480 h=270] [dpr=1] [film=dragon] [hud=1] [full=1]
 // `full`: this copy against itself, with everything in full detail on the first side: what the far versions of the scenery change.
 // "0 of 255" everywhere is the same picture. A handful of dots off by one or two is arithmetic done in another order. Where more differs, a picture of the difference is kept.
 const { chromium } = require('playwright'), fs = require('fs'); const o = Object.fromEntries(process.argv.slice(2).map(a => { const i = a.indexOf('='); return i < 0 ? [a, '1'] : [a.slice(0, i), a.slice(i + 1)]; })); fs.mkdirSync(o.out, { recursive: true });

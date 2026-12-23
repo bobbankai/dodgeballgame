@@ -32,11 +32,11 @@ export class Game {
   /** Go somewhere. If somebody asks for another place before this one has arrived, that one wins and this call is cancelled. */
   async enter(name: string) {
     this.player?.arts.stop(); this.clearFoes(); this.fx.clear(); this.shots.length = 0; const ep = this.epoch; if (this.place && this.placeName === name) { this.going++; this.coming = null; return this.place; }
-    if (this.coming?.name !== name) { const old = this.place; this.place = null; this.placeName = ''; if (this.rain) { this.rain.dispose(); this.rain = null; } if (old) old.dispose(); (this.mirror as any).hide.length = 0; this.breakables.length = 0; const c = { name, p: this.arrive(name, ++this.going) }; this.coming = c; const done = () => { if (this.coming === c) this.coming = null; }; c.p.then(done, done); }
+    if (this.coming?.name !== name) { const old = this.place; this.place = null; this.placeName = ''; if (this.rain) { this.rain.dispose(); this.rain = null; } if (old) old.dispose(); this.mirror.hide.length = this.mirror.show.length = 0; this.breakables.length = 0; const c = { name, p: this.arrive(name, ++this.going) }; this.coming = c; const done = () => { if (this.coming === c) this.coming = null; }; c.p.then(done, done); }
     this.loads++; let P: Place; try { P = await this.coming!.p; } finally { this.loads--; } if (ep !== this.epoch) throw new Cancelled(); return P;
   } private coming: { name: string; p: Promise<Place> } | null = null;
   private async arrive(name: string, id: number) {
-    const P = await Place.load(name, this.pipe.shadow, { grass: this.pipe.q.grass, size: this.pipe.q.tex }); if (id !== this.going) { P.dispose(); throw new Cancelled(); } this.place = P; this.placeName = name; still(P.root); this.scene.add(P.root); P.thin(this.thin); this.gov.pause(3); this.pipe.shadow.stale = true; (this.mirror as any).on = P.waterY > -900; if (P.water) (this.mirror as any).hide.push(P.water); if (this.mirror.every > 1) (this.mirror as any).hide.push(...P.grass); /* puddles do not miss the blades */ reap(); trust.fresh();
+    const P = await Place.load(name, this.pipe.shadow, { grass: this.pipe.q.grass, size: this.pipe.q.tex }); if (id !== this.going) { P.dispose(); throw new Cancelled(); } this.place = P; this.placeName = name; still(P.root); this.scene.add(P.root); P.thin(this.thin); this.gov.pause(3); this.pipe.shadow.stale = true; (this.mirror as any).on = P.waterY > -900; if (P.water) this.mirror.hide.push(P.water); for (const q of P.grass) { this.mirror.hide.push(...q.stand); if (q.glass) this.mirror.show.push(q.glass); } reap(); trust.fresh();
     if (P.hTex) { this.rain = new Rain(this.pipe.aux, P.hTex, P.ext, P.waterY, this.pipe.q.fx); this.rain.set(this.rainV); this.pipe.fx.add(this.rain.mesh); } return P;
   } placeName = ''; rainV = 0;
   setRain(v: number) { this.rainV = v; this.rain?.set(v); (U.rain as any).value = v; }
@@ -50,7 +50,7 @@ export class Game {
     const q = this.packed; if (!q) return; this.packed = null; for (const [o, v] of q.was) o.visible = v; M.on = q.mirror && !!this.place && this.place.waterY > -900; this.setMood(q.mood, 0); this.pipe.shadow.stale = true;
   } packed: { mood: Mood; was: [THREE.Object3D, boolean][]; mirror: boolean } | null = null;
   /** Once, behind the dark: all that the great Forms and the loudest moments are drawn with is made ready, so that nothing stumbles the first time it is seen. */
-  async ready() { if (this.woken || this.dry) return; this.woken = true; const n = this.stats.frame + 3; this.pipe.fresh = true; this.art.wake(); try { await this.until(() => this.stats.frame >= n, 5); } finally { this.art.sleep(); } } private woken = false;
+  async ready() { if (this.woken || this.dry) return; this.woken = Figure.wake = true; const n = this.stats.frame + 3; this.pipe.fresh = true; this.art.wake(); try { await this.until(() => this.stats.frame >= n - 1, 5); Figure.wake = false; await this.until(() => this.stats.frame >= n + 1, 5); } finally { Figure.wake = false; this.art.sleep(); } } private woken = false;
   /** Where grass lies flat because somebody does (x, y, z, radius). */
   beds: THREE.Vector4[] = [];
   fade(to: number, t = .7, col = 0x000000) { this.fadeTo = to; this.fadeRate = 1 / Math.max(.01, t); (this.pipe.u.fadeCol as any).value.set(col); if (t <= 0) this.fadeV = to; }
@@ -91,6 +91,11 @@ export class Game {
         if (foe && !near && this.player.state === 'art' && this.freeze > 0) near = Math.hypot(cp.x - r.x, cp.y - r.y - .9 * k, cp.z - r.z) < 1.9; /* lifted off the ground and flung about: not into the lens */
       }
       F.root.visible = !near;
+      if (F.plain) { // whoever lets nothing through is drawn the quick way
+        const c = F.cu, H = F.height * k; let open = c.dissolve.value > 0 || c.fade.value < .999 || c.ghost.value > 0; if (!open && !shot) { const u = Math.max(0, Math.min(H, cp.y - r.y)), d = Math.hypot(cp.x - r.x, cp.y - r.y - u, cp.z - r.z); open = c.way.value > .004 || d < 1.4 + .9 * k;
+          if (!open && c.big.value > 0) { const s = (U.sight as any).value, ax = s.x - cp.x, ay = s.y - cp.y, az = s.z - cp.z, L = Math.max(.1, Math.hypot(ax, ay, az)), wide = 1.2 * k; for (let i = 0; i <= 4 && !open; i++) { const x = r.x - cp.x, y = r.y + H * i / 4 - cp.y, z = r.z - cp.z, w = (x * ax + y * ay + z * az) / L; open = w - wide < L && w + wide > 0 && Math.sqrt(Math.max(0, x * x + y * y + z * z - w * w)) - wide < 1.5 * (Math.max(w, 0) / L + .3); } } }
+        F.plain(!open);
+      }
       for (const n in F.held) { const o = F.held[n]; if (!shot || !near) { if (o.userData.away) { o.visible = true; o.userData.away = false; } if (shot && o.visible && this.touches(o, cp)) { o.visible = false; o.userData.away = true; } } }
     }; f(this.player.fig); if (this.packed) return; for (const e of this.foes) f((e as any).fig, true); for (const n of this.npcs) f(n);
   }
