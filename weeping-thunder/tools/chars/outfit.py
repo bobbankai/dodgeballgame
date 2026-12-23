@@ -309,7 +309,13 @@ class Tailor:
             if arm:
                 A, H = c.bp(side + 'LowerArm'), c.bp(side + 'Hand'); G = np.zeros((rows, cols, 3)); m = np.isin(s.b.dom, (side + 'LowerArm', side + 'Hand')); Q = s.b.pos[m]
                 for i, t in enumerate(np.linspace(y0, y1, rows)): o = A + (H - A) * t; q = Q[np.abs(Q[:, 0] - o[0]) < .014 * k]; r = np.percentile(np.hypot(q[:, 1] - o[1], q[:, 2] - o[2]), 90) + off * k; G[i] = np.stack([np.full(cols, o[0]), o[1] + r * np.sin(ph), o[2] + r * np.cos(ph)], 1)
-                J, W = s.b.weights(G.reshape(-1, 3), bones=(side + 'LowerArm', side + 'Hand')); sheet(c, f'{name}_{side}', G, image, J, W, region, flip=side == 'right')
+                # a bandage bends as a whole: every turn of it goes with the arm or the hand by the same share, or the edge would fray into teeth when the wrist bends
+                ts = list(np.linspace(y0, y1, rows))
+                if y1 > .9:  # its last turns go over the wrist, where the skin of the hand begins, and fold in there
+                    for t, f in ((1.03, 1.0), (1.075, .97), (1.085, .86), (1.05, .74)):
+                        o = A + (H - A) * t; q = Q[np.abs(Q[:, 0] - o[0]) < .010 * k] - o; a = np.arctan2(q[:, 1], q[:, 2]); d = np.hypot(q[:, 1], q[:, 2]); r = np.array([np.percentile(d[np.abs(np.angle(np.exp(1j * (a - p)))) < .6], 92) if (np.abs(np.angle(np.exp(1j * (a - p)))) < .6).any() else d.max() for p in ph]); r[-1] = r[0]; r = (r * .5 + np.roll(r[:-1], 1)[np.r_[0:cols - 1, 0]] * .25 + np.roll(r[:-1], -1)[np.r_[0:cols - 1, 0]] * .25 + .0045 * k) * f
+                        G = np.concatenate([G, np.stack([np.full(cols, o[0]), o[1] + r * np.sin(ph), o[2] + r * np.cos(ph)], 1)[None]]); ts.append(t)
+                n = len(G); h = np.clip((np.array(ts) - .90) / .15, 0, 1); h = h * h * (3 - 2 * h); J = np.zeros((n * cols, 4), int); W = np.zeros((n * cols, 4), np.float32); J[:, 0] = c.bi(side + 'LowerArm'); J[:, 1] = c.bi(side + 'Hand'); W[:, 0] = np.repeat(1 - h, cols); W[:, 1] = np.repeat(h, cols); sheet(c, f'{name}_{side}', G, image, J, W, region, flip=side == 'right')
             else:
                 K, F = c.bp(side + 'LowerLeg'), c.bp(side + 'Foot'); G = []
                 for y in np.linspace(y1 * s.hip[1], y0 * s.hip[1], rows): t = (K[1] - y) / (K[1] - F[1]); o = K + (F - K) * t; r = s.b.ring(y, ph, bones=(side + 'LowerLeg', side + 'Foot'), cz=o[2], cx=o[0], wedge=.5) + off * k; G.append(np.stack([o[0] + r * np.sin(ph), np.full(cols, y), o[2] + r * np.cos(ph)], 1))
