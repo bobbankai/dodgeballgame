@@ -42,6 +42,9 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
   hero falls back to its ink outlines (`cu.way`, set in `lens()`), and he is seen through it.
 - **Local exposure** (`le0`, `leBlur`, `around`) is an eighth of the size and stops at the outline of things, except where the picture is out of focus (`melts`): there its steps would show as stitches in the soft sky.
 - Surface shaders end in `sane()`: one NaN pixel otherwise blooms into a coloured blot.
+- What is painted on the corners (`color`, `lit`, `weight`) is read through `painted()`, which keeps it between 0 and 1. At the rim of a sliver of a triangle the chip reads on past its corners; a colour three times too bright, squared, burned as a dot
+  (up to 2,600 where 1 is white), and still water showed that dot as a white blot, there for one frame. `tools/check/dots.cjs` counts them, and must find none.
+- Nothing is drawn as one enormous triangle: the water was a square of 260 to 900 m, and for a frame now and then it lay in front of the road it runs under (`Place.sheet` cuts it into pieces and leaves out what the ground hides). `tools/check/blots.cjs` finds what is there for one frame only.
 - `normalize()` of something that can be nothing at all (a speed of zero) gives no number, and a corner of a card that is no number takes the whole card away without a word: the flash and the glow of every blow were missing for months. Divide by `max(length, …)` instead, and let `tools/check/seen.cjs` look for whatever is drawn but not seen.
 
 ### Quality and speed
@@ -218,6 +221,8 @@ Every line has a performance (`tools/anim/acting.txt`: resting pose, feelings an
   of their own (`rest`) keep people alive.
 - `tools/check/acts.cjs` measures all performances in two seconds: nobody may sink into the ground, lie down or walk off in one. The generator likes to kneel too deep: `ground()` (`solve.py`) lifts whoever does until knees and toes rest on
   the floor, and `calm()` (`perform.py`) makes the way out of the resting pose and back as long as it takes to be without a jerk.
+- Whoever holds a thing with a handle has a closed hand, whatever the clip says (`grasp`), and an arm that hangs straight down with a bare sword stands a little off the coat (`clear`). In scenes (`Figure.scene`) sleeves, scarf and coat lie under the arms and never over the hands
+  (`under` in `anim/springs.ts`). `fig.tremor = 1` lets the hands shake; sobbing does so by itself; `st.release()` ends it.
 - **Hands** (`hands()` in `figure.ts`): fingers and thumb close around what they hold. The left hand finds the hilt by itself (`Hilt` in `anim/body.ts`): when a clip brings it close and closed, the shoulder comes along and the sword gives
   the last centimetres. It needs `userData.grip` on the weapon; `tools/check/grip.cjs` measures it. What is held sits where the palm really is
   (measured from the hand's own bones), and `WRAP` says how far each joint bends round a handle. `tips.L` / `tips.R` is where a string is held; a thing that is only held loosely says `userData.loose`. A sheathed sword is part of the body
@@ -368,6 +373,8 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/twins.cjs a=v/old b=v/new out=v/t.jpg` | Every line of the story as two copies show it (`heads.cjs all=1`), old beside new: has a scene lost something? |
 | `tools/check/cost.cjs`, `speed.cjs` | How much there is to draw, before and after; what a frame costs the processor. Run them alone |
 | `tools/check/hitch.cjs ch=1` | What would make a phone stumble: every visible moment of a chapter in which a shader, a picture or a shape had to be made first, or the program took too long. `arts=1` with the great Forms, `why=8` with reasons, `all=1` also what happens in the dark |
+| `tools/check/dots.cjs` | Single dots that burn, in the picture and in the mirror, read in their full brightness. Must end with "0 dots". |
+| `tools/check/blots.cjs` | What stands in one picture and is gone in the next: draws every frame along a small move of the eye, compares neighbours, and names what has to be left out for a find to go. Thin lattices in the mirror of a very small picture are found too; those are not worth a worry. |
 | `tools/check/seen.cjs` | Is what should be seen really seen? Every effect and every warning on the ground, in rain, on water, in grass and in the last place: the picture with it against the picture without it. Must end with "all seen". |
 | `tools/check/frame.cjs` | The bill of one frame as an iPhone's chip would write it: passes, what is read from and written to memory, letters |
 

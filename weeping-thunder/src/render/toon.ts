@@ -3,7 +3,7 @@
 // carry painted relief, so folds, seams and strands turn with the light instead of being fixed in the picture.
 import * as THREE from 'three/webgpu';
 import { Fn, If, bool, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, normalViewGeometry, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, exp, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, frontFacing, fwidth, varying } from './tsl';
-import { U } from './env'; import { ambient, lampLight, throughAir, tilt, inSight } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush, within } from './noise'; import { ID, gbuf } from './gbuf';
+import { U } from './env'; import { ambient, lampLight, throughAir, tilt, inSight } from './lit'; import { SunShadow } from './shadow'; import { sane, painted, nz, brush, within } from './noise'; import { ID, gbuf } from './gbuf';
 const eq = (r: any, k: number) => float(1).sub(step(.5, abs(r.sub(k))));
 export type CharUniforms = ReturnType<typeof charUniforms>;
 /** Each figure carries its own state; the materials read it from the object being drawn, so every copy shares one shader. */
@@ -26,7 +26,7 @@ const layered = (p: any, vc: any) => { const c = modelWorldMatrixInverse.mul(vec
 export function charMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Texture | null, sun: SunShadow, isFace: boolean) { const f: any = bodyMaterial(map, mask, relief, sun, isFace, 2); f.quick = [0, 1].map(k => bodyMaterial(map, mask, relief, sun, isFace, k)); f.quick.full = f; return f; }
 function bodyMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Texture | null, sun: SunShadow, isFace: boolean, how: number) {
   const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.DoubleSide; m.name = (isFace ? 'char-face' : 'char-body') + ['-solid', '-cut', ''][how];
-  const vc = attribute('color', 'vec4'), t = texture(map, uv());
+  const vc = painted('color'), t = texture(map, uv());
   const d1 = positionWorld.xy.mul(.9).add(positionWorld.z.mul(.7)), d2 = positionWorld.zy.mul(3.1), disN = within(nz(d1), d1).r.mul(.7).add(within(nz(d2), d2).g.mul(.3));
   const whole = Fn(() => { const gone = max(max(u.dissolve, giveWay()), ebbing(vc)).toVar(), on = bool(true).toVar(); If(gone.greaterThan(0), () => { on.assign(disN.greaterThan(gone.mul(1.12).sub(.06)).or(outlines())); }); return on; })(); // almost nobody is dissolving
   const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
@@ -103,7 +103,7 @@ function bodyMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Tex
 export function inkMaterial(map: THREE.Texture) { const f: any = shell(map, 2); f.quick = [0, 1].map(k => shell(map, k)); f.quick.full = f; return f; }
 function shell(map: THREE.Texture, how: number) {
   const m: any = new THREE.MeshBasicNodeMaterial(); m.side = THREE.BackSide; m.name = 'ink' + ['-solid', '-cut', ''][how];
-  const vc = attribute('color', 'vec4'), t = texture(map, uv());
+  const vc = painted('color'), t = texture(map, uv());
   const wp = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, d = length(cameraPosition.sub(wp)); const w = min(max(d.mul(max(.00125, U.projInfo.y.mul(2.3).div(U.res.y))), .0011), .0095).mul(vc.g.mul(2)).mul(u.inkW); // about a pixel wide at least: thinner, a line falls to dots
   // an outline lies behind what it surrounds: where cloth is folded over and turned inside out it would come out in front, a black stain on the coat. Such corners are pushed back behind the cloth
   const eyeL = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz, n = normalize(normalLocal), away = normalize(positionLocal.sub(eyeL)), wrong = smoothstep(.24, .40, dot(n, away).negate());

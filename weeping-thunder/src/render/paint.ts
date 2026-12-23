@@ -3,7 +3,7 @@
 // decided here from the shape itself.
 import * as THREE from 'three/webgpu';
 import { screenCoordinate, Fn, If, vec2, vec3, vec4, float, int, common, texture, uv, attribute, normalWorld, normalView, positionWorld, positionView, positionLocal, cameraPosition, normalize, dot, cross, mix, smoothstep, saturate, max, min, abs, round, pow, exp2, mrt, sin, dFdx, dFdy, fwidth, length, reflect, modelWorldMatrix, sign, sqrt, log2, screenUV, step, floor, fract, inverseSqrt, select, output, varying } from './tsl';
-import { U } from './env'; import { ambient, lampLight, lampShape, throughAir, airAt, tilt, inSight } from './lit'; import { handOver } from './keep'; import { SunShadow } from './shadow'; import { sane, nz, brush, hash12, within, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky'; import { grabImage } from '../core/net';
+import { U } from './env'; import { ambient, lampLight, lampShape, throughAir, airAt, tilt, inSight } from './lit'; import { handOver } from './keep'; import { SunShadow } from './shadow'; import { sane, painted, nz, brush, hash12, within, ANISO } from './noise'; import { ID, gbuf } from './gbuf'; import { skyColor } from './sky'; import { grabImage } from '../core/net';
 export const LAYERS = ['planks', 'beam', 'bark', 'ceramic', 'plaster', 'rock', 'masonry', 'paving', 'dirt', 'grass', 'moss', 'thatch', 'metal', 'snow', 'litter', 'gravel', 'kawara', 'tatami', 'barrel', 'cloth'];
 const LI = (n: string) => LAYERS.indexOf(n), COLS = 5;
 /** An attribute with something packed in its fourth number. three shares attributes by name, so without a name of its own `normal` as xyz anywhere in the shader would cut the w off everywhere. */
@@ -76,7 +76,7 @@ const auxOf = (id: number, much?: any) => mrt({ aux: gbuf(normalView, id, much) 
 const SNOW = vec3(.82, .87, .95);
 /** `hung`: what hangs overhead (roofs, banners, awnings, lanterns) dissolves where it comes between the eye and the hero. Kept apart from the walls, which stay solid and cheap. */
 export function paintMaterial(hung = false) {
-  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = hung ? 'hung' : 'paint'; if (hung) m.maskNode = fract(fract(dot(screenCoordinate.xy.floor(), vec2(.06711056, .00583715))).mul(52.9829189)).greaterThanEqual(inSight(positionWorld, .62, .7).mul(U.sight.w).mul(1.02)); const nA = packed('normal'), pA = packed('position'), cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4');
+  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = hung ? 'hung' : 'paint'; if (hung) m.maskNode = fract(fract(dot(screenCoordinate.xy.floor(), vec2(.06711056, .00583715))).mul(52.9829189)).greaterThanEqual(inSight(positionWorld, .62, .7).mul(U.sight.w).mul(1.02)); const nA = packed('normal'), pA = packed('position'), cA = painted('color'), lA = painted('lit');
   const R = modelWorldMatrix.mul(vec4(1, 0, 0, 0)).x; m.positionNode = positionLocal.add(windAt(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, pA.w.mul(pA.w).mul(.55)).div(R));
   m.colorNode = Fn(() => {
     const P = positionWorld.toVar(), N0 = normalize(normalWorld).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), layer = round(nA.w.mul(127)).toVar(), q = uv();
@@ -99,7 +99,7 @@ export function paintMaterial(hung = false) {
   m.mrtNode = auxOf(ID.env); return m;
 }
 export function leafMaterial() {
-  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'leaf'; m.side = THREE.DoubleSide; m.alphaToCoverage = true; const pA = packed('position'), cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4');
+  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'leaf'; m.side = THREE.DoubleSide; m.alphaToCoverage = true; const pA = packed('position'), cA = painted('color'), lA = painted('lit');
   const wp = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, R = modelWorldMatrix.mul(vec4(1, 0, 0, 0)).x; const flut = sin(U.time.mul(7).add(wp.x.mul(7)).add(wp.y.mul(9)).add(wp.z.mul(8))).mul(.022).mul(pA.w).mul(U.wind.z.add(.3)); m.positionNode = positionLocal.add(windAt(wp, pA.w.mul(.42)).add(vec3(flut, flut.mul(.6), flut.negate())).div(R));
   const t = texture(leaves, uv()), lod = max(0, log2(length(fwidth(uv().mul(vec2(2048, 1536)))).max(1e-4))), a = t.a.mul(lod.mul(.2).add(1)); m.maskNode = a.greaterThan(inSight(positionWorld, .30, .4).mul(1.3).add(.30));
   // lamps and air change slowly: at the corners of a card is often enough, and there are many cards behind each other
@@ -120,7 +120,7 @@ export function leafMaterial() {
 export type Ground = { layers: string[]; tints: number[]; scales?: number[]; base?: string; baseTint?: number };
 /** Four things can lie on the ground; the taller stones of each push through first. */
 export function groundMaterial(g: Ground) {
-  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'ground'; const cA = attribute('color', 'vec4'), lA = attribute('lit', 'vec4'), wA = attribute('weight', 'vec4'); const T = g.tints.map(c => { const q = new THREE.Color(c); return vec3(q.r, q.g, q.b); }), bT = new THREE.Color(g.baseTint ?? 0x6a5a48);
+  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'ground'; const cA = painted('color'), lA = painted('lit'), wA = painted('weight'); const T = g.tints.map(c => { const q = new THREE.Color(c); return vec3(q.r, q.g, q.b); }), bT = new THREE.Color(g.baseTint ?? 0x6a5a48);
   m.colorNode = Fn(() => {
     const P = positionWorld.toVar(), N0 = normalize(normalWorld).toVar(), V = normalize(cameraPosition.sub(P)).toVar(), d = length(cameraPosition.sub(P)).toVar(), q0 = P.xz.toVar(), big = nz(q0.mul(.037)).toVar(), wide = nz(q0.mul(.0093).add(.4)).toVar(), br = brush(q0.mul(.27)).toVar(), dab = brush(q0.mul(1.6)).toVar();
     const q = q0.add(nz(q0.mul(.021)).rg.sub(.5).mul(1.4)).toVar(); // a slow drift, so no tile ever quite repeats
