@@ -10,7 +10,7 @@ const mat: any = new THREE.NodeMaterial(); mat.isShadowPassMaterial = true; mat.
 class Cascade {
   cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200); rt: THREE.RenderTarget; depth: THREE.DepthTexture; m = common(new THREE.Matrix4()); texel = common(0);
   constructor(public size: number, public res: number) {
-    this.depth = new THREE.DepthTexture(res, res); this.depth.compareFunction = THREE.LessEqualCompare; this.depth.minFilter = this.depth.magFilter = THREE.LinearFilter; this.depth.type = THREE.FloatType;
+    this.depth = new THREE.DepthTexture(res, res); this.depth.compareFunction = THREE.LessEqualCompare; this.depth.minFilter = this.depth.magFilter = THREE.LinearFilter; this.depth.type = THREE.UnsignedIntType; // never FloatType: iPhones cannot filter float pictures, so three then leaves out this map's sampler and every lit surface is refused
     this.rt = new THREE.RenderTarget(res, res, { count: 0 as any }); this.rt.depthTexture = this.depth; this.cam.layers.set(SHADOW_LAYER);
   }
   place(focus: THREE.Vector3, dir: THREE.Vector3) {
