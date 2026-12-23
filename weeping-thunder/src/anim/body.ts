@@ -74,6 +74,14 @@ export class Hilt {
     }
     this.arm(7, Q6, P7, W, Q9);
   }
+  hw = 0;
+  /** A hand laid on the sword at the hip lies exactly there, however the hips have moved under it. `shut`: how closed the right hand is. */
+  home(dt: number, saya: THREE.Object3D, shut: number) {
+    const B = this.B; PL.set(0, 0, -.058).applyQuaternion(saya.quaternion).add(saya.position); Q9.copy(saya.quaternion); for (let i = 1; i < 4; i++) { qa.copy(B[i].quaternion).invert(); PL.sub(B[i].position).applyQuaternion(qa); Q9.premultiply(qa); } AL.copy(AXZ).applyQuaternion(Q9); // the hilt as seen from the breastbone
+    QR.copy(B[10].quaternion); PS.copy(B[11].position).applyQuaternion(QR).add(B[10].position); Q13.copy(QR).multiply(B[11].quaternion); PR.copy(B[12].position).applyQuaternion(Q13).add(PS); Q13.multiply(B[12].quaternion); PR.add(E1.copy(B[13].position).applyQuaternion(Q13)); Q13.multiply(B[13].quaternion); O.copy(this.R.position).applyQuaternion(Q13).add(PR); A.copy(AXZ).applyQuaternion(Q13);
+    const want = ST(.1, .6, shut) * (1 - ST(.08, .16, O.distanceTo(PL))) * ST(.72, .92, AL.dot(A)), w = this.hw = damp(this.hw, want, 14, dt); if (w < .01) return;
+    I.identity().slerp(qa.setFromUnitVectors(A, AL), w); Q13.premultiply(I); W.copy(O).lerp(PL, w).sub(E1.copy(this.R.position).setY(this.R.position.y - .004) /* worn with its edge upwards it is thicker this way */.applyQuaternion(Q13)); this.arm(11, QR, PS, W, Q13);
+  }
   /** One arm: its wrist to `to`, its hand turned as `hand`; the elbow keeps bending the way it bent. `turn`, `from`: the shoulder blade and the joint it carries. */
   private arm(u: number, turn: THREE.Quaternion, from: THREE.Vector3, to: THREE.Vector3, hand: THREE.Quaternion) {
     const B = this.B, a = B[u + 1].position.length(), b = B[u + 2].position.length(); qa.copy(turn).multiply(B[u].quaternion); E1.copy(B[u + 1].position).applyQuaternion(qa).add(from); qb.copy(qa).multiply(B[u + 1].quaternion); E2.copy(B[u + 2].position).applyQuaternion(qb).add(E1); n.copy(to).sub(from); const D = clamp(n.length(), Math.abs(a - b) + .02, (a + b) * .998); n.normalize();
