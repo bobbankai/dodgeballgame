@@ -85,7 +85,10 @@ export class Flow {
     this.titleMenu();
   }
   /** What the first thing on the menu will need, fetched while the menu is being read: on a phone's connection that is most of the wait. */
-  private ahead() { const s = this.save, C = CHAPTERS[s.ch] || CHAPTERS[0], B = C.beats[s.beat]; const first = !s.ch && !s.beat ? ['env/l6.bin', 'chars/hina.glb', 'chars/kaito_young.glb', 'audio/v_p.bin'] : B && B.look.place !== this.g.placeName ? [`env/${B.look.place}.bin`] : []; warm(...first); void later(...first, ...files(cast(C, B ? s.beat : 0))); }
+  private ahead() {
+    const s = this.save, i = CHAPTERS[s.ch] ? s.ch : 0, C = CHAPTERS[i], B = C.beats[s.beat], acts = ['anims/acts.json', 'anims/acts_rest.bin', `anims/acts_${i + 1}.bin`], sets = SETS[i].map(k => `audio/v_${k}.bin`); // all that the first picture waits for, at once; then, one by one, what comes after it
+    const first = !s.ch && !s.beat ? ['env/l6.bin', 'chars/kaito_young.glb', 'chars/hina.glb', ...acts, sets[0]] : [...(B && B.look.place !== this.g.placeName ? [`env/${B.look.place}.bin`] : []), ...acts, ...sets]; warm(...first); void later(...sets, ...files(cast(C, B ? s.beat : 0)));
+  }
   /** A dark screen with nothing on its way, nobody speaking and nothing to press is a mistake: begin the part again. */
   private watch(r: number) { const g = this.g; if (g.fadeV < .98 || g.fadeTo < .98 || g.loads || this.hud.busy || this.st.speaking) { this.dark = 0; return; } if ((this.dark += r) > 14) { this.dark = 0; console.error('dark for too long in ' + this.log[this.log.length - 1]); this.again(); } } private dark = 0;
   private leave(fn: () => void) { const g = this.g, id = this.run; this.hud.close(); g.sfx('start'); g.fade(1, .9); g.audio.music(null); g.wait(1.1).then(() => { if (id === this.run) { g.mode = 'play'; fn(); } }).catch(() => {}); }

@@ -119,7 +119,7 @@ copies as well, and lay them side by side with `twins.cjs`.
 A shader, a picture or a shape that is needed for the first time holds up the frame that needs it: that was a quarter to half a second for every
 leading figure who stepped out, in the middle of a film. All of it now happens behind the dark:
 
-- **`Game.ready()`**, before the first scene, draws unseen whatever has no place and no owner: every kind of effect (`wakeFx`), the ring round a fight,
+- **`Game.ready()`**, on the loading screen (`trust.draw`: one picture at a time, each waited for), draws unseen whatever has no place and no owner: every kind of effect (`wakeFx`), the ring round a fight,
   a danger strip, his mirror images, the great Forms, a blade and an umbrella.
 - **`Game.dress(cast)`** is the dressing room. Whoever appears soon is unpacked, armed and drawn far below the ground, once with everything and once the
   quick way, in the world, in the water and as a shadow; the bodies then wait as spares. Every beat says who appears in it and how many at once
@@ -147,7 +147,8 @@ nothing says what it is waiting for. A new first-screen file belongs in the list
 **No place, no picture.** Between two places there is only sky, so `Game.render` keeps the curtain down until a place stands, whoever lifted
 it, and opens from there. What a scene waits for is counted in `g.loads`. When the curtain has been down for a moment with something on its
 way, `hud.waiting()` says so with the megabytes counting (in ink on a memory's white, at the foot of a chapter card): a dark screen without a
-word looks like the end of the game. The title fetches what the first entry of its menu needs (`Flow.ahead`), and each part the next place.
+word looks like the end of the game. The title fetches all that the first entry of its menu waits for (`Flow.ahead`), and each part the next place. What is only needed later goes through `later()`: one file after the
+other, and only while nothing else is on its way. The rain on the loading screen is plain CSS, which the browser moves by itself however busy the game is.
 Try it with `tools/check/slow.cjs`; everything looks fine on a fast line.
 
 ### Memory (phones close a page that takes too much)

@@ -43,6 +43,11 @@ class Trust {
     try { await step(2); for (let i = 0; i < 4 && !this.turned; i++) { await step(1); this.sift(); if (await Promise.race([this.look(g), new Promise(r => setTimeout(r, Math.max(0, end - performance.now()), null))]) !== false) break; end = performance.now() + 15000; /* something is missing: worth being sure */ } this.sift(); } catch (e) { reportError(e); this.turn('threw: ' + ((e as Error)?.message || e)); }
     this.open = true; this.wait = 1; return !this.turned;
   }
+  /** Still behind the curtain: one picture after the other until `p` is done, each waited for, so that the chip has finished every shader before anybody looks. */
+  async draw(g: Game, p: Promise<unknown>) {
+    let on = true; void p.catch(() => {}).then(() => { on = false; }); const end = performance.now() + 15000, Q = (g.r.backend as any).device?.queue, nap = (t: number) => new Promise<void>(r => setTimeout(r, t));
+    while (on && performance.now() < end) { g.frame(1 / 60); await (Q?.onSubmittedWorkDone ? Promise.race([Q.onSubmittedWorkDone(), nap(4000)]).then(() => nap(0)) : nap(20)); }
+  }
   /** What the picture shows at some fifty points, beside what the shapes of the map say must stand there: how far it should be, how far it is, how bright, painted with what. */
   async measure(g: Game): Promise<Point[] | null> {
     const P = g.place, p = g.pipe, W = p.main.width, H = p.main.height, out: Point[] = []; if (!P || g.packed || g.dry || W < 16) return null;

@@ -53,8 +53,12 @@ export class Game {
   } packed: { mood: Mood; was: [THREE.Object3D, boolean][]; mirror: boolean } | null = null;
   /** Once, behind the dark: all that the great Forms and the loudest moments are drawn with is made ready, so that nothing stumbles the first time it is seen. */
   async ready() {
-    if (this.woken || this.dry) return; this.woken = Figure.wake = true; const n = this.stats.frame + 3, things: THREE.Object3D[] = [umbrella(), ...[.5, .66, .72].map(R => umbrella({ R })) /* every size there is */, katana()], lane = strip(this).o; this.pipe.fresh = true; this.dressing++; wakeFx(true); this.wallU.a.value = .03; for (let i = 0; i < 4; i++) this.player.ghost(.3); this.pipe.fx.add(lane); for (const o of things) this.hide(o); this.art.wake();
-    try { await this.until(() => this.stats.frame >= n - 1, 5); Figure.wake = false; await this.until(() => this.stats.frame >= n + 1, 5); } finally { Figure.wake = false; wakeFx(false); this.dressing--; this.art.sleep(); for (const o of [...things, lane]) o.removeFromParent(); }
+    if (this.woken || this.dry) return; this.woken = true; this.dressing++; this.pipe.fresh = true; const next = async () => { const n = this.stats.frame + 2; await this.until(() => this.stats.frame >= n, 5); };
+    const things: THREE.Object3D[] = [umbrella(), ...[.5, .66, .72].map(R => umbrella({ R })) /* every size there is */, katana()], lane = strip(this).o;
+    try { // in three helpings, so that no single picture has to do it all
+      Figure.wake = true; this.wallU.a.value = .03; for (let i = 0; i < 4; i++) this.player.ghost(.3); for (const o of things) this.hide(o); await next(); Figure.wake = false;
+      wakeFx(true); this.pipe.fx.add(lane); await next(); wakeFx(false); this.art.wake(); await next();
+    } finally { Figure.wake = false; wakeFx(false); this.dressing--; this.art.sleep(); for (const o of [...things, lane]) o.removeFromParent(); }
   } private woken = false; private dressing = 0;
   /** Far below the ground, but drawn all the same. */
   private hide(o: THREE.Object3D) { o.position.set(0, -60, 0); o.traverse(m => { m.frustumCulled = false; }); this.scene.add(o); }
@@ -67,12 +71,12 @@ export class Game {
     const kits: Promise<any>[] = [], kit = (i: number) => kits[i] ??= !line[i] || line[i].own || !room(line[i].name) ? Promise.resolve(line[i]?.own) : loadKit(line[i].name).catch(() => null);
     /** One picture on: who has been drawn with everything is drawn the quick way next, and then may go, but not before all of their kind are there. */
     const step = async () => { await this.until(() => true); for (let i = up.length - 1; i >= 0; i--) { const u = up[i]; if (++u.n === 1) u.f?.plain(true); else if (u.k !== at) { u.off(); up.splice(i, 1); } } };
-    this.dressing++; try {
+    this.dressing++; this.loads++; try {
       for (const [j, q] of line.entries()) {
         const ok = await Promise.race([kit(j), late]); if (e !== this.epoch) throw new Cancelled(); if (!ok) continue; const own = q.own; void kit(j + 1);
         if (own ? this.known.has(q.k) : waiting(q.name) >= q.n) continue; at = q.k; for (let i = 0; i < (own ? 1 : q.n); i++) { if (own) { const F = await this.mk(q.k); this.known.add(q.k); this.hide(F.fig.root); up.push({ k: at, f: null, off: () => F.dispose(), n: 0 }); } else { const f = equip(await figure(q.name)); this.hide(f.root); up.push({ k: at, f, off: () => f.free(true), n: 0 }); } await step(); }
       } at = ''; while (up.length) await step();
-    } finally { this.dressing--; for (const u of up) u.off(); }
+    } finally { this.dressing--; this.loads--; for (const u of up) u.off(); }
   } private known = new Set<string>();
   /** Where grass lies flat because somebody does (x, y, z, radius). */
   beds: THREE.Vector4[] = [];

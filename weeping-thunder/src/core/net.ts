@@ -12,7 +12,7 @@ const early = new Map<string, Promise<ArrayBuffer>>();
 /** Start fetching what will be needed soon; whoever asks for it first gets the same download. */
 export const warm = (...ps: string[]) => { for (const p of ps) if (!early.has(p)) { const q = fetchAll(p, true); early.set(p, q); q.catch(() => early.delete(p)); } };
 /** The same, one after the other and after all that is on its way already: for what is needed later. */
-export async function later(...ps: string[]) { for (const p of ps) { if (had.has(p)) continue; warm(p); await early.get(p)?.catch(() => {}); } }
+export async function later(...ps: string[]) { for (const p of ps) { while (!had.has(p) && progress.waiting.size) await sleep(200); /* on a slow line the place to be seen next must not share it with somebody who comes in five minutes */ if (had.has(p)) continue; warm(p); await early.get(p)?.catch(() => {}); } }
 const had = new Set<string>();
 /** Some hosts only pass on text, sound and pictures. For those, tools/wrap.mjs puts every other file inside JSON, as base64 (a big
  *  one in several pieces, so that no single download is long), and sets WRAPPED, PARTS and SIZES (bytes to download for each file). */
