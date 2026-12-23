@@ -108,6 +108,24 @@ function bell_() {
   s.tube([[0, .038, 0], [.0030, .031, .0026], [0, .0262, .0036], [-.0030, .031, .0026], [0, .038, 0]], .0014, red, REG.cloth, 5, 16, { ink: .4 }); s.add(new THREE.SphereGeometry(.0046, 12, 9), red, REG.cloth, { at: [0, .0390, .0004], scale: [1.15, .82, .95], ink: .7 }); s.add(new THREE.TorusGeometry(.0040, .0014, 6, 14), dark, REG.cloth, { at: [0, .0392, .0006], rot: [1.35, .3, 0], ink: .4 });
   s.tube([[.0028, .038, .002], [.0085, .034, .004], [.0105, .025, .0046], [.0098, .016, .0052]], t => .0015 + .0009 * Math.max(0, t - .8) * 5, red, REG.cloth, 6, 14, { ink: .5 }); s.tube([[-.0028, .038, .002], [-.0080, .035, .0042], [-.0112, .028, .0046], [-.0116, .021, .0050]], t => .0015 + .0009 * Math.max(0, t - .8) * 5, dark, REG.cloth, 6, 14, { ink: .5 }); return s.mesh();
 }
+/** A town at night, far below: dark roofs and lit windows along a bank. Every street hangs on its own wire (`streets`, from left to right as one looks along +Z). `bed(x, z)` is the ground there. */
+export function farTown(bed: (x: number, z: number) => number, X: [number, number], Z: [number, number], n = 11): THREE.Group & { streets: CharUniforms[] } {
+  const G = new THREE.Group() as THREE.Group & { streets: CharUniforms[] }; let q = 11; const R = () => (q = q * 16807 % 2147483647) / 2147483647; G.streets = []; const roof = new THREE.Shape([new THREE.Vector2(-.5, 0), new THREE.Vector2(.5, 0), new THREE.Vector2(0, .42)]), rg = new THREE.ExtrudeGeometry(roof, { depth: 1, bevelEnabled: false }); rg.translate(0, 0, -.5);
+  for (let i = 0; i < n; i++) {
+    const s = new Shape(), cu = charUniforms(), w0 = (X[1] - X[0]) / n, x0 = X[1] - w0 * (i + .5); cu.emis.value.set([0xff9a3c, 0xffb050, 0xff8a34, 0xffc878, 0xff9438][i % 5]);
+    for (let j = 0; j < 7; j++) {
+      const row = j % 3, z = Z[0] + (Z[1] - Z[0]) * (row + .35 * R()) / 2.4, x = x0 + ((j % 3 + (j > 2 ? 1.5 : 0) + (j > 5 ? -1 : 0)) / 3 - .5) * w0 + (R() - .5) * 1.6, y = bed(x, z) - .3, w = 3.4 + R() * 2.2, h = 2.5 + (R() < .22 ? 2.1 : R() * .4), d = 3 + R(), a = (R() - .5) * .5, ca = Math.cos(a), sa = Math.sin(a), at = (u: number, v: number, f: number) => [x + u * ca + f * sa, y + v, z - u * sa + f * ca];
+      s.add(new THREE.BoxGeometry(w, h, d), 0x241e30, REG.cloth, { at: at(0, h / 2, 0), rot: [0, a, 0], ink: 0 }); s.add(rg, 0x1c2238, REG.cloth, { at: at(0, h, 0), rot: [0, a + Math.PI / 2, 0], scale: [d + 1.5, d * .85, w + 1.1], ink: 0 });
+      for (let k = 0, m = h > 3.5 ? 4 : 2; k < m; k++) if (R() < .8) for (const e of R() < .25 ? [0] : [-1, 1]) s.add(new THREE.BoxGeometry(w * .115, .72 + .1 * R(), .1), R() < .3 ? 0x000000 : 0x505058, REG.glow, { at: at((k % 2 - .5) * w * .52 + e * w * .068, k > 1 ? h - .8 : 1.3, -d / 2 - .03), rot: [0, a, 0], ink: 0 }); // paper windows on this side, two leaves each
+      if (j % 3 === 1) { const lx = x + 2.9, lz = z - 2, ly = bed(lx, lz); s.add(new THREE.BoxGeometry(.12, 3.4, .12), 0x14141e, REG.cloth, { at: [lx, ly + 1.7, lz], ink: 0 }); s.add(new THREE.BoxGeometry(.34, .26, .34), 0x707078, REG.glow, { at: [lx, ly + 3.4, lz], ink: 0 }); }
+    }
+    G.streets.push(cu); G.add(s.mesh(cu, false));
+  } return G;
+}
+/** What a river in flood carries: beams, boards, a piece of a roof, scattered over `w` by `d` metres on a level of 0. */
+export function flotsam(w: number, d: number, n = 26, seed = 3) {
+  const s = new Shape(); let q = seed * 7919; const R = () => (q = q * 16807 % 2147483647) / 2147483647; for (let i = 0; i < n; i++) { const L = 1.2 + R() * R() * 5, x = (R() - .5) * w, z = (R() - .5) * d, a = (R() - .5) * .9; s.add(new THREE.BoxGeometry(L, .22 + R() * .16, .25 + R() * .5), 0x120f18, REG.cloth, { at: [x, .04, z], rot: [(R() - .5) * .3, a, (R() - .5) * .10], ink: 0 }); if (R() < .3) s.add(new THREE.BoxGeometry(L * .5, .1, 1.3), 0x181420, REG.cloth, { at: [x, .16, z], rot: [.2, a, .12], ink: 0 }); } return s.mesh(undefined, false);
+}
 /** A hat somebody bought for a job in the city: mustard felt, a wide green band, and far too much feather. It faces +Z and lies on its brim. */
 export const hat = (cu?: CharUniforms) => alike('hat', cu, hat_);
 function hat_() {

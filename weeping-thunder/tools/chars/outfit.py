@@ -336,14 +336,14 @@ class Tailor:
                 for j in range(co): v = j / (co - 1) - .5; G[i, j] = ctr + sd * v * wd + np.array([0, 0, 1]) * (.012 * k * np.sin(v * 9 + q) * (1 - u * .6) + .008 * k * np.sin(u * 14)); g = np.clip(u * joints - .5, 0, joints - 1.001); g0 = int(g); J[i * co + j, :2] = B[0][g0], B[0][min(g0 + 1, joints - 1)]; W[i * co + j, :2] = 1 - (g - g0), g - g0
             J[:, 2] = c.bi('upperChest'); u = np.repeat(np.linspace(0, 1, R), co); f = np.clip(1 - u * 8, 0, 1); W[:, :2] *= (1 - f)[:, None]; W[:, 2] = f; sheet(c, f'{name}_tail{q}', G, tail_image, J, W, flip=True)
 
-    def strips(s, name, image, parent, root, dirs, length, width, joints=4, rows=14, taper=.0, stiff=.3, grav=.8, side=(1, 0, 0), curl=.0):
+    def strips(s, name, image, parent, root, dirs, length, width, joints=4, rows=14, taper=.0, stiff=.3, grav=.8, side=(1, 0, 0), curl=.0, cup=.006):
         """Hanging ribbons, sash ends, talismans."""
         k = s.k; c = s.c
         for q, d in enumerate(dirs):
             d = np.array(d, float); d /= np.linalg.norm(d); r = np.array(root[q] if np.ndim(root[0]) else root, float); L = length * k; B = s.chains(f'{name}{q}_', parent, [r], [d], joints, L / joints, stiff=stiff, drag=.35, grav=grav, rad=.02 * k); co = 5; G = np.zeros((rows, co, 3)); J = np.zeros((rows * co, 4), int); W = np.zeros((rows * co, 4), np.float32); sd = np.array(side, float); nn = np.cross(sd, d)
             for i in range(rows):
                 u = i / (rows - 1); w = width * k * (1 + taper * u)
-                for j in range(co): v = j / (co - 1) - .5; G[i, j] = r + d * L * u + sd * v * w + nn * (.006 * k * np.cos(v * 6) + curl * k * np.sin(u * 3)); g = np.clip(u * joints - .4, 0, joints - 1.001); g0 = int(g); J[i * co + j, :2] = B[0][g0], B[0][min(g0 + 1, joints - 1)]; W[i * co + j, :2] = 1 - (g - g0), g - g0
+                for j in range(co): v = j / (co - 1) - .5; G[i, j] = r + d * L * u + sd * v * w + nn * (cup * k * np.cos(v * 6) + curl * k * np.sin(u * 3)); g = np.clip(u * joints - .4, 0, joints - 1.001); g0 = int(g); J[i * co + j, :2] = B[0][g0], B[0][min(g0 + 1, joints - 1)]; W[i * co + j, :2] = 1 - (g - g0), g - g0
             sheet(c, f'{name}_{q}', G, image, J, W)
 
     def solid(s, name, V, T, image, bone, region='metal', uv=None, outline=1.):

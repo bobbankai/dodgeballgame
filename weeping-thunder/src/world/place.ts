@@ -93,6 +93,10 @@ export class Place {
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { if (dry(X - size / 2 + i * c, Z - size / 2 + j * c)) continue; const a = v(i, j), b = v(i, j + 1), d = v(i + 1, j), e = v(i + 1, j + 1); ix.push(a, b, d, d, b, e); }
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(ix); return g;
   }
+  /** The bare ground, wherever it is, also where nobody can go. */
+  bed(x: number, z: number) { const T = this.terrain; if (!T) return 0; const s = (T.n - 1) / T.size, u = Math.max(0, Math.min(T.n - 1.001, (x - T.x0 + T.size / 2) * s)), v = Math.max(0, Math.min(T.n - 1.001, (z - T.z0 + T.size / 2) * s)), i = u | 0, j = v | 0, a = u - i, b = v - j, H = T.H, k = j * T.n + i; return (H[k] * (1 - a) + H[k + 1] * a) * (1 - b) + (H[k + T.n] * (1 - a) + H[k + T.n + 1] * a) * b; }
+  /** The water comes up (or goes back down, without a number). */
+  flood(y = this.waterY) { const w = this.water; if (!w) return; w.position.y = y; w.updateMatrix(); w.updateMatrixWorld(true); (U.waterY as any).value = y; }
   ring(x: number, z: number, k = .22) { const r = (this.rings as any).array[this.ringI++ % 6]; r.set(x, z, 0, k); }
   private near = new THREE.Vector3();
   /** What stands far away is drawn with fewer triangles: for every piece the lightest version that is out by no more than `out` (what one metre away may be off by), or by no more than `out` anywhere, where a picture has no eye point (a shadow map). */

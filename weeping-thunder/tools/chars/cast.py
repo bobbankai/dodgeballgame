@@ -352,10 +352,14 @@ def husk(kind='eye', seed=0, arms=1.32, tone=0x3a4256, hemc=0x141824, glow=0x9fd
     reshape(c, stretch=dict(leftUpperArm=arms, rightUpperArm=arms, leftLowerArm=arms, rightLowerArm=arms, leftHand=1.35, rightHand=1.35, neck=1.5, leftLowerLeg=1.06, rightLowerLeg=1.06), bulk=dict(spine=-.012, chest=-.010, leftLowerArm=-.004, rightLowerArm=-.004)); T = Tailor(c); k = T.k
     T.coat('coat', rags('coat', tone, hemc, seed, .30), hem=.42, off=.03, flare=.10, wrap=True, fold=.016, chains=8, joints=3, hemvar=.06, cut='v'); T.eri('lapel', cloth(512, 64, hemc, dark=0x07080c, seed=seed), width=.048, lift=.006, upto=17); T.sleeves('sleeve', rags('sleeve', tone, hemc, seed + 1, .30), x0=-.02, x1=.74, drop=(.08, .20), off=.02, width=(.01, .03), joints=2); T.ring_band('obi', rope(0x8a7450, 0x3a2a18, 3, 4), T.hip[1] + .0 * k, T.hip[1] + .06 * k, off=.058)
     hd = c.bp('head'); f = max(p.pos[(p.pos[:, 1] > hd[1]) & (np.abs(p.pos[:, 0]) < .1)][:, 2].max() for p in c.parts if (p.pos[:, 1] > hd[1]).any() and 'Face' in p.name)
-    T.strips('rib_mask', paper(256, 512, 0x1a1420, seed, kind), 'head', (hd[0], hd[1] + .185 * k, f - .002), [(0, -1, .10)], .27, .155, joints=2, taper=.06, stiff=1.6, grav=.4, curl=.012)
+    T.strips('rib_mask', paper(256, 512, 0x1a1420, seed, kind), 'head', (hd[0], hd[1] + .185 * k, f - .010), [(0, -1, .07)], .27, .155, joints=2, taper=.06, stiff=1.6, grav=.4, curl=-.004, cup=-.005) # it lies over the nose
     cn, Tc, _ = lathe([(0, .175), (.03, .150), (.12, .085), (.21, .03), (.255, 0), (.25, -.006), (.12, .06), (0, .12)], 22)
     if kind != 'eye': T.solid('hak_hat', place(cn, (hd[0], hd[1] + .12 * k, hd[2] + .01), rot=[('x', .12)]), Tc, straw(0xa08a58, 0x4a3a1e, seed), 'head', 'cloth')
-    for sg in (1, -1): Vb, Tb, _ = lathe([(0, .012), (.013, .006), (.016, 0), (.011, -.006), (0, -.009)], 8); T.solid('bell_eye', place(Vb, (hd[0] + sg * .036, hd[1] + .065 * k, f + .012), rot=[('x', 1.4)]), Tb, flat(0xffffff), 'head', 'glow', outline=0.)
+    # what burns in the eyes is written on the paper, so it hangs on the paper: the wind that lifts the one moves the other
+    d = np.array([0, -1, .07]); d /= np.linalg.norm(d); nn = np.cross((1, 0, 0), d); L, W = .27 * k, .155 * k; ch = [c.bi(f'rib_mask0_0_{i}') for i in (0, 1)]
+    for x, v, s in dict(eye=[(.5, .45, 1.)], tear=[(.27, .372, .86), (.735, .372, .86)], spiral=[(.497, .468, .9)])[kind]:
+        Vb, Tb, _ = lathe([(.0118, 0), (.0104, .0012), (.0062, .0028), (0, .0034)], 12); u = x - .5; back = -.005 * k * np.cos(u * 6) - .004 * k * np.sin(v * 3)
+        p = T.solid('bell_eye', place(Vb, np.array([hd[0], hd[1] + .185 * k, f - .010]) + d * L * v + np.array([1, 0, 0]) * u * W * (1 + .06 * v) + nn * (back - .0012), rot=[('x', np.arctan2(-nn[2], -nn[1]))], scale=s * k), Tb, flat(0xffffff), 'head', 'glow', outline=0.); g = np.clip(v * 2 - .4, 0, .999); p.joints[:, :2] = ch; p.weights[:, :2] = 1 - g, g
     return c, dict(lining=0x10131c, glow=glow, husk=1)
 
 
