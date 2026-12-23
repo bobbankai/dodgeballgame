@@ -330,7 +330,8 @@ export const LINES: Record<string, Line> = {
   f15: ['K', 'It worked, you know. The day after, there wasn\'t a cloud anywhere. I never told you.', 'soft'],
   f16: ['K', 'It was sunny, Hina.', 'tearsmile'],
   // ---------------------------------------------------------------- in the middle of it
-  k_light: ['K', 'Hah!'], k_heavy: ['K', 'Haaah!'], k_hurt: ['K', 'Ngh!'], k_f1: ['K', 'Thread of Rain!'], k_f2: ['K', 'Scattering Leaves!'], k_f3: ['K', 'Drum of Heaven!'], k_ult: ['K', 'Weeping Thunder!'],
+  k_light1: ['K', 'Hah!'], k_light2: ['K', 'Hah!'], k_light3: ['K', 'Tah!'], k_light4: ['K', 'Yah!'], k_light5: ['K', 'Tah!'], k_heavy1: ['K', 'Raaah!'], k_heavy2: ['K', 'Haaah!'], k_heavy3: ['K', 'Hyaaah!'], k_hurt1: ['K', 'Agh!'], k_hurt2: ['K', 'Ugh!'], k_hurt3: ['K', 'Gah!'], k_hurt4: ['K', 'Gah!'],
+  k_f1: ['K', 'Thread of Rain!'], k_f2: ['K', 'Scattering Leaves!'], k_f3: ['K', 'Drum of Heaven!'], k_ult: ['K', 'Weeping Thunder!'],
   k_art1: ['K', 'Be still, rain.', 'calm'], k_art2: ['K', 'A thousand threads. I remember every one.', 'calm'], k_art3: ['K', 'Go on. Ride the wind home.', 'resolve'], k_art4: ['K', 'Let the sky fall!', 'shout'],
   sh_p2: ['S', 'Where are you? It\'s dark. It\'s so dark. Where are you?'], sh_t1: ['S', 'Come under. Come under!'],
   ts_p2: ['T', 'Keep your eyes on me. Everyone always looks away before the end.'], ts_p3: ['T', 'Not yet! It isn\'t finished! Please, it isn\'t finished!'],

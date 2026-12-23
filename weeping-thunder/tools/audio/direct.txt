@@ -208,7 +208,7 @@ d60 | low, wounded, a warning
 d61 | bitter, goading, snarling, voice cracking
 d70 | sobbing, broken, gasping, begging for an answer
 d71 | crying, helpless, whispering
-d72 | very gentle, sad, knowing, slow
+d72 | very gentle and warm, sad, knowing, speaking low
 d73 | sleepy, tender, puzzled | Nee-chan. You're crying.
 d74 | smiling through tears, soothing a child
 d75 | tired, honest, very soft
@@ -235,7 +235,7 @@ md9 | low, confessing, ashamed, slow
 md10 | frightened, confused, very small, waking in the dark | Nee-chan? Why is it so dark? Why are you crying?
 md11 | hollow, bitter, quiet
 e01 | tender, dreading, barely able to speak | Heena.
-e02 | a little girl, light and attentive, asking | Hmm?
+e02 | a little girl, light and attentive, asking | Hm?
 e03 | quiet, afraid of the answer, the voice about to break
 e04 | cheerful, laughing at a silly question, a little out of breath
 e05 | quiet, gentle, fighting tears
@@ -248,7 +248,7 @@ e11 | soft, encouraging, smiling
 e12 | gentle, smiling through tears
 e13 | warm, teasing like a brother, then serious
 e20 | hoarse, full of hatred, low and shaking
-e21 | slow, hollow, broken, struggling to form each word | It... was... you.
+e21 | a hollow, broken whisper, struggling to speak | It was... you.
 e22 | furious, full of grief, shouting
 e23 | hostile, torn, each word forced out separately
 e24 | shocked whisper, full of dread
@@ -315,9 +315,18 @@ f13 | curious, puzzled
 f14 | soft, smiling, sharing a secret
 f15 | quiet, tender, thoughtful, talking to someone he loves
 f16 | smiling through tears, peaceful, almost whispering | It was sunny, Heena.
-k_light | a young swordsman's short, sharp battle cry, explosive
-k_heavy | a young swordsman's long, powerful battle cry | Haaaah!
-k_hurt | a young man grunting in sudden pain | Ngh!
+k_light1 | a young swordsman's short, sharp battle cry, explosive | Hah!
+k_light2 | a young swordsman's short, sharp battle cry, explosive | Hah!
+k_light3 | a young swordsman's short, sharp battle cry, explosive | Tah!
+k_light4 | a young swordsman's short, sharp battle cry, explosive | Yah!
+k_light5 | a young swordsman's short, sharp battle cry, explosive | Tah!
+k_heavy1 | a young swordsman's long, powerful battle cry | Raaaah!
+k_heavy2 | a young swordsman's long, powerful battle cry | Haaaah!
+k_heavy3 | a young swordsman's long, powerful battle cry | Hyaaaah!
+k_hurt1 | a young man grunting in sudden pain | Agh!
+k_hurt2 | a young man grunting in sudden pain | Ugh!
+k_hurt3 | a young man grunting in sudden pain | Gah!
+k_hurt4 | a young man grunting in sudden pain | Gah!
 k_f1 | shouting the name of a sword technique, fierce, sharp
 k_f2 | shouting the name of a sword technique, fierce, sharp
 k_f3 | shouting the name of a sword technique, fierce, thunderous
