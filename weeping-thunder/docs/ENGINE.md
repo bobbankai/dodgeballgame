@@ -40,6 +40,7 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
 - **Things in the way**: `inSight()` dithers whatever stands between the eye and the hero. Giants use `cu.big`; roofs,
   awnings, banners and lanterns (chunk group `over`) use `paintMaterial(true)`. A foe who steps between the eye and the
   hero falls back to its ink outlines (`cu.way`, set in `lens()`), and he is seen through it.
+- **Local exposure** (`le0`, `leBlur`, `around`) is an eighth of the size and stops at the outline of things, except where the picture is out of focus (`melts`): there its steps would show as stitches in the soft sky.
 - Surface shaders end in `sane()`: one NaN pixel otherwise blooms into a coloured blot.
 
 ### Quality and speed
@@ -150,8 +151,8 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
 - A clip carries its stance: a standing clip played on someone who kneels stands them up out of the frame. To change only what
   the arms do, keep the kneeling clip and lay the other over it: `st.play(who, 'kneel_both'); st.over(who, 'hold_bell')`.
 - On an upright or narrow screen `cam.narrow()` turns and widens a staged shot until the people it is about are in it, whoever
-  speaks first (`cam.star`, set by `st.say`). Close-ups of things are left alone. Frame for a wide screen; check with
-  `heads.cjs w=390 h=690`.
+  speaks first (`cam.star`, set by `st.say`); where two do not fit side by side it also steps back, and `st.two` looks at them one behind the other. Close-ups of things are left alone.
+  `has: ['kaito', 'hina']` in a shot names who must be in it. Frame for a wide screen; check with `heads.cjs w=390 h=690` and `board.cjs w=258 h=559 cols=10 rows=4 every=9`.
 - A camera beside a tree or post sees the edge of its shadow as a ruled line across the field: stand off that line.
 - `Flow.watch()` restarts the part if the screen stays dark for 14 s with nothing loading, spoken or pressable.
 
@@ -164,11 +165,19 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
   else stands in, steps back through a longer lens where there is room, sinks to look into a bowed face, and leaves room on the side they look to.
 - **A cut follows the voice**: `say` holds a new picture back for a breath, so one hears who speaks and then sees them. `{ now: true }` cuts at once. In a long line the eye goes to
   the one who listens and comes back closer; `{ cover: false }` where one picture must hold.
+- `cut: [[.4, () => st.hand(...)]]` in `say` cuts at that part of the line, by your own hand; nobody else is shown meanwhile. Two or three short pictures say more than a long one:
+  `tools/check/cuts.cjs` lists every shot that stands too long.
+- Show the thing itself: `hand`, `bell` (the bell on his sash, with `src/chars/charm.ts` it swings by itself), `st.lay` (the sheath put down on the ground), `cu.ebbL` / `ebbR` (a hand that turns to light, `ebbing` in `toon.ts`).
+- `st.glass(who)`: somebody who is only in the water. Turn the camera over (`roll: PI, roll2: PI`) and a reflection stands upright (chapter five, `e06`).
+- **After a fight everybody stands where it ended.** Shots there are given from the two of them (`p`, `d`), never from a place on the map.
 - What is sharp follows the eyes (`focus`), and `rack` turns the ring when the other one speaks. There is film light in scenes only (`U.key`, `U.back`, set in `camera.ts`): from the side the sun
   is on, or `light: -1 | 1`. A very bright moment wants a darker mood, not less film light: `g.setMood({ ...MOODS.x, sunPow: .2 })`.
 - Umbrellas: `st.lean(who, u)` keeps one upright whatever the hand does, its canopy framing the head. One between the lens and a face steps aside until the next cut (`shades` in `game.ts`).
 - The glow of a lamp fades within a metre or so of the lens, or a lantern beside the camera whitens the picture.
-- Look at a whole scene as a storyboard before and after changing it: `tools/check/board.cjs`, wide and upright.
+- **How a boss steps in** is in `story/entrances.ts`: a few seconds of film between the last word and the first blow, with their own move, their sign and their name. The boss of the fight plays in it (`st.guest`),
+  the hero answers (`answer`), and everything is put back in `finally`. Whoever was beaten there before goes straight to the fight. `Boss.film` is the short turn when it gets worse. `tools/check/meet.cjs` photographs all of it.
+- The big signs of a new wave (`letters`) are hidden while a scene plays.
+- Look for a picture first (`tools/check/scout.cjs`: one place, many cameras), and look at a whole scene as a storyboard before and after changing it: `tools/check/board.cjs`, wide and upright.
 
 ### Acted
 
@@ -179,6 +188,11 @@ Every line has a performance (`tools/anim/acting.txt`: resting pose, feelings an
 - A performance starts only from the pose it was made for. If somebody only stands there and talks, compare the pose in `acting.txt` with the one the scene puts them in.
 - Whoever listens nods or shifts their weight in long lines (`LISTEN`), and looks at the one who speaks. In an extreme close-up a body keeps still (`calm`).
 - Walks are chosen by speed (`paced`), so that no foot slides.
+- A quiet gesture that has to be exact is written, not generated: `v_<line>` in `moves.json` lays keys of one hand over the performance of that line (Kagari reaching after him, `v_d20`). While nobody speaks, small motions
+  of their own (`rest`) keep people alive.
+- `tools/check/acts.cjs` measures all performances in two seconds: nobody may sink into the ground, lie down or walk off in one.
+- **Hands** (`hands()` in `figure.ts`): fingers and thumb close around what they hold. The left hand finds the hilt by itself (`Hilt` in `anim/body.ts`): when a clip brings it close and closed, the shoulder comes along and the sword gives
+  the last centimetres. It needs `userData.grip` on the weapon; `tools/check/grip.cjs` measures it.
 - The face is made from the sound of the voice (lips, cheeks, brows), the feelings are laid over it (`chars/face.ts`), and the eyes move by themselves (`gaze` in `figure.ts`).
 - `st.mime(who, id)`: lips that move, and nothing is heard.
 - Hina's album beside the closing credits (`story/album.ts`) is photographed from the scenes: run `tools/album.cjs` again after changing how things look.
@@ -300,7 +314,11 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/slow.cjs url= mbit=1` | The start of the story from a built copy on a phone's bad connection, with real taps: what is on the screen second by second (`save=2,0` continues there, `early=1` presses Enter too soon) |
 | `tools/check/view.cjs out=v/a scenes=street,stage` | Photographs places as a phone shows them, with brightness numbers |
 | `tools/check/line.cjs out=v/a ch=3 beat=6 ids=c60` | Photographs chosen story lines. `around=mio` shows a face from sixteen sides, to pick an angle |
-| `tools/check/board.cjs out=v/b ch=4 beat=6 from=md9 to=md11 every=.8` | A storyboard: a picture every so many seconds between two lines, `w=300 h=650` for an upright phone. The way to judge acting and cuts |
+| `tools/check/board.cjs out=v/b ch=4 beat=6 from=md9 to=md11 every=.8` | A storyboard: a picture every so many seconds between two lines (or `only=d82,d83`), `w=300 h=650` for an upright phone. The way to judge acting and cuts |
+| `tools/check/cuts.cjs ch=1` | The cutting room: every shot longer than 5.5 s, what is said over it, how far the eye travels, and the length of the middle shot. Draws nothing, so it takes 20 seconds |
+| `tools/check/scout.cjs out=v/a.jpg place=l2 at=f3 shots='[...]'` | One place, many cameras, one sheet: finding a picture before a scene is written |
+| `tools/check/meet.cjs out=v/m boss=mio` | How a boss steps into the ring (`what=meet`), gets worse (`turn`, `turn2`) and gives way (`last`) |
+| `tools/check/acts.cjs`, `grip.cjs` | Every performance and every hold on the sword, measured |
 | `tools/check/face.cjs` | One face through all its feelings, or through a line |
 | `tools/check/heads.cjs out=v/h ch=4` | Every spoken line of a chapter: a head cut off by the frame, a face covered by anything at all (the frame is drawn with and without the head and compared), feet that hover or sink. `w=1024 h=768` for a tablet. Run it after touching a scene |
 | `tools/check/hidden.cjs out=v/h ch=2` | The same measurement in fights: how much of the hero can be seen, twice a second |
