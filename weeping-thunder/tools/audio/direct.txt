@@ -1,4 +1,4 @@
-# How every line is to be played. The recorder (voices.py) gives this to the actor in front of the words.
+# How every line is to be played. The recorder (record.py) gives this to the actor in front of the words.
 # id | how it is said | the words as they must be spoken, if they differ from the subtitle (names spelled by ear, a breath, a laugh)
 p1 | low and intimate, remembering, unhurried, as if telling it to one person in the dark
 p2 | low, quiet, tender and sad

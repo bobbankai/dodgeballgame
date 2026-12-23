@@ -35,7 +35,7 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
 - **Rain** (`weather.ts`): streaks and splashes are measured in pixels, never thinner than one, or they break into dots.
 - **Grass** (`grass.ts`): single blades near the eye, tufts beyond. Wind and feet bend a blade but never lengthen it (`off`). It bends under whoever stands in it; `g.beds` lists discs
   where it lies flat because somebody lies there.
-- **Mirror** (`mirror.ts`, `mirrored` and `rainRipple` in `paint.ts`): drawn every other frame, so it is looked up with the
+- **Mirror** (`mirror.ts`, `mirrored` and `rainRipple` in `paint.ts`): `hide` is what it leaves out, `show` what only it shows. It is drawn every other frame, so it is looked up with the
   matrix it was drawn with (`mirrorTex.mat`), never by screen position; otherwise reflections swim when the eye turns.
 - **Things in the way**: `inSight()` dithers whatever stands between the eye and the hero. Giants use `cu.big`; roofs,
   awnings, banners and lanterns (chunk group `over`) use `paintMaterial(true)`. A foe who steps between the eye and the
@@ -170,9 +170,11 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
 - Show the thing itself: `hand`, `bell` (the bell on his sash, with `src/chars/charm.ts` it swings by itself), `st.lay` (the sheath put down on the ground), `cu.ebbL` / `ebbR` (a hand that turns to light, `ebbing` in `toon.ts`).
 - `st.glass(who)`: somebody who is only in the water. Turn the camera over (`roll: PI, roll2: PI`) and a reflection stands upright (chapter five, `e06`).
 - **After a fight everybody stands where it ended.** Shots there are given from the two of them (`p`, `d`), never from a place on the map.
+- **Nobody without a head**: `cu` turns to an angle in which nobody else is cut off at the neck. In your own `shot`, keep whoever stands beside the lens out of it, or whole in it. `narrow()` leaves more air round people who are far away.
+- **A scene opens on its own first picture.** The curtain stays down over a new place until a shot has been made there (`cam.lost`), so load whoever plays in it first and make the picture then.
 - What is sharp follows the eyes (`focus`), and `rack` turns the ring when the other one speaks. There is film light in scenes only (`U.key`, `U.back`, set in `camera.ts`): from the side the sun
   is on, or `light: -1 | 1`. A very bright moment wants a darker mood, not less film light: `g.setMood({ ...MOODS.x, sunPow: .2 })`.
-- Umbrellas: `st.lean(who, u)` keeps one upright whatever the hand does, its canopy framing the head. One between the lens and a face steps aside until the next cut (`shades` in `game.ts`).
+- Umbrellas: `st.lean(who, u)` keeps one upright whatever the hand does, its canopy framing the head. One between the lens and a face steps aside until the next cut (`shades` in `game.ts`). Those that circle Shigure lie aslant in films: high behind her, and in front they sink and stand upright (`Shigure.sync`).
 - The glow of a lamp fades within a metre or so of the lens, or a lantern beside the camera whitens the picture.
 - **How a boss steps in** is in `story/entrances.ts`: a few seconds of film between the last word and the first blow, with their own move, their sign and their name. The boss of the fight plays in it (`st.guest`),
   the hero answers (`answer`), and everything is put back in `finally`. Whoever was beaten there before goes straight to the fight. `Boss.film` is the short turn when it gets worse. `tools/check/meet.cjs` photographs all of it.
@@ -190,9 +192,12 @@ Every line has a performance (`tools/anim/acting.txt`: resting pose, feelings an
 - Walks are chosen by speed (`paced`), so that no foot slides.
 - A quiet gesture that has to be exact is written, not generated: `v_<line>` in `moves.json` lays keys of one hand over the performance of that line (Kagari reaching after him, `v_d20`). While nobody speaks, small motions
   of their own (`rest`) keep people alive.
-- `tools/check/acts.cjs` measures all performances in two seconds: nobody may sink into the ground, lie down or walk off in one.
+- `tools/check/acts.cjs` measures all performances in two seconds: nobody may sink into the ground, lie down or walk off in one. The generator likes to kneel too deep: `ground()` (`solve.py`) lifts whoever does until knees and toes rest on
+  the floor, and `calm()` (`perform.py`) makes the way out of the resting pose and back as long as it takes to be without a jerk.
 - **Hands** (`hands()` in `figure.ts`): fingers and thumb close around what they hold. The left hand finds the hilt by itself (`Hilt` in `anim/body.ts`): when a clip brings it close and closed, the shoulder comes along and the sword gives
-  the last centimetres. It needs `userData.grip` on the weapon; `tools/check/grip.cjs` measures it.
+  the last centimetres. It needs `userData.grip` on the weapon; `tools/check/grip.cjs` measures it. What is held sits where the palm really is
+  (measured from the hand's own bones), and `WRAP` says how far each joint bends round a handle. `tips.L` / `tips.R` is where a string is held; a thing that is only held loosely says `userData.loose`. A sheathed sword is part of the body
+  (`held.saya`): `Hilt.home` brings the hand to it, `home()` in `clips.py` poses it there, and the ends of the sash give way (`aside`).
 - The face is made from the sound of the voice (lips, cheeks, brows), the feelings are laid over it (`chars/face.ts`), and the eyes move by themselves (`gaze` in `figure.ts`).
 - `st.mime(who, id)`: lips that move, and nothing is heard.
 - Hina's album beside the closing credits (`story/album.ts`) is photographed from the scenes: run `tools/album.cjs` again after changing how things look.
@@ -271,9 +276,12 @@ Python needs numpy, scipy, Pillow, trimesh, embreex, shapely, mapbox_earcut and 
 | Clips | `python tools/anim/clips.py`; only the great Forms: `python tools/anim/arts.py`; one new clip, the rest untouched: `clips.py add <name>` |
 | Acting | see below |
 | Album | `node tools/album.cjs [only=rain,bell]` with the game being served |
-| Cast | `python tools/chars/cast.py kaito [...]` or `tools/chars/all.sh` |
+| Cast | `tools/chars/all.sh [kaito ...]`: `cast.py` for each, then `solid.py`, which finds what of a body has no holes (it always has to come last) |
 | Voices | see below |
 | Lettering | `python tools/fonts.py` after new kanji or accents |
+
+**How loud** (`src/audio/audio.ts`): while somebody speaks, everything else steps back (`room`, `bedG`), most in the rain, and comes back half a second after the last word. A voice stands 9 to 13 dB above the rest; measure that after a change. Shouts
+have several takes (`k_light1`, `k_light2`): `voice('k_light')` takes one that was not the last.
 
 **Voices** (`tools/audio/record.py`; how each line is said: `direct.txt`): `node tools/audio/lines.mjs > lines.json`, then `ask` writes the requests for VoxCPM2 (Apache 2.0; the C++ port `audio.cpp` runs it without a
 graphics card, about 20 s a line on four cores), `judge` listens to every take (are the words right, how natural, how high, how fast), `choose` picks and says which to ask again, `master` cuts and levels, `pack` writes

@@ -147,6 +147,9 @@ fights, memory and tools work, and the rules that keep them working) and `docs/D
   `tools/check/` holds the random player, place photos, layout measuring, a pretend phone, and two that measure what can be seen:
   `heads.cjs` (every spoken line: heads cut off, faces covered, feet off the ground) and `hidden.cjs` (the hero in fights). In `?test` mode set `g.dry = true`
   while stepping `g.frame(dt)`; `gl=1` (WebGL) is about four times faster in software, WebGPU is for the last look.
+- Scenes are filmed and acted: `src/story/stage.ts` has the camera words (`cu`, `ots`, `two`, `hand`, `along`, ...), every line has a body, a face and lips of its own (`tools/anim/acting.txt`, `poses.json`, `moves.json`).
+  Judge them as a storyboard, wide and upright: `tools/check/board.cjs ch=4 beat=6 only=d82`; `cuts.cjs` lists shots that stand too long, `meet.cjs` shows how bosses step in (`src/story/entrances.ts`), `acts.cjs` and `grip.cjs`
+  measure bodies and hands, `scout.cjs` looks for pictures in a place. The rules are under "Filmed" and "Acted" in `docs/ENGINE.md`.
 - The five great Forms (special moves that play a short film, `src/game/arts.ts`, `src/fx/art.ts`, `tools/anim/arts.py`): photograph one with
   `tools/check/film.cjs art=dragon`, wide and upright (`w=390 h=844`). Whatever a film touches is put back in `clear()`.
 - A change made for speed must leave the picture alone: compare an old copy with this one (`tools/check/same.cjs`, and `twins.cjs` for every line of
@@ -160,6 +163,7 @@ fights, memory and tools work, and the rules that keep them working) and `docs/D
 - Things that leave for good are `forget()`-ed (`render/keep.ts`), or phones run out of memory.
 - `stage.cu()` picks an angle nobody else stands in; `lens()` in `game.ts` hides whoever is pressed against the camera.
 - After a defeat `stage.fast` skips scenes already seen and `g.mercy` eases damage (reset at each beat).
-- New kanji or accents in the UI: re-run `tools/fonts.py`. Changed lines: `tools/audio/lines.mjs`, then `voices.py`.
+- New kanji or accents in the UI: re-run `tools/fonts.py`. Changed lines: `tools/audio/lines.mjs`, then `record.py` (voice), `faces.py` (face), `perform.py` (body);
+  how each is made is under "Making things" in `docs/ENGINE.md`. A figure is rebuilt with `tools/chars/all.sh <name>`; one new clip with `clips.py add <name>`, which leaves the rest alone.
 - Releasing: raise the number in `weeping-thunder/RELEASE`. GitHub Pages takes uploads only from branches the owner has listed
   (see `docs/ENGINE.md`); a run from another branch fails at once, and that rule is not to be worked around.
