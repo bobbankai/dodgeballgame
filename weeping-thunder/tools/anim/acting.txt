@@ -1,5 +1,5 @@
 # How every line on stage is acted.   id | resting pose | the face as the line goes on (feeling@where) | what the body does
-# Resting poses: stand cross hip front girl shy slump tense kneel2 kneel1 squat hurt chair. ~ = A person, g~ = A little girl, w~ = A woman, m~ = A man, c~ = A child.
+# Resting poses (poses.json): stand cross hip front girl shy slump tense kneel2 (on the heels) kneel1 (upright) hurt chair. ~ = A person, g~ = A little girl, w~ = A woman, m~ = A man, c~ = A child.
 # The body starts and ends in the resting pose, so that one line runs into the next. Hands that hold something keep holding it (the game sees to that).
 # --------------------------------------------------------------------------------------------- one: Lantern Rain
 a02 | stand | calm,smile@.5,soft@.85 | ~ stands and looks down at something in the left hand, tilts the head and shakes the head once, amused.
@@ -24,9 +24,9 @@ a70 | kneel2 | shock,soft@.35 | w~ kneels on the floor, slowly lifts the head, r
 a71 | kneel2 | tearsmile,sad@.6 | w~ kneels on the floor and laughs softly through tears, shaking the head, one hand rising to the mouth.
 a73 | kneel2 | cry,sad@.5 | w~ kneels on the floor and rocks slightly, both hands pressed against the chest, looking into the distance.
 a74 | kneel2 | soft,sad@.4,tearsmile@.75 | w~ kneels on the floor, looks down shyly, wringing the hands in the lap, then lifts the head.
-a75 | kneel1 | soft | ~ kneels on one knee and shakes the head slowly, gently.
+a75 | kneel1 | soft | ~ kneels and shakes the head slowly, gently.
 a76 | kneel2 | cry,tearsmile@.4 | w~ kneels on the floor, takes a deep breath, lifts the head and smiles, both hands sinking into the lap.
-a77 | kneel1 | sad,tearsmile@.35 | ~ kneels on one knee, bows the head deeply and stays bowed.
+a77 | kneel1 | sad,tearsmile@.35 | ~ kneels, bows the head deeply and stays bowed.
 a79 | stand | sad,closed@.4,sad@.8 | ~ stands looking up at the sky, then turns the face away to the side.
 ma2 | chair | neutral,smirk@.5 | ~ sits on a bench holding something up in front of the chest with both hands, tilts the head left and right looking at it.
 ma4 | chair | calm,smirk@.55 | ~ sits on a bench and explains something, moving one hand, then makes a quick cutting gesture with the flat hand.
@@ -108,7 +108,7 @@ c63 | stand | sad,resolve@.5 | ~ stands and nods slowly, once.
 c64 | kneel2 | sad,bitter@.5 | w~ kneels on the floor and shakes the head without looking up.
 c65 | stand | sad,closed@.5 | ~ stands and shakes the head slowly, once.
 c66 | kneel2 | cry | w~ kneels on the floor and stretches one hand out in front, reaching for someone, then breaks down over it.
-c67 | kneel1 | soft,sad@.6 | ~ kneels on one knee and leans forward, tilting the head, asking gently.
+c67 | kneel1 | soft,sad@.6 | ~ kneels and leans forward, tilting the head, asking gently.
 c68 | kneel2 | tearsmile,laugh@.45,sad@.85 | w~ kneels on the floor, wipes the eyes with the back of the hand and laughs, shaking the head, gesturing with the other hand.
 c69 | kneel2 | tearsmile,cry@.6 | w~ kneels on the floor, breathes out and presses both hands on the heart, nodding slowly.
 c70 | front | resolve,smile@.5,tearsmile@.8 | w~ stands very upright like a conductor, lifts one hand in announcement, then bows deeply and gestures politely to the side.
@@ -125,24 +125,24 @@ mc7 | tense | shout | ~ shouts with the whole body, stamps one foot, fists clenc
 d02 | stand | sad,calm@.6 | ~ stands and looks slowly from left to right over a wide field, then down.
 d04 | stand | sad,closed@.5,calm@.8 | ~ stands and shakes the head slowly, once.
 d11 | hurt | bitter,pain@.4,smirk@.7 | A wounded person sits on the ground, waves one hand weakly to say it is nothing, then winces and presses the hand on the belly.
-d12 | squat | shock,angry@.5 | ~ squats next to someone and reaches out one hand, looking up suddenly.
+d12 | kneel1 | shock,angry@.5 | ~ kneels upright next to someone and reaches out one hand, looking up suddenly.
 d13 | hurt | sad,worried@.35,sad@.7 | A wounded person sits on the ground, grips the air in front with one hand as if holding someone's sleeve, then lets go.
-d14 | squat | shock,angry@.35,lost@.75 | ~ squats and shakes the head again and again, pulling back.
+d14 | kneel1 | shock,angry@.35,lost@.75 | ~ kneels and shakes the head again and again, pulling back.
 d15 | hurt | sad,pain@.5 | A wounded person sits on the ground, talks with the head leaning back, one hand rising a little and falling again.
-d16 | squat | worried,shock@.6 | ~ squats, freezes, and slowly leans back, one hand sinking.
+d16 | kneel1 | worried,shock@.6 | ~ kneels, freezes, and slowly leans back, one hand sinking.
 d17 | hurt | sad,closed@.5,pain@.75 | A wounded person sits on the ground, turns the face away and lowers the head.
 d18 | hurt | sad,cry@.55 | A wounded person sits on the ground, shakes the head slowly and covers the eyes with one hand.
 d19 | stand | resolve,sad@.6 | ~ stands and holds one hand out toward the ground, telling someone to stay, then turns the head away.
 d20 | hurt | pain,sad@.35 | A wounded person sits on the ground, lifts the head with effort and stretches one hand out after someone.
 d40 | stand | worried,shock@.55,sad@.8 | ~ stands and bends forward slightly to read something on the ground, then slowly straightens up.
-d42 | kneel1 | sad,resolve@.55 | ~ kneels on one knee, wipes the eyes with the forearm, then lifts the head and clenches one fist.
+d42 | kneel1 | sad,resolve@.55 | ~ kneels, wipes the eyes with the forearm, then lifts the head and clenches one fist.
 d50 | hurt | sleep,sad@.3 | A sick child sits on the ground leaning back and slowly turns the head to the side.
-d51 | squat | soft,smile@.45 | m~ squats next to someone, strokes the hair of a child gently with one hand, then looks over the shoulder.
+d51 | kneel1 | soft,smile@.45 | m~ kneels next to someone, strokes the hair of a child gently with one hand, then looks over the shoulder.
 d52 | hurt | soft,smile@.6 | A sick child sits on the ground leaning back and slowly lifts the head, looking up hopefully.
 d53 | stand | angry,sad@.5 | ~ stands and slowly holds one hand out to the side, signalling someone to move away.
-d54 | squat | soft,worried@.5,plead@.8 | m~ squats and rubs the arms of a freezing child, then stretches one hand out behind him without looking.
+d54 | kneel1 | soft,worried@.5,plead@.8 | m~ kneels and rubs the arms of a freezing child, then stretches one hand out behind him without looking.
 d55 | stand | sad,closed@.55,resolve@.8 | ~ stands with the fists clenched and lowers the head.
-d56 | squat | smile,lost@.5 | m~ squats and shakes the head, waving one hand lightly as if it were nothing.
+d56 | kneel1 | smile,lost@.5 | m~ kneels and shakes the head, waving one hand lightly as if it were nothing.
 d57 | stand | angry,sad@.6 | ~ stands and takes a step forward with clenched fists, leaning forward.
 d58 | hip | smile,laugh@.35,cry@.65,bitter@.9 | m~ stands, laughs desperately with open arms, then presses the heel of one hand against the forehead.
 d59 | hip | soft,plead@.4,bitter@.8 | m~ stands and opens both hands toward someone, then points at the chest of the other person with a slow finger.
@@ -157,11 +157,11 @@ d75 | shy | tired,sad@.4 | c~ stands and shakes the head slowly, rubbing one eye
 d76 | kneel2 | cry | m~ kneels on the floor, spreads both arms a little and breaks down, sobbing, the shoulders shaking.
 d77 | shy | soft,closed@.7,soft@.85 | c~ stands and nods, then steps closer and lays one hand softly on someone lower down.
 d78 | kneel2 | cry,plead@.45 | m~ kneels on the floor and holds out one trembling hand to the side, looking up.
-d79 | kneel1 | cry,resolve@.5 | ~ kneels on one knee, reaches out with both hands and closes them firmly around another hand.
+d79 | kneel1 | cry,resolve@.5 | ~ kneels, reaches out with both hands and closes them firmly around another hand.
 d80 | shy | smile,soft@.6 | c~ stands and bows politely, then lifts the head and smiles.
 d81 | kneel2 | lost,sad@.6 | m~ kneels on the floor and looks down at both empty arms, then slowly up at the sky.
-d82 | squat | shock,sad@.5 | ~ squats next to someone lying down and bends over, one hand hovering.
-d85 | kneel1 | cry,shout@.45,cry@.75 | ~ kneels on one knee, bends forward, hits the ground with one fist and shakes the head.
+d82 | kneel1 | shock,sad@.5 | ~ kneels next to someone lying down and bends over, one hand hovering.
+d85 | kneel1 | cry,shout@.45,cry@.75 | ~ kneels, bends forward, hits the ground with one fist and shakes the head.
 md1 | chair | soft,smile@.6 | m~ sits on a bench and leans forward with the elbows on the knees, turning the head to the person beside him.
 md2 | chair | sad | ~ sits on a bench, shoulders pulled up, and shakes the head almost invisibly.
 md3 | chair | smile,joy@.45,smirk@.8 | m~ sits on a bench, shrugs and laughs, then holds something out to the person beside him with one hand.
@@ -193,24 +193,24 @@ e47 | kneel2 | cry,tearsmile@.6 | ~ kneels on the floor and slowly lifts a tear-
 e46 | stand | soft,smile@.5 | ~ stands and lifts the face to the sky.
 e48 | stand | tearsmile,soft@.5 | ~ stands, tilts the head gently and leans forward a little over someone lower down.
 e50 | girl | shock,joy@.3 | g~ stands and hops with joy, waving with the left arm.
-e51 | squat | cry,tearsmile@.45 | ~ squats in front of a small child and nods again and again, one hand over the heart.
+e51 | kneel1 | cry,tearsmile@.45 | ~ kneels in front of a small child and nods again and again, one hand over the heart.
 e52 | girl | shock,smile@.45 | g~ stands and looks up and down at someone, measuring the height with a flat left hand above the head.
-e53 | squat | tearsmile,smile@.5 | ~ squats in front of a small child, wipes the nose with the back of the hand, laughs and holds out one hand.
+e53 | kneel1 | tearsmile,smile@.5 | ~ kneels in front of a small child, wipes the nose with the back of the hand, laughs and holds out one hand.
 e54 | girl | smile,pout@.45,smile@.8 | g~ stands and nods, then shakes out the tired left arm and points at it.
 e71 | stand | sad,cry@.6 | ~ stands and lowers the head, the free hand gripping the clothes at the side.
 e72 | girl | calm,soft@.5 | g~ stands and looks down at the feet, swaying a little.
-e73 | kneel1 | cry | ~ kneels on one knee and sobs, the free hand pressed on the chest, bowing the head deeper with every sentence.
+e73 | kneel1 | cry | ~ kneels and sobs, the free hand pressed on the chest, bowing the head deeper with every sentence.
 e74 | girl | soft,smile@.4 | g~ stands and giggles, then points at the own ear.
-e75 | kneel1 | cry,plead@.4 | ~ kneels on one knee and lifts the free hand with an open palm, asking desperately, then lets it drop.
+e75 | kneel1 | cry,plead@.4 | ~ kneels and lifts the free hand with an open palm, asking desperately, then lets it drop.
 e76 | girl | soft,worried@.5 | g~ stands and tilts the head to the side, surprised.
-e77 | kneel1 | sad,cry@.4 | ~ kneels on one knee, touches the own lips with two fingers of the free hand, then shakes the head.
+e77 | kneel1 | sad,cry@.4 | ~ kneels, touches the own lips with two fingers of the free hand, then shakes the head.
 e78 | girl | soft,smile@.4 | g~ stands quietly, leans a little closer and smiles, both hands behind the back.
-e80 | kneel1 | shock,cry@.5 | ~ kneels on one knee and lifts the head slowly, stunned.
-e82 | kneel1 | sad,tearsmile@.5 | ~ kneels on one knee and reaches out the free hand to stroke the hair of a small child.
+e80 | kneel1 | shock,cry@.5 | ~ kneels and lifts the head slowly, stunned.
+e82 | kneel1 | sad,tearsmile@.5 | ~ kneels and reaches out the free hand to stroke the hair of a small child.
 e83 | girl | worried,soft@.6 | g~ stands and tilts the head, holding out one hand.
-e84 | kneel1 | tearsmile,sad@.45,tearsmile@.8 | ~ kneels on one knee, shakes the head slowly, smiling, and lets the free hand sink.
+e84 | kneel1 | tearsmile,sad@.45,tearsmile@.8 | ~ kneels, shakes the head slowly, smiling, and lets the free hand sink.
 e85 | girl | soft,smile@.5 | g~ stands and nods seriously, wagging one finger.
-e86 | kneel1 | tearsmile | ~ kneels on one knee and nods, wiping the eyes with the free forearm.
+e86 | kneel1 | tearsmile | ~ kneels and nods, wiping the eyes with the free forearm.
 e87 | girl | joy | g~ stands and waves happily with one arm high above the head, hopping.
 e88 | stand | cry,tearsmile@.4 | ~ stands, bows the head slowly, then lifts the face and breathes out.
 f01 | stand | calm,soft@.6 | w~ stands relaxed and looks down at the hip of someone next to her, then out into the distance.
@@ -224,8 +224,8 @@ f08 | stand | soft | ~ stands and leans forward a little to a small child, tilti
 f09 | shy | worried,sad@.5 | c~ stands and points down the road with one hand, then hangs the head.
 f10 | stand | soft,smile@.5 | ~ stands and leans forward, holding something out with one hand.
 f11 | shy | shock,worried@.5 | c~ stands and looks up at someone, worried, shaking the head.
-f12 | squat | smile,soft@.5 | ~ squats in front of a small child, shakes the head and points up at the sky with one finger.
+f12 | kneel1 | smile,soft@.5 | ~ kneels in front of a small child, shakes the head and points up at the sky with one finger.
 f13 | shy | shock,worried@.5 | c~ stands and tilts the head, curious.
-f14 | squat | soft,tearsmile@.5 | ~ squats in front of a small child, looks down at the own hand, then up, and pats the child's head.
+f14 | kneel1 | soft,tearsmile@.5 | ~ kneels in front of a small child, looks down at the own hand, then up, and pats the child's head.
 f15 | stand | soft,tearsmile@.6 | ~ stands and lifts the face into the sun, one hand shading the eyes, then lets it fall.
 f16 | stand | tearsmile,smile@.5 | ~ stands with the face lifted to the sky, breathing in deeply, the shoulders sinking.

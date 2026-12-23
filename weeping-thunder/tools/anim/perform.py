@@ -1,0 +1,123 @@
+"""The performances: one motion for every line on stage, as long as its voice, beginning and ending in the pose its speaker rests in (acting.txt).
+     python tools/anim/perform.py jobs  <src dir> <jobs.json> [ids]     what NVIDIA Kimodo has to make (tools/anim/kimodo.py jobs.json <src dir>)
+     python tools/anim/perform.py pack  <src dir>                       brings it onto the cast's skeleton: public/anims/acts_<rest|1..5>.bin and acts.json
+   <src dir> holds what Kimodo made: q_<pose>_<seed>.npz, w_<walk>_<seed>.npz, v_<line>.npz.
+   Stored: 15 poses a second; per pose the hip (3 x int16 / 4096 m), 22 turns (x y z as int16, w >= 0 is worked out), and four bytes for the hands."""
+import os, sys, json, re
+import numpy as np
+from acted import *
+from faces import acting
+HERE = os.path.dirname(os.path.abspath(__file__)); PUB = os.path.join(HERE, '../../public'); HZ = 15
+# resting pose: (made from, first frame, last frame, off its feet, hands). The frames before the first are how it got there.
+POSES = json.load(open(os.path.join(HERE, 'poses.json')))
+CHAP = lambda i: {'a': '1', 'b': '2', 'c': '3', 'd': '4', 'e': '5', 'f': '5'}[i[1] if i[0] == 'm' else i[0]]
+
+
+def spoken():
+    """How long every line takes to say: from the pack, or from the takes in the folders of VOICES (<line>_<seed>.wav or <line>.wav; the last folder counts most)."""
+    d = {k: x[3] for k, x in json.load(open(os.path.join(PUB, 'audio/voices.json'))).items()}
+    for f in filter(None, os.environ.get('VOICES', '').split(',')):
+        import soundfile as sf
+        for w in os.listdir(f):
+            if w.endswith('.wav'): x = sf.info(f'{f}/{w}'); d[w[:-4].rsplit('_', 1)[0] if re.search(r'_\d+\.wav$', w) else w[:-4]] = x.frames / x.samplerate
+    return d
+
+
+def aa(R):
+    """Turn matrices to axis times angle."""
+    q = qmat(R); q = np.where(q[..., 3:] < 0, -q, q); s = np.linalg.norm(q[..., :3], axis=-1, keepdims=True); return q[..., :3] * np.where(s < 1e-7, 2., 2 * np.arctan2(s, q[..., 3:]) / np.maximum(s, 1e-9))
+
+
+def tip(G, want):
+    """How far a head has to be raised or lowered to look `want` degrees down, and about which level axis."""
+    f = G[..., :, 2]; x = np.stack([f[..., 2], 0 * f[..., 0], -f[..., 0]], -1); x /= np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-6); return np.radians(want) - np.arcsin(np.clip(-f[..., 1], -1, 1)), x
+
+
+def rot(x, a):
+    a = np.asarray(a)[..., None]; q = np.concatenate([x * np.sin(a / 2), np.cos(a / 2) * np.ones_like(a)], -1); u, w = q[..., :3], q[..., 3]; K = np.zeros(q.shape[:-1] + (3, 3)); X, Y_, Z_ = u[..., 0], u[..., 1], u[..., 2]
+    K[..., 0, 0] = 1 - 2 * (Y_ * Y_ + Z_ * Z_); K[..., 0, 1] = 2 * (X * Y_ - Z_ * w); K[..., 0, 2] = 2 * (X * Z_ + Y_ * w); K[..., 1, 0] = 2 * (X * Y_ + Z_ * w); K[..., 1, 1] = 1 - 2 * (X * X + Z_ * Z_); K[..., 1, 2] = 2 * (Y_ * Z_ - X * w); K[..., 2, 0] = 2 * (X * Z_ - Y_ * w); K[..., 2, 1] = 2 * (Y_ * Z_ + X * w); K[..., 2, 2] = 1 - 2 * (X * X + Y_ * Y_); return K
+
+
+def upright(c, P):
+    """A resting pose looks at somebody, not at the floor: neck and head are turned until it does, and only a part of their wandering is kept."""
+    q = c['q'].copy(); k = P.get('still', 1.)
+    if k < 1: q0 = q[:1, 4:6] * np.sign((q[:1, 4:6] * q[:, 4:6]).sum(-1, keepdims=True)); q[:, 4:6] = slerp(np.broadcast_to(q0, q[:, 4:6].shape), q[:, 4:6], np.full((len(q), 2), k))
+    pos, W = fk({**c, 'q': q}); f = qr(W[:, 5], Z); a = np.radians(P.get('down', 3)) - np.arcsin(np.clip(-f[0, 1], -1, 1)); x = np.stack([f[:, 2], 0 * f[:, 0], -f[:, 0]], -1); x /= np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-6); t = lambda u: np.concatenate([x * np.sin(a * u / 2), np.full((len(q), 1), np.cos(a * u / 2))], 1); w4, w5 = qm(t(.5), W[:, 4]), qm(t(1.), W[:, 5]); q[:, 4] = qm(qi(W[:, 3]), w4); q[:, 5] = qm(qi(w4), w5); return {**c, 'q': cont(nrm(q))}
+
+
+def sway(c, k):
+    """There and back again, slowing down at both ends: a stretch too short to be a loop by itself."""
+    F = len(c['q']); n = int(k * F); t = (F - 1) * (1 - np.cos(2 * np.pi * np.arange(n + 1) / n)) / 2; i = np.minimum(t.astype(int), F - 2); u = (t - i)[:, None]; return {**c, 'q': nrm(slerp(c['q'][i], c['q'][i + 1], np.repeat(u, 22, 1))), 'p': c['p'][i] * (1 - u) + c['p'][i + 1] * u, 'fps': 30}
+
+
+def pin(src, pose, frames):
+    """First and last picture are the resting pose, exactly."""
+    P = POSES[pose]; z = np.load(f"{src}/{P['from']}.npz"); i = P['a']; L = z['local_rot_mats'][i].copy(); G = z['global_rot_mats'][i]; a, x = tip(G[6], P.get('down', 3)); n1, n2, h = (rot(x, a * u) @ G[j] for u, j in ((1 / 3, 4), (2 / 3, 5), (1, 6))); L[4], L[5], L[6] = G[3].T @ n1, n1.T @ n2, n2.T @ h; r = aa(L); t = z['root_positions'][i].copy(); s = z['smooth_root_pos'][i].copy(); t[[0, 2]] -= s[[0, 2]]
+    return [dict(type='fullbody', frame_indices=[0, frames - 1], local_joints_rot=[r.round(5).tolist()] * 2, root_positions=[t.round(5).tolist()] * 2, smooth_root_2d=[[0., 0.]] * 2)]
+
+
+def seconds(id, D): return min(9.9, max(2.4, D.get(id, 3) + .55))
+
+
+def jobs(src, out, ids=None):
+    A = acting(); D = spoken(); J = []
+    for i, (pose, f, body) in A.items():
+        if ids and i not in ids: continue
+        if pose not in POSES: print('no pose', pose, i); continue
+        t = seconds(i, D); n = int(round(t * 30)); J.append(dict(id='v_' + i, prompt=body, t=n / 30, seed=int.from_bytes(i.encode(), 'little') % 9973, cons=pin(src, pose, n)))
+    json.dump(J, open(out, 'w')); print(len(J), 'motions,', round(sum(j['t'] for j in J)), 's')
+
+
+def hands(c, body, base):
+    """Fingers are not in the source. A hand at rest is half open; a hand that goes out to somebody opens, points, or is a fist: whatever the words say."""
+    pos, W = fk(c); F = len(W); o = np.zeros((F, 4)); t = body.lower(); fist = re.search(r'fist|clench|grips?|grab|clutch|punch|hits the', t); point = re.search(r'\bpoint', t); op = re.search(r'palm|open hand|open arms|both arms|wide|wav|reach|stretch|stroke|caress|offer|spread|toward', t)
+    for k, sd in enumerate(('left', 'right')):
+        s, h, e = pos[:, IX[sd + 'UpperArm']], pos[:, IX[sd + 'Hand']], pos[:, IX[sd + 'LowerArm']]; L = np.linalg.norm(OFF[IX[sd + 'LowerArm']]) + np.linalg.norm(OFF[IX[sd + 'Hand']]); away = np.linalg.norm((h - s) * [1, .6, 1], axis=1) / L; up = smooth(-.42, -.18, (h - s)[:, 1]); g = smooth(.34, .62, away) * up; v = np.linalg.norm(np.gradient(h, axis=0), axis=1) * 30; g = np.maximum(g, smooth(.5, 1.4, v) * up * .7); g = soften(g[:, None], 3)[:, 0]
+        to = .92 if fist and not op else .12 if op else .2; o[:, k] = base + (to - base) * g
+        if point: p = smooth(.5, .8, g); o[:, k] = o[:, k] * (1 - p) + .82 * p; o[:, 2 + k] = p
+        if fist and op: o[:, k] = np.maximum(o[:, k], .0)
+    return np.clip(o, 0, 1)
+
+
+def walk(c):
+    """Whole strides, on the spot, and how fast it went."""
+    q, p = c['q'], c['p'].copy(); F = len(q); sw = lambda b: -2 * np.arctan2(q[:, b, 0], q[:, b, 3]); d = soften((sw(14) - sw(18))[:, None], 1.5)[:, 0]; d = d - d.mean(); up = [i for i in range(24, F - 8) if d[i - 1] < 0 <= d[i]]; best = None
+    for a in up:
+        for b in up:
+            if not 40 <= b - a <= 130: continue
+            e = np.abs(q[a] * np.sign((q[a] * q[b]).sum(-1, keepdims=True)) - q[b]).sum() + 4 * abs(p[a, 1] - p[b, 1]) + 5 * np.abs(p[a:b + 1, 2] - np.linspace(p[a, 2], p[b, 2], b - a + 1)).max() + .15 / (b - a) * 60
+            if best is None or e < best[0]: best = (e, a, b)
+    e, a, b = best; T = (b - a) / 30; v = np.linalg.norm((p[b] - p[a])[[0, 2]]) / T; yaw = np.arctan2(p[b, 0] - p[a, 0], p[b, 2] - p[a, 2]); r = np.array([0, np.sin(-yaw / 2), 0, np.cos(-yaw / 2)]); q = q[a:b + 1].copy(); p = p[a:b + 1] - p[a] * [1, 0, 1]; q[:, 0] = qm(np.broadcast_to(r, (len(q), 4)), q[:, 0]); p = qr(np.broadcast_to(r, (len(p), 4)), p); u = np.arange(len(p)) / (len(p) - 1); p[:, 2] -= u * p[-1, 2]; p[:, 0] -= u * p[-1, 0]; p[:, [0, 2]] -= p[:, [0, 2]].mean(0); m = 9; k = smooth(0, 1, (np.arange(m) + 1) / m); q0 = q[0] * np.sign((q[0] * q[-1]).sum(-1, keepdims=True)); q[-m:] = slerp(q[-m:], np.broadcast_to(q0, q[-m:].shape), np.repeat(k[:, None], 22, 1)); p[-m:] = p[-m:] * (1 - k[:, None]) + p[0] * k[:, None]
+    return dict(q=nrm(cont(q)), p=p, curl=np.tile([.36, .36, 0, 0], (len(q), 1)), fps=30, loop=True, dur=(len(q) - 1) / 30, v=float(v))
+
+
+def rows(c, half=2):
+    F = len(c['q']); n = max(3, int(round((F - 1) / half)) + 1); at = np.linspace(0, F - 1, n); i = np.minimum(at.astype(int), F - 2); u = (at - i)[:, None]; q = slerp(c['q'][i], c['q'][i + 1], np.repeat(u, 22, 1)); q = np.where(q[..., 3:] < 0, -q, q); p = c['p'][i] * (1 - u) + c['p'][i + 1] * u; h = c['curl'][i] * (1 - u) + c['curl'][i + 1] * u
+    b = np.zeros(n, dtype=[('p', '<i2', 3), ('q', '<i2', (22, 3)), ('c', 'u1', 4)]); b['p'] = np.round(np.clip(p, -7.9, 7.9) * 4096); b['q'] = np.round(q[..., :3] * 32767); b['c'] = np.round(np.clip(h, 0, 1) * 255); return b.tobytes(), n
+
+
+def pack(src):
+    A = acting(); D = spoken(); P = {k: (bytearray(), {}) for k in ('rest', '1', '2', '3', '4', '5')}; lines = {}; rest = {}
+    def add(k, name, c, **o): b, n = rows(c); B, R = P[k]; R[name] = dict(o=len(B), n=n, d=round(o.pop('d', c['dur']), 3), **o); B.extend(b)
+    for n, o in POSES.items():
+        f = f"{src}/{o['from']}.npz"
+        if not os.path.exists(f): print('missing', f); continue
+        c = retarget(pack_source(f))
+        if 'walk' in o: c = walk(c); r = np.median(c['q'][:, 4:6], 0); r /= np.linalg.norm(r, axis=1, keepdims=True); add('rest', 'q_' + n, c, l=1, r=r.round(4).reshape(-1).tolist(), v=round(c['v'], 3)); print(n, 'walks', round(c['v'], 2), 'm/s', round(c['dur'], 2), 's'); continue
+        a, b = o['a'], o.get('b', len(c['q'])); c = {**c, 'q': c['q'][a:b], 'p': c['p'][a:b] - c['p'][a] * [1, 0, 1]}; c = sway(upright(c, o), o['sway']) if o.get('sway') else close(upright(c, o), 24); c['dur'] = (len(c['q']) - 1) / 30; g = o.get('hands', .34); c['curl'] = np.tile([g, g, 0, 0], (len(c['q']), 1)); rest[n] = c; r = c['q'][0, 4:6].round(4).reshape(-1).tolist(); add('rest', 'q_' + n, c, l=1, r=r, **({'low': 1} if o.get('low') else {}))
+    for i, (pose, f, body) in A.items():
+        lines[i] = f"{pose}|{round(D.get(i, 3), 2)}|{','.join(n if not at else f'{n}@{at:g}' for n, at in f)}"; p = f'{src}/v_{i}.npz'
+        if not os.path.exists(p) or pose not in rest: continue
+        o = POSES[pose]; c = retarget(pack_source(p)); m = 7; u = 1 - smooth(0, 1, np.arange(m) / (m - 1)); z = rest[pose]
+        for s in (0, 1): # the pins hold to a hair; the last hair is taken here
+            ix = np.arange(m) if not s else len(c['q']) - 1 - np.arange(m); q0 = np.broadcast_to(z['q'][0] , c['q'][ix].shape); q0 = q0 * np.where((q0 * c['q'][ix]).sum(-1, keepdims=True) < 0, -1, 1); c['q'][ix] = slerp(c['q'][ix], q0, np.repeat(u[:, None], 22, 1)); c['p'][ix] = c['p'][ix] * (1 - u[:, None]) + z['p'][0] * u[:, None]
+        c['curl'] = hands(c, body, o.get('hands', .34)); add(CHAP(i), 'v_' + i, c, d=D.get(i, 3) + .55 if D.get(i, 3) + .55 >= 2.4 else 2.4, s=pose, r=z['q'][0, 4:6].round(4).reshape(-1).tolist(), **({'low': 1} if o.get('low') else {}))
+    for k, (B, R) in P.items():
+        if not R: continue
+        open(f'{PUB}/anims/acts_{k}.bin', 'wb').write(bytes(B)); print(k, len(R), 'clips', round(len(B) / 1e3), 'KB')
+    json.dump(dict(packs={k: R for k, (B, R) in P.items()}, lines=lines), open(f'{PUB}/anims/acts.json', 'w'), separators=(',', ':'))
+
+
+if __name__ == '__main__':
+    if sys.argv[1] == 'jobs': jobs(sys.argv[2], sys.argv[3], sys.argv[4].split(',') if len(sys.argv) > 4 else None)
+    else: pack(sys.argv[2])

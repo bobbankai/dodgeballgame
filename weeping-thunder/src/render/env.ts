@@ -13,7 +13,7 @@ export const U = {
   wind: common(new THREE.Vector4(1, 0, .5, 0)), wet: common(0), snow: common(0), rain: common(0),
   hero: common(new THREE.Vector4(0, 0, 0, .6)), bend: commonArray(Array.from({ length: 6 }, () => new THREE.Vector4(0, -99, 0, 0)), 'vec4'),
   /** what the eye is looking at (w: 1 while playing, 0 in a staged shot): things in the way give way */ sight: common(new THREE.Vector4(0, -99, 0, 0)),
-  fill: C(0xffffff), fillPow: common(.25), rimCol: C(0xffffff), rimPow: common(1),
+  fill: C(0xffffff), fillPow: common(.25), rimCol: C(0xffffff), rimPow: common(1), /** the lamps of a film crew, for people only: where they stand (towards them) and how strong they are; one shapes a face, one draws its edge out of the dark */ key: common(new THREE.Vector4(0, 1, 0, 0)), keyCol: C(0xffffff), back: common(new THREE.Vector4(0, 1, 0, 0)), backCol: C(0xffffff),
   flash: common(0), flashCol: C(0xbfd4ff), flashDir: V3(0, 1, 0),
   lightPos: commonArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 1)), 'vec4'),
   lightCol: commonArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4'),

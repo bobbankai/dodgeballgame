@@ -1,4 +1,5 @@
 // From the title to the last blue sky: which beat is playing, what is remembered, what happens when he falls.
+import { loadActs, dropActs } from '../anim/acts';
 import { Game, Cancelled } from '../game/game'; import type { Hud } from '../ui/hud'; import { Stage, V } from './stage'; import { Ctx, Chapter, LETTERS } from './kit'; import { CH1, prologue } from './ch1'; import { U } from '../render/env'; import { CH2 } from './ch2'; import { CH3, rolling } from './ch3'; import { CH4 } from './ch4'; import { CH5 } from './ch5'; import { sheathed } from '../chars/figure'; import { figure } from '../chars/figure'; import { warm } from '../core/net'; import { trust } from '../render/trust'; import { ARTS, ORDER, type Art } from '../game/arts';
 export const CHAPTERS: Chapter[] = [CH1, CH2, CH3, CH4, CH5]; const KEY = 'weeping-thunder'; const NUM = ['Chapter One', 'Chapter Two', 'Chapter Three', 'Chapter Four', 'Chapter Five'];
 type Save = { ch: number; beat: number; far: number; letters: string[]; done: boolean; time: number; deaths: number; heard: number; intro: boolean };
@@ -8,6 +9,8 @@ const load = <T,>(k: string, d: T): T => { try { return { ...d, ...JSON.parse(lo
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const settings: Settings = load(KEY + '-set', { diff: 1, music: .8, sfx: .9, voice: 1, subs: true, quality: 'auto', engine: 'auto', sens: 1, invert: false, shake: !calm, flash: !calm, size: 1, guide: true, films: 'full' });
 export const finished = () => load(KEY, { done: false }).done;
+/** The voices each chapter speaks with (see tools/audio/record.py). */
+const SETS = [['p', 'a'], ['b'], ['c'], ['d'], ['e', 'f']];
 export class Flow {
   st: Stage; c: Ctx; save: Save = load(KEY, { ch: 0, beat: 0, far: 0, letters: [], done: false, time: 0, deaths: 0, heard: 0, intro: false }); private run = 0; private retry = false; now: { ch: number; beat: number } | null = null; onTitle: (() => void) | null = null; log: string[] = []; private deadUi = 0;
   constructor(public g: Game, public hud: Hud) {
@@ -21,7 +24,7 @@ export class Flow {
   async play(ch: number, beat: number, cold = true) {
     const id = ++this.run, g = this.g, st = this.st, hud = this.hud; this.stopAll(); hud.close(); hud.show(true); if (cold) g.fade(1, 0); g.input.wantLock = !hud.root.classList.contains('touch') && !g.test; const over = () => id !== this.run;
     try {
-      await g.ready(); if (over()) return; if (ch === 0 && beat === 0 && !g.test) await prologue(this.c); if (over()) return;
+      await Promise.all([g.ready(), loadActs('rest')]); if (over()) return; if (ch === 0 && beat === 0 && !g.test) await prologue(this.c); if (over()) return;
       for (let i = ch; i < CHAPTERS.length; i++) {
         const C = CHAPTERS[i]; let fresh = i !== ch || (beat === 0 && cold); for (let b = i === ch ? beat : 0; b < C.beats.length; b++) {
           const B = C.beats[b]; this.now = { ch: i, beat: b }; Object.assign(this.save, { ch: i, beat: b, far: Math.max(this.save.far, i) }); this.keep(); st.fast = false; g.mercy = 1; this.log.push(`${i + 1}.${B.id}`); const nx = C.beats[b + 1] || CHAPTERS[i + 1]?.beats[0]; if (nx && nx.look.place !== B.look.place) warm(`env/${nx.look.place}.bin`); let slips = 0, c0 = cold || fresh || this.g.placeName !== B.look.place; cold = false;
@@ -35,7 +38,7 @@ export class Flow {
   /** Set the world as it stood when this beat began. */
   private async prep(C: Chapter, i: number, b: number, card: boolean) {
     const g = this.g, st = this.st, p = g.player, B = C.beats[b]; g.fadeV = g.fadeTo = 1; g.clearFoes(); g.setArena(null); g.combat = false; st.clear(); st.resetChat(); this.c.clear(); this.furn = ''; g.fx.clear(); rolling(this.c, false); for (const f of ['f1', 'f2', 'f3', 'ult'] as const) p.unlocked[f] = false; for (const u of C.unlock || []) (p.unlocked as any)[u] = true; for (let k = 0; k < b; k++) { const id = C.beats[k].id; if (id === 'thread') p.unlocked.f1 = true; if (id === 'leaves') p.unlocked.f2 = true; if (id === 'roof') p.unlocked.f3 = true; if (id === 'grave') p.unlocked.ult = true; } st.unarmed = false; p.walkOnly = false; p.standClip = ''; p.speedK = 1; p.thunder = Math.max(p.thunder, 60); p.storm = 100; p.hp = p.max; p.fixedY = null; g.audio.muffle(0); g.witch = 0;
-    let off: (() => void) | null = null; const ld = this.c.look({ ...B.look, music: card ? null : B.look.music, amb: card ? null : B.look.amb }); if (card) { g.audio.sfx('card'); this.hud.root.classList.remove('cinema'); const done = this.hud.card(NUM[i], C.k, C.t, C.q); [off] = await Promise.all([done, ld]) as any; } else await ld; if (card && B.look.amb !== undefined) g.audio.ambient(B.look.amb); this.c.at(B.at); await B.cold?.(this.c); if (trust.cut()) return; g.fadeTo = 0; g.fadeRate = 1.2; if (card) { g.fadeV = 1; } off?.();
+    let off: (() => void) | null = null; dropActs(String(i + 1)); const ld = Promise.all([this.c.look({ ...B.look, music: card ? null : B.look.music, amb: card ? null : B.look.amb }), loadActs('rest'), loadActs(String(i + 1)), g.audio.voices?.(...SETS[i])]); if (card) { g.audio.sfx('card'); this.hud.root.classList.remove('cinema'); const done = this.hud.card(NUM[i], C.k, C.t, C.q); [off] = await Promise.all([done, ld]) as any; } else await ld; if (card && B.look.amb !== undefined) g.audio.ambient(B.look.amb); this.c.at(B.at); await B.cold?.(this.c); if (trust.cut()) return; g.fadeTo = 0; g.fadeRate = 1.2; if (card) { g.fadeV = 1; } off?.();
   }
   /** Something broke twice in the same place: say so, and offer the way back in. Nothing earned is lost. */
   private lost(ch: number, beat: number) { const g = this.g; g.fadeV = g.fadeTo = 1; g.input.wantLock = false; document.exitPointerLock?.(); this.hud.menu('lost', 'c', '<h2>This part of the story would not start</h2><p>Your place is saved.</p><div class="items"></div>', [{ t: 'Try again', fn: () => { this.hud.close(); void this.play(ch, beat); } }, { t: 'Back to the title', fn: () => void this.toTitle() }]); }

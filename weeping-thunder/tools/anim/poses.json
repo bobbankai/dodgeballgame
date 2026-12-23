@@ -1,0 +1,19 @@
+{
+  "stand": {"a": 160, "b": 209, "down": 2, "sway": 3, "from": "stand_3"},
+  "tense": {"a": 0, "b": 109, "down": 4, "hands": 0.74, "from": "tense_3"},
+  "cross": {"a": 4, "b": 131, "down": 0, "from": "cross_3"},
+  "hip": {"a": 4, "b": 129, "down": 0, "from": "hip_3"},
+  "front": {"a": 16, "b": 43, "down": 4, "still": 0.6, "from": "frontB_3", "sway": 4},
+  "kneel2": {"a": 4, "b": 155, "down": 4, "low": 1, "from": "kneel2_3"},
+  "hurt": {"a": 28, "b": 185, "down": 8, "low": 1, "from": "hurt_3"},
+  "chair": {"a": 12, "b": 197, "down": 0, "low": 1, "from": "chair_3"},
+  "girl": {"a": 10, "b": 133, "down": -2, "from": "girl_3"},
+  "shy": {"a": 100, "b": 131, "down": 12, "still": 0.5, "from": "shy_3", "sway": 4},
+  "slump": {"a": 22, "b": 175, "down": 16, "from": "slump_3"},
+  "walk": {"walk": 1, "from": "w_calm_3"},
+  "skip": {"walk": 1, "from": "w_skip_3"},
+  "trudge": {"walk": 1, "from": "w_sad_3"},
+  "march": {"walk": 1, "from": "w_firm_3"},
+  "kneel1": {"a": 132, "b": 149, "down": 4, "low": 1, "sway": 5, "from": "k1A_4"},
+  "stand2": {"a": 2, "b": 127, "down": 2, "from": "stand_3"}
+}

@@ -2,14 +2,14 @@
 // that follows the eye, stepped lamp light, and an ink shell whose width stays steady on screen. Cloth, hair and lacquer
 // carry painted relief, so folds, seams and strands turn with the light instead of being fixed in the picture.
 import * as THREE from 'three/webgpu';
-import { Fn, If, bool, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, normalViewGeometry, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, exp, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, frontFacing, fwidth } from './tsl';
+import { Fn, If, bool, vec2, vec3, vec4, float, uniform, texture, uv, attribute, normalWorld, normalView, normalViewGeometry, positionWorld, positionView, positionLocal, normalLocal, cameraPosition, normalize, dot, exp, mix, smoothstep, step, saturate, max, min, abs, round, pow, mrt, select, length, sin, screenCoordinate, fract, modelWorldMatrix, modelWorldMatrixInverse, floor, frontFacing, fwidth, varying } from './tsl';
 import { U } from './env'; import { ambient, lampLight, throughAir, tilt, inSight } from './lit'; import { SunShadow } from './shadow'; import { sane, nz, brush, within } from './noise'; import { ID, gbuf } from './gbuf';
 const eq = (r: any, k: number) => float(1).sub(step(.5, abs(r.sub(k))));
 export type CharUniforms = ReturnType<typeof charUniforms>;
 /** Each figure carries its own state; the materials read it from the object being drawn, so every copy shares one shader. */
 export function charUniforms() {
   const v = <T,>(value: T) => ({ value });
-  return { flash: v(new THREE.Vector4(1, 1, 1, 0)), dissolve: v(0), disCol: v(new THREE.Color(0x66aaff)), glow: v(new THREE.Vector4(.4, .7, 1, 0)), tint: v(new THREE.Color(1, 1, 1)), ink: v(new THREE.Color(0x120a1c)), inkW: v(1), shade: v(0), emis: v(new THREE.Color(0x66bbff)), emisPow: v(1), ghost: v(0), fade: v(1), lining: v(new THREE.Color(0x888888)), /** 1 for giants: they open where they would hide the hero, and a blow only lights their edges */ big: v(0), /** 0..1, for anybody else who has stepped between the eye and the hero: only their outlines stay */ way: v(0) };
+  return { flash: v(new THREE.Vector4(1, 1, 1, 0)), dissolve: v(0), disCol: v(new THREE.Color(0x66aaff)), glow: v(new THREE.Vector4(.4, .7, 1, 0)), tint: v(new THREE.Color(1, 1, 1)), ink: v(new THREE.Color(0x120a1c)), inkW: v(1), shade: v(0), emis: v(new THREE.Color(0x66bbff)), emisPow: v(1), ghost: v(0), fade: v(1), lining: v(new THREE.Color(0x888888)), /** 1 for giants: they open where they would hide the hero, and a blow only lights their edges */ big: v(0), /** 0..1, for anybody else who has stepped between the eye and the hero: only their outlines stay */ way: v(0), /** faces: how wet the eyes are, how much runs down, how red the cheeks, and the time */ cry: v(new THREE.Vector4()), /** where an eye is before anything moves: x, its lower lid, half its width, the chin */ eyeAt: v(new THREE.Vector4(.044, 1.587, .024, 1.496)) };
 }
 const DEFU = charUniforms();
 const u: any = Object.fromEntries(Object.entries(DEFU).map(([k, d]: any) => [k, uniform(typeof d.value === 'object' ? d.value.clone() : d.value).onObjectUpdate(({ object }: any, self: any) => { const cu = object.userData.cu || DEFU, x = cu[k].value; if (typeof x === 'object') self.value.copy(x); else self.value = x; })]));
@@ -31,11 +31,15 @@ function bodyMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Tex
   const dith = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(.06711056, .00583715)))));
   if (how) m.maskNode = how < 2 ? t.a.greaterThan(.42) : t.a.greaterThan(.42).and(whole).and(u.fade.greaterThan(dith.mul(.98).add(.01)));
   m.positionNode = layered(positionLocal, vc);
+  const raw: any = isFace ? varying(attribute('position', 'vec3')) : null;
   m.colorNode = Fn(() => {
     const reg = round(vc.r.mul(12.75)).toVar(), P = positionWorld.toVar(), V = normalize(cameraPosition.sub(P)).toVar(), Nw = normalize(normalWorld).toVar(), inner = frontFacing.select(float(0), step(0, dot(Nw, V))).toVar(); // a sliver of folded cloth seen edge-on is not its lining: shade it like the outside, or folds grow dotted lines
     const N0 = Nw.mul(frontFacing.select(float(1), inner.mul(2).sub(1))).toVar(), rl = (relief ? texture(relief, uv()).xyz : vec3(.5, .5, 0)).toVar(), N = (relief ? tilt(N0, P, uv(), rl.xy.mul(2).sub(1).mul(1.15)) : N0).toVar(), L = U.sunDir;
     const skin = max(eq(reg, 0), eq(reg, 1)).toVar(), hair = eq(reg, 5).toVar(), eye = eq(reg, 2).toVar(), line = eq(reg, 3).toVar(), metal = eq(reg, 8).toVar(), leather = eq(reg, 9).toVar(), glowR = eq(reg, 10).toVar(), paper = eq(reg, 11).toVar(), face = eq(reg, 1).toVar(), mouth = eq(reg, 4).toVar();
     const cloth = eq(reg, 6), back = inner.mul(smoothstep(.08, .30, dot(Nw, V))).toVar(); const base = mix(t.rgb, u.lining.mul(t.a.mul(.6).add(.4)).mul(mix(float(.62), float(1), smoothstep(.35, .85, dot(Nw, V)))), cloth.mul(back).mul(.9)).mul(u.tint).toVar(), mk = texture(mask, uv()).toVar(); const gloss = rl.z.mul(cloth.mul(back).oneMinus()).toVar(); base.assign(mix(mix(vec3(.016, .018, .028), vec3(1), base), base, max(eye, line))); // even black cloth keeps its drawing
+    // --- a face that has been crying: red round the eyes, on the nose and the cheeks (q: in half eye-widths from the middle of the lower lid, down the cheek)
+    const q = isFace ? vec2(abs(raw.x).sub(u.eyeAt.x), u.eyeAt.y.sub(raw.y)).div(u.eyeAt.z).toVar() : vec2(0), sideL = isFace ? step(0, raw.x) : float(0);
+    if (isFace) If(u.cry.z.greaterThan(.004), () => { const e2 = (x: any, y: any, a: number, b: number) => exp(x.div(a).pow2().add(y.div(b).pow2()).negate()), cheek = e2(q.x.sub(.18), q.y.sub(.62), .98, .5), nose = e2(raw.x.div(u.eyeAt.z), q.y.sub(1.32), .42, .34), rim = e2(q.x, q.y.sub(.02), 1.15, .26); base.mulAssign(mix(vec3(1), vec3(1.0, .60, .58), saturate(cheek.mul(.62).add(nose.mul(.55)).add(rim.mul(.55))).mul(u.cry.z).mul(face))); });
     // --- the drawn edge between light and shade
     const h0 = dot(N0, L).mul(.5).add(.5).toVar(), h1 = dot(N, L).mul(.5).add(.5).toVar(), fold = h1.sub(h0).toVar(), half = mix(h0, h1, .72).sub(float(1).sub(vc.b).mul(.42)).toVar();
     const plain = max(max(face, eye), max(line, mouth)).toVar(), soft = max(mix(relief ? float(.045) : float(.022), float(.05), skin), fwidth(h0).mul(.8)).toVar(); // on the side drawn dark anyway, only eyes and lines still ask whether the sun is there
@@ -53,6 +57,13 @@ function bodyMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Tex
     // --- lamps, lightning, and a soft key that follows the camera so nobody is lost in the dark
     const lamp = lampLight(P, N, V, float(.8), mix(float(.25), float(.5), skin), max(metal, max(leather.mul(.35), gloss.mul(.55))), float(40)).toVar(); { const pk = max(lamp.r, max(lamp.g, lamp.b)), lk = float(1.32).div(pk.mul(.62).add(1)); lamp.assign(vec4(mix(vec3(dot(lamp.rgb, vec3(.3, .59, .11))), lamp.rgb, .74).mul(lk), lamp.a.mul(lk))); } /* under a hundred lanterns blue cloth is still blue */ col.addAssign(rich.mul(lamp.rgb).add(lamp.rgb.div(max(lamp.r, max(lamp.g, lamp.b)).add(.001)).mul(lamp.a).mul(.5)));
     const camK = smoothstep(.38, .72, dot(N, normalize(V.add(vec3(0, .35, 0)))).mul(.5).add(.5)); col.addAssign(rich.mul(U.fill).mul(U.fillPow).mul(camK.mul(.75).add(.25)));
+    // --- in a scene, two lamps the way a film would set them: one from the side shapes the face, one from behind draws its edge
+    If(U.key.w.add(U.back.w).greaterThan(.004), () => {
+      const kh = dot(N, U.key.xyz).mul(.5).add(.5).toVar(), ks = mix(float(.05), float(.085), skin), kk = smoothstep(float(.56).sub(ks), float(.56).add(ks), kh).mul(plain.mul(.0).add(1)).toVar(), nv = saturate(dot(N, V)).toVar(); const kl = U.keyCol.mul(U.key.w).mul(float(1).sub(lit.mul(.72))).toVar();
+      col.addAssign(rich.mul(kl).mul(kk)); col.addAssign(base.mul(mix(vec3(.2), vec3(1, .30, .16), skin)).mul(kl).mul(kk).mul(float(1).sub(kk)).mul(1.6)); // the edge of that light is warm on skin
+      const edgeB = smoothstep(.50, .74, float(1).sub(nv)).mul(smoothstep(-.05, .42, dot(N, U.back.xyz))).mul(inner.oneMinus()).mul(max(eye, max(line, mouth)).oneMinus()).toVar(); col.addAssign(U.backCol.mul(U.back.w).mul(edgeB).mul(rich.mul(1.5).add(.16)));
+      col.addAssign(hair.mul(U.backCol).mul(U.back.w).mul(smoothstep(.55, .95, dot(N, normalize(U.back.xyz.add(V.mul(.55)))))).mul(rich.mul(.9).add(.05)).mul(.55)); // and shines in the hair
+    });
     // --- hair band, metal, leather
     const ring = pow(saturate(dot(N, normalize(V.add(vec3(0, .55, 0)).add(L.mul(.3))))), 9);
     col.addAssign(hair.mul(mk.r).mul(smoothstep(.25, .75, ring)).mul(mix(vec3(1), base.mul(3).add(.25), .45)).mul(sunE.mul(lit.mul(.8).add(.1)).add(amb.mul(.4)).add(lamp.rgb.mul(.5))).mul(.5));
@@ -62,6 +73,14 @@ function bodyMaterial(map: THREE.Texture, mask: THREE.Texture, relief: THREE.Tex
     col.addAssign(metal.mul(mix(U.ambBot, U.skyMid, smoothstep(-.2, .35, V.negate().reflect(N).y))).mul(base).mul(U.ambPow).mul(.9));
     // --- eyes and lines keep their drawing
     const flat = base.mul(max(dot(amb, vec3(.333)).mul(.9).add(dot(sunE, vec3(.333)).mul(mix(float(.35), float(.75), shE))).add(U.fillPow.mul(.6)).add(dot(lamp.rgb, vec3(.2))), .12)); col.assign(mix(col, flat, max(eye, line.mul(.7))));
+    // --- tears: they gather on the lower lid until the eyes swim, spill over, and run down in drops with a bright edge
+    if (isFace) If(u.cry.x.greaterThan(.004), () => {
+      const T = u.cry.w, glow = dot(amb, vec3(.333)).mul(.55).add(dot(sunE, vec3(.333)).mul(.55)).add(U.fillPow.mul(.35)).add(dot(lamp.rgb, vec3(.25))).add(.05).toVar(), h = raw.y.sub(u.eyeAt.y).div(u.eyeAt.z).toVar(), xs = raw.x.mul(sideL.mul(2).sub(1)).sub(u.eyeAt.x).div(u.eyeAt.z).toVar();
+      const swim = sin(xs.mul(5).add(T.mul(2.1))).mul(.035).add(sin(xs.mul(9).sub(T.mul(3.3))).mul(.02)), pool = smoothstep(.035, -.035, h.sub(float(.17).mul(u.cry.x).add(swim)).sub(.03)), brim = smoothstep(.05, .0, abs(h.sub(float(.17).mul(u.cry.x).add(swim)).sub(.03))), spark = (cx: number, cy: number, r: number, k: number) => smoothstep(r, r * .55, length(vec2(xs.sub(cx).add(sin(T.mul(k)).mul(.03)), h.sub(cy).add(sin(T.mul(k * 1.3).add(1)).mul(.03))))); 
+      col.addAssign(vec3(.75, .9, 1).mul(glow).mul(eye).mul(u.cry.x).mul(pool.mul(.30).add(brim.mul(.75)).add(spark(-.30, .52, .15, 5.1).mul(.85)).add(spark(.34, .38, .10, 6.7).mul(.7))));
+      const v = q.y.toVar(), len = u.eyeAt.y.sub(u.eyeAt.w).div(u.eyeAt.z).toVar(), track = (x0: number, wide: number, off: number, first: number) => { const reach = saturate(u.cry.y.mul(1.7).sub(first)).mul(len.mul(.94)).toVar(), path = q.x.sub(float(x0).add(sin(v.mul(1.5).add(off * 3).add(sideL)).mul(.075)).sub(v.mul(.045))), head = smoothstep(.55, 0, abs(v.sub(reach).add(.16))), w = float(wide).mul(head.mul(.55).add(.8)), d = abs(path).div(w).toVar(), on = smoothstep(1, .82, d).mul(step(-.12, v)).mul(smoothstep(reach, reach.sub(.10), v)).toVar(), f = fract(v.mul(.42).sub(T.mul(.34)).add(off).add(sideL.mul(.37))), drop = smoothstep(.10, .02, abs(f.sub(.5))).mul(smoothstep(.9, .3, d)); return on.mul(smoothstep(.45, .86, d).mul(.62).add(.16).add(drop.mul(.95)).add(smoothstep(.34, .12, abs(path.div(w).add(.38))).mul(.35))); };
+      col.addAssign(vec3(.80, .93, 1).mul(glow).mul(face).mul(track(.30, .115, 0, 0).add(track(-.38, .08, .45, .55))));
+    });
     // --- a face in full sun stays a drawing: brightness is folded over, never burnt out
     const pk = max(col.r, max(col.g, col.b)).add(1e-4).toVar(); col.mulAssign(mix(pk, float(.72).add(float(.5).mul(float(1).sub(exp(pk.sub(.72).mul(-1.5))))), step(.72, pk)).div(pk));
     col.addAssign(glowR.mul(u.emis).mul(u.emisPow).mul(base.r.add(.2)));
