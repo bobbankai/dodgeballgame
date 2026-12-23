@@ -211,6 +211,8 @@ KN = {**DEF, 'h': (0, -.50, 0), 'hr': (0, 8, 0), 's': (0, 14, 0), 'fR': (-.12, -
 breathe('kneel_one', {**KN, 'look': (0, 14)}, 3.4); breathe('kneel_talk', {**KN, 'R': (-.06, -.16, .46), 'rR': -40, 'look': (0, 4), 'cR': .15}, 3.2)
 WP = {**DEF, 'h': (0, -.57, 0), 'hr': (0, 14, 0), 's': (0, 40, 0), 'fR': (-.10, -.40, -4, .02, 70), 'fL': (.10, -.38, 4, .02, 70), 'kn': .05}
 clip('weep', [(0, dict(R=(-.07, .06, .24), L=(.07, .06, .24), s=(0, 40, 0), look=(0, 48))), (.5, dict(s=(0, 45, 1), look=(0, 52))), (.8, dict(s=(0, 41, 0), look=(0, 49))), (1.3, dict(s=(0, 46, -1), look=(0, 53))), (1.7, dict(s=(0, 41, 0), look=(0, 48))), (2.8, dict(R=(-.07, .06, .24), L=(.07, .06, .24), s=(0, 40, 0), look=(0, 48)))], loop=True, base={**WP, 'eR': (-.7, -.7, .3), 'eL': (.7, -.7, .3), 'wR': 40, 'wL': 40, 'cR': .2, 'cL': .2})
+# both palms open in the lap, something small and dear lying in them
+breathe('cup', {**WP, 'h': (0, -.57, 0), 's': (0, 20, 0), 'look': (0, 34), 'R': (-.040, -.215, .265), 'L': (.040, -.215, .265), 'eR': (-.75, -.65, 0), 'eL': (.75, -.65, 0), 'rR': 84, 'rL': -84, 'wR': -14, 'wL': -14, 'cR': .22, 'cL': .22}, 3.4)
 breathe('kneel_both', {**WP, 's': (0, 18, 0), 'look': (0, 30), 'R': (-.16, -.50, .24), 'L': (.16, -.50, .24)}, 3.6)
 clip('fall_knees', [(0, dict(h=(0, -.02, 0), s=(0, 4, 0), look=(0, 0), fR=(-.12, .04, -10, 0, 0), fL=(.12, .06, 10, 0, 0), R=(-.24, -.54, .06), L=(.24, -.54, .06), kn=.1)), (.35, dict(h=(0, -.22, .02), s=(0, 16, 0), look=(0, 20))), (.62, dict(h=(0, -.55, .02), hr=(0, 8, 0), s=(0, 20, 0), look=(0, 30), fR=(-.11, -.38, -4, .02, 70), fL=(.11, -.36, 4, .02, 70), kn=.05, R=(-.26, -.48, .12), L=(.26, -.48, .12))), (.8, dict(h=(0, -.575, 0), s=(0, 26, 0), look=(0, 36))), (2.4, dict(h=(0, -.57, 0), s=(0, 22, 0), look=(0, 32)))], base={**DEF})
 clip('ground_fists', [(0, dict(h=(0, -.55, 0), hr=(0, 30, 0), s=(0, 40, 0), R=(-.18, -.40, .40), L=(.18, -.40, .40), look=(0, 60))), (.7, dict(s=(0, 45, 0))), (1.0, dict(s=(0, 41, 0))), (1.6, dict(s=(0, 46, 0))), (2.4, dict(h=(0, -.55, 0), hr=(0, 30, 0), s=(0, 40, 0)))], loop=True, base={**WP, 'cR': 1., 'cL': 1., 'fR': (-.12, -.46, -4, .02, 72), 'fL': (.12, -.44, 4, .02, 72)})
@@ -231,6 +233,8 @@ def check(C):
     for n, c in C.items():
         P, W = fk(c); lo = P[:, [17, 21, 16, 20], 1].min(); jump = np.linalg.norm(np.diff(P, axis=0), axis=-1).max()
         if lo < -.06 or jump > .34: print('check', n, 'low', round(lo, 2), 'jump', round(jump, 2))
-if __name__ == '__main__':
+if __name__ == '__main__' and sys.argv[1:2] == ['add']:
+    check({n: C[n] for n in sys.argv[2:]}); add({n: C[n] for n in sys.argv[2:]}, os.path.join(HERE, '../../public/anims/clips'))
+elif __name__ == '__main__':
     from retarget import library
     A = library(); A.update(C); write(A, os.path.join(HERE, '../../public/anims/clips')); check(C)

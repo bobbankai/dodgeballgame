@@ -112,6 +112,17 @@ def fk(c, bones=None):
     return P, W
 
 
+def add(clips, out):
+    """Put a few clips into the file that is there, and leave every other byte of it alone."""
+    J = json.load(open(out + '.json')); old = open(out + '.bin', 'rb').read(); T = J['clips']; tmp = out + '.add'; write(clips, tmp); N = json.load(open(tmp + '.json'))['clips']; new = open(tmp + '.bin', 'rb').read(); os.remove(tmp + '.bin'); os.remove(tmp + '.json')
+    blob = bytearray(); size = lambda c: c['n'] * (12 + 22 * 8 + 2); order = {**T, **N}
+    for n, c in order.items():
+        src = new if n in N else old; k = size(c); assert c['o'] + k <= len(src), n
+        while len(blob) % 4: blob += b'\0'
+        blob += src[c['o']:c['o'] + k]; order[n] = {**c, 'o': len(blob) - k}
+    open(out + '.bin', 'wb').write(blob); J['clips'] = order; json.dump(J, open(out + '.json', 'w'), separators=(',', ':')); print('now', len(order), 'clips', round(len(blob) / 1e6, 2), 'MB')
+
+
 def write(clips, out):
     """Everything in one file: int16 rotations (smallest set: x y z w), float32 root, uint8 finger curl."""
     idx = {}; blob = bytearray()
