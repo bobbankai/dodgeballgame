@@ -16,7 +16,9 @@ export class Stage {
   weep(k: Who, on = true) { const f = this.who(k); if (on) this.weepers.set(f, 0); else this.weepers.delete(f); }
   who(k: Who): Figure { if (k === 'kaito') return this.g.player.fig; const f = this.cast.get(k); if (!f) throw new Error('not on stage: ' + k); return f; } has(k: Who) { return k === 'kaito' || this.cast.has(k); }
   async bring(k: Who, model = k, o: { arms?: boolean; sheath?: boolean } = {}) { let f = this.cast.get(k); if (f) { f.show(true); return f; } f = await this.g.live(figure(({ young: 'kaito_young', boy: 'haru' } as any)[model] || model), b => b.free()); if (o.arms !== false) equip(f); if (o.sheath && f.held.saya) sheathed(f, true); this.g.scene.add(f.root); this.g.npcs.push(f); this.cast.set(k, f); f.show(false); return f; }
-  drop(k: Who) { const f = this.cast.get(k); if (!f) return; f.look = null; f.face?.hush(); this.weepers.delete(f); this.own1.delete(f); f.root.removeFromParent(); const i = this.g.npcs.indexOf(f); if (i >= 0) this.g.npcs.splice(i, 1); this.cast.delete(k); f.free(); }
+  /** Somebody who belongs to the fight, on stage for a while: they are filmed like everybody else, and go back to where they came from. */
+  guest(k: Who, f: Figure) { this.cast.set(k, f); this.guests.add(f); } leave(k: Who) { const f = this.cast.get(k); if (f && this.guests.delete(f)) { this.cast.delete(k); this.weepers.delete(f); this.own1.delete(f); this.way.delete(f); } } private guests = new Set<Figure>();
+  drop(k: Who) { const f = this.cast.get(k); if (!f) return; if (this.guests.has(f)) { this.leave(k); return; } f.look = null; f.face?.hush(); this.weepers.delete(f); this.own1.delete(f); f.root.removeFromParent(); const i = this.g.npcs.indexOf(f); if (i >= 0) this.g.npcs.splice(i, 1); this.cast.delete(k); f.free(); }
   private loops = new Set<(dt: number, r: number) => void>();
   /** Something done every frame of a scene; it ends with `g.untick`, or when the stage is cleared. */
   every(f: (dt: number, r: number) => void) { this.g.ticks.push(f); this.loops.add(f); if (this.loops.size > 40) for (const q of this.loops) if (!this.g.ticks.includes(q)) this.loops.delete(q); }

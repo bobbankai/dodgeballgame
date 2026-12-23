@@ -111,6 +111,11 @@ export class Player extends Actor {
     if (this.state !== 'attack' && this.state !== 'dive' && this.state !== 'form2') this.trail.on = false; if (!this.script || this.state === 'form2') this.physics(dt); else if (!this.air) this.pos.y = this.floor();
     if (!this.busy && this.st > 1.2 && this.fig.faceName !== 'neutral' && !g.cine) this.fig.setFace('neutral');
   }
+  /** A wave of power throws him back, on his feet, until he is `far` away; then he stands ready until he may move again. */
+  shoved(from: THREE.Vector3, far: number) {
+    if (this.air || this.dead) return; const d = this.dirTo(from, new THREE.Vector3()).clone().negate(), n = Math.max(0, far - Math.hypot(this.pos.x - from.x, this.pos.z - from.z)), me = this; this.run(null); this.set('move'); this.drift.set(0, 0, 0); this.charge = 0; this.fig.cu.glow.value.w = 0; this.face(from); this.play(n > .5 ? 'dash_back' : 'k_ready', { fade: .06 }); if (n > .5) this.dust(6);
+    this.run((function* () { let e = 0; while (e < .46) { const dt = me.g.edt, o = (u: number) => 1 - (1 - Math.min(1, u)) ** 3, k = n * (o((e + dt) / .46) - o(e / .46)); me.shift(d.x * k, d.z * k); e += dt; yield 0; } me.anim.play('k_ready', { fade: .22 }); while (!me.control && e < 4) { e += me.g.dt; yield 0; } })());
+  }
   private rise = false; private pv = { y0: 0, dy: 0, v: new THREE.Vector3(), sp: 5 };
   private dust(n: number) { this.g.fx.puff(this.pos, n, 0x9aa4c0, .16, 1.2, { a: .4 }); }
   private move(dt: number) {

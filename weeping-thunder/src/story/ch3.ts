@@ -1,7 +1,7 @@
 // The train that is always departing.
 import * as THREE from 'three/webgpu'; import { V } from './stage'; import type { Chapter, Ctx, Look, Boss } from './kit'; import { Place } from '../world/place'; import { lights } from '../render/env'; import { sheathed } from '../chars/figure'; const PI = Math.PI;
 const SNOW: Look = { place: 'l3', mood: 'snow', drift: 'snow' as any, amb: 'snow', music: 'explore3' }; const SEA: Look = { place: 'l3b', mood: 'sea', drift: 'motes' as any, amb: 'train', music: 'train' }; const STILL: Look = { ...SEA, amb: 'sea', music: null };
-async function train(c: Ctx) { const P = await Place.load('gtrain', c.g.pipe.shadow, { grass: 0 }); for (const l of P.lamps) lights.remove(l); return P; }
+export async function train(c: Ctx) { const P = await Place.load('gtrain', c.g.pipe.shadow, { grass: 0 }); for (const l of P.lamps) lights.remove(l); return P; }
 /** The sea slides by; the train never seems to get anywhere. */
 export function rolling(c: Ctx, on: boolean) { const g = c.g; if (roll) { const i = g.ticks.indexOf(roll); if (i >= 0) g.ticks.splice(i, 1); roll = null; } if (!on) return; let z = 0, sp = 13; roll = dt => { const m = g.place?.groups.move; if (!m || g.placeName !== 'l3b') return; sp += ((stopAt.v ? 0 : 13) - sp) * (1 - Math.exp(-dt * .9)); z = (z + dt * sp) % 24; m.position.z = z; const w = (g.place as any); void w; if (sp > 4 && Math.random() < dt * 10) g.fx.splash(V((Math.random() < .5 ? -1 : 1) * (3.2 + Math.random()), -.03, g.player.pos.z - 6 + Math.random() * 12), .7, .22); }; stopAt.v = 0; g.ticks.push(roll); } let roll: ((dt: number) => void) | null = null; const stopAt = { v: 0 };
 /** The stairs between the cars are narrow. Walk at them roughly and he finds them. */

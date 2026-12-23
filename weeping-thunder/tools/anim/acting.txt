@@ -107,7 +107,7 @@ c62 | kneel2 | sad,cry@.5 | w~ kneels on the floor, slowly raises one hand and w
 c63 | stand | sad,resolve@.5 | ~ stands and nods slowly, once.
 c64 | kneel2 | sad,bitter@.5 | w~ kneels on the floor and shakes the head without looking up.
 c65 | stand | sad,closed@.5 | ~ stands and shakes the head slowly, once.
-c66 | kneel2 | cry | w~ kneels on the floor and stretches one hand out in front, reaching for someone, then breaks down over it.
+c66 | kneel2 | cry | w~ kneels on the floor, quite still, and looks up at someone who is about to go.
 c67 | kneel1 | soft,sad@.6 | ~ kneels and leans forward, tilting the head, asking gently.
 c68 | kneel2 | tearsmile,laugh@.45,sad@.85 | w~ kneels on the floor, wipes the eyes with the back of the hand and laughs, shaking the head, gesturing with the other hand.
 c69 | kneel2 | tearsmile,cry@.6 | w~ kneels on the floor, breathes out and presses both hands on the heart, nodding slowly.
@@ -211,7 +211,7 @@ e83 | girl | worried,soft@.6 | g~ stands and tilts the head, holding out one han
 e84 | kneel1 | tearsmile,sad@.45,tearsmile@.8 | ~ kneels, shakes the head slowly, smiling, and lets the free hand sink.
 e85 | girl | soft,smile@.5 | g~ stands and nods seriously, wagging one finger.
 e86 | kneel1 | tearsmile | ~ kneels and nods, wiping the eyes with the free forearm.
-e87 | girl | joy | g~ stands and waves happily with one arm high above the head, hopping.
+e87 | girl | joy | g~ jumps for joy, both arms thrown up high.
 e88 | stand | cry,tearsmile@.4 | ~ stands, bows the head slowly, then lifts the face and breathes out.
 f01 | stand | calm,soft@.6 | w~ stands relaxed and looks down at the hip of someone next to her, then out into the distance.
 f02 | stand | calm,soft@.5 | ~ stands relaxed looking into the distance and shakes the head slightly.

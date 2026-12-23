@@ -137,6 +137,24 @@ def splice(src, parts, m=.7):
     v = np.linalg.norm(np.gradient(soften(P[:, [0, 2]], 4), axis=0), axis=1); v = np.cumsum(v) / v.sum(); P[:, [0, 2]] -= P[-1, [0, 2]] * v[:, None]; return dict(q=nrm(cont(Q)), p=P, fps=30, loop=False)
 
 
+def gesture(o, z):
+    """Something small done by somebody who stands and waits. The breathing body and its feet stay as they are; the head, the trunk and the left hand (the right one may hold
+    a sword) do what the `keys` say, in the solver's own words (solve.py), or what a motion does seen in a mirror (`mirror`)."""
+    if 'mirror' in o: c = mirror(o['mirror']); n = len(c['q']); s = c['q']; up = [1, 2, 3, 4, 5, 6, 7, 8, 9]; arm = np.ones(n)
+    else:
+        n = int(round(o['t'] * 30)) + 1; k = solve([(t, {a: tuple(v) if isinstance(v, list) else v for a, v in d.items()}) for t, d in o['keys']], dur=o['t'], fps=30); s = k['q']; up = [6, 7, 8, 9]; t = np.arange(n) / 30; a = o.get('arm'); arm = smooth(a[0], a[1], t) * (1 - smooth(a[2], a[3], t)) if a else np.zeros(n)
+    i = np.arange(n) % (len(z['q']) - 1); q, p = z['q'][i].copy(), z['p'][i].copy(); same = lambda u, v: v * np.where((u * v).sum(-1, keepdims=True) < 0, -1, 1)
+    for b in up: q[:, b] = slerp(q[:, b], same(q[:, b], s[:, b]), arm)
+    if 'keys' in o:
+        ch = lambda c, d: np.stack([PchipInterpolator([x[0] for x in o['keys'] if c in x[1]], [x[1][c][j] for x in o['keys'] if c in x[1]])(np.clip(t, *[[x[0] for x in o['keys'] if c in x[1]][e] for e in (0, -1)])) for j in range(d)], 1) * np.pi / 180 if sum(c in x[1] for x in o['keys']) > 1 else np.zeros((n, d))
+        y, tr = ch('look', 2), ch('s', 3); half = ypr(y[:, 0] * .42, y[:, 1] * .42, tr[:, 2] * 0); full = ypr(y[:, 0] * .58, y[:, 1] * .58, tr[:, 2] * 0); th = ypr(tr[:, 0] / 3, tr[:, 1] / 3, tr[:, 2] / 3)
+        for b in (1, 2, 3): q[:, b] = qm(q[:, b], th)
+        q[:, 4] = qm(half, q[:, 4]); q[:, 5] = qm(full, q[:, 5])
+        if 'heave' in o: h = o['heave']; r = np.radians(h[1]) * (1 - np.cos(2 * np.pi * t / h[0])) / 2 * (1 - smooth(o['t'] - 1.4, o['t'] - .2, t)) * smooth(0, .5, t); q[:, 6] = qm(qax(Z, r), q[:, 6]); q[:, 10] = qm(qax(Z, -r), q[:, 10]); q[:, 2] = qm(q[:, 2], qax(X, -r * .5))
+        c = k
+    e = dict(q=nrm(cont(q)), p=p, fps=30, loop=False); e['open'] = c['curl'][:n, 0] if 'keys' in o else None; e['arm'] = arm; return e
+
+
 def pack(src):
     A = acting(); D = spoken(); P = {k: (bytearray(), {}) for k in ('rest', '1', '2', '3', '4', '5')}; lines = {}; rest = {}
     def add(k, name, c, **o): b, n = rows(c); B, R = P[k]; R[name] = dict(o=len(B), n=n, d=round(o.pop('d', c['dur']), 3), **o); B.extend(b)
@@ -148,6 +166,10 @@ def pack(src):
         a, b = o['a'], o.get('b', len(c['q'])); c = {**c, 'q': c['q'][a:b], 'p': c['p'][a:b] - c['p'][a] * [1, 0, 1]}; c = sway(upright(c, o), o['sway']) if o.get('sway') else close(upright(c, o), 24); c['dur'] = (len(c['q']) - 1) / 30; g = o.get('hands', .34); c['curl'] = np.tile([g, g, 0, 0], (len(c['q']), 1)); rest[n] = c; r = c['q'][0, 4:6].round(4).reshape(-1).tolist(); add('rest', 'q_' + n, c, l=1, r=r, **({'low': 1} if o.get('low') else {}))
     for n, o in MOVES.items():
         p = f"{src}/{o['parts'][0][0] if 'parts' in o else o.get('from', 'm_' + n)}.npz"
+        if 'keys' in o or o.get('mirror'):
+            z = rest[o['a']]; c = gesture({**o, 'mirror': retarget(pack_source(p))} if o.get('mirror') else o, z); c = join(c, z, z, 12); c['dur'] = (len(c['q']) - 1) / 30; g = POSES[o['a']].get('hands', .34); c['curl'] = np.tile([g, g, 0, 0], (len(c['q']), 1)).astype(float)
+            if c['open'] is not None: c['curl'][:, 0] = g + (c['open'] - g) * c['arm']
+            add('rest', 'q_' + n, c, r=z['q'][0, 4:6].round(4).reshape(-1).tolist(), to='q_' + o['a']); continue
         if not os.path.exists(p) or o['a'] not in rest or o.get('b', o['a']) not in rest: print('missing move', n); continue
         B = o.get('b'); a, b = rest[o['a']], rest[B] if B else None; c = splice(src, o['parts'], o.get('blend', .7)) if 'parts' in o else retarget(pack_source(p)); f0, F = o.get('from_frame', 0), o.get('cut', len(c['q'])); c = join({**c, 'q': c['q'][f0:F], 'p': c['p'][f0:F]}, a if not f0 else None, b, *([18] if o.get('soft') else [])); c['dur'] = (len(c['q']) - 1) / 30; g, h = (POSES[o[k] if k in o else o['a']].get('hands', .34) for k in 'ab'); c['curl'] = hands(c, o['say'], (g + h) / 2)
         add(o.get('pack', 'rest'), 'q_' + n, c, r=(b['q'][0] if b else c['q'][-1])[4:6].round(4).reshape(-1).tolist(), **({'to': 'q_' + B} if B else {}), **({'low': 1} if POSES[o['a']].get('low') or B and POSES[B].get('low') or o.get('low') else {}))

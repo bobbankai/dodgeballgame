@@ -31,12 +31,13 @@ export class Hud {
   fight(_on: boolean) { this.combo = 0; }
   nudge(k: string) { const e = this.q.stat.querySelector(k === 'thunder' ? '#th' : '#crest')!; e.classList.remove('shake'); void (e as any).offsetWidth; e.classList.add('shake'); }
   formName(f: string) { const k = (KANJI as any)[f]; if (k) this.calli(k[0], k[1]); }
-  calli(k: string, t: string, boss = false) { this.cardT = boss ? 3 : 1.25; const e = this.q.fname; e.children[0].textContent = k; e.children[1].textContent = t; e.classList.remove('off', 'go'); e.classList.toggle('bossy', boss); void e.offsetWidth; e.classList.add('go'); }
+  calli(k: string, t: string, boss = false, side?: 'l' | 'r', tint = '#c01c2c') { this.cardT = boss ? 3 : 1.25; const e = this.q.fname; e.children[0].textContent = k; e.children[1].textContent = t; e.classList.remove('off', 'go'); e.classList.toggle('bossy', boss); e.classList.toggle('film', !!side); e.classList.toggle('left', side === 'l'); e.style.setProperty('--n', String(k.length)); e.style.setProperty('--tint', tint); void e.offsetWidth; e.classList.add('go'); }
   /** A great Form is playing: the bars close and everything else steps aside. */
   art(on: boolean) { this.root.classList.toggle('art', on); this.q.aname.className = 'off'; this.q.askip.classList.add('off'); if (on) this.q.fname.classList.add('off'); else this.line(null); }
   artName(k: string, t: string, side: 'l' | 'r') { const e = this.q.aname; e.innerHTML = `<b>${[...k].map(c => `<i>${c}</i>`).join('')}</b><span>${esc(t)}</span>`; e.className = side + ' go'; }
   /** Whoever steps into the ring is named once, large; the name comes to rest over the health bar when the card has gone. */
-  meet(k: string, t: string) { this.calli(k, t, true); this.nameT = 3; } private nameT = 0;
+  /** `side`: in a film the name is written down one side of the picture, not over a face. */
+  meet(k: string, t: string, side?: 'l' | 'r', tint?: number) { this.calli(k, t, true, side, tint === undefined ? undefined : '#' + tint.toString(16).padStart(6, '0')); this.nameT = 3; } private nameT = 0;
   hit(_f: Foe, _h: Hit) { this.combo++; this.comboT = 2.6; if (this.combo > 2) { const c = this.q.combo; c.children[0].textContent = String(this.combo); c.children[1].textContent = this.combo > 60 ? 'like thunder' : this.combo > 35 ? 'relentless' : this.combo > 18 ? 'flowing' : 'cuts'; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); } }
   private ringT = 0; private nextArt = '断'; private sign = '雷'; private skipFor: boolean | null = null;
   /** Let the words left in the air fade before a scene begins. */
