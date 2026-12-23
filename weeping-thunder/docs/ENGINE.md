@@ -5,8 +5,8 @@ tool, not the file.
 
 ## The picture
 
-A frame (`render/pipeline.ts`): sun shadows, mirror (water, puddles), the main pass (lit and fogged colour, plus normal,
-kind and 1/depth in `gbuf.ts`), occlusion and lit air at half size, `resolve` (occlusion, worn edges, ink lines, rim
+A frame (`render/pipeline.ts`): sun shadows, mirror (water, puddles), the main pass (lit and fogged colour with 1/distance beside it,
+and a small second picture with the normal and the kind of thing, `gbuf.ts`), occlusion and lit air at half size, `resolve` (occlusion, worn edges, ink lines, rim
 light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smooth` and a sharp enlargement (`upscale.ts`).
 
 - **Detail must read.** The picture is held to measured targets, in 8-bit luma: darkest twentieth 20 to 50, middle 60 to
@@ -44,13 +44,18 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
 
 ### Quality and speed
 
-`QUALITY` in `pipeline.ts` has four tiers. Phones start on `medium`. `render/governor.ts` then steps the size of the picture,
-mirror, far shadow, air and grass up or down: a desktop that runs easily climbs to nearly twice the pixels, a phone by 40 % (each step
-costs 60 MB, and phones close a page that takes too much; two climbs that were the last thing a page did end the climbing for good).
-After a step that proved too much it asks more rarely. It never goes below .45 million pixels, and a phone once put on `low`
-starts on `medium` again after 40 easy seconds. **Every step down is a trial, kept only if frames really came faster**: a
+`QUALITY` in `pipeline.ts` has four tiers. Phones start on `medium` unless the player says otherwise. `render/governor.ts` keeps every tier smooth.
+
+With WebGPU it **asks the chip** after every picture how long it worked on it (`stopwatch`), and makes the picture as large as fits into about two
+thirds of the time there is. So it turns down long before a frame comes late, there is room for a heavier view, and a phone that is never pushed to
+its limit stays cool and keeps its speed. A new size waits for the next cut where it can. Only when the picture is as small as it may get are
+things taken away (`LADDER`: mirror, far shadow, air, grass). Ultra on a phone starts at two million dots and moves between 1.25 and three million, which
+is every dot an iPhone 14 Pro has. The settings show what it measured ("graphics 9.8 ms, game 3.1 ms of 16.7").
+
+WebGL cannot be asked. There only the coming of frames can be watched, and **every step down is a trial, kept only if frames really came faster**: a
 phone in Low Power Mode, or a page inside another page, is held to 30 frames a second whatever is drawn, and reading that as
-"too slow" once cut the picture to half its size. Meshes that never move and are far away go on `STILL_LAYER`, so the wide
+"too slow" once cut the picture to half its size. It never goes below .45 million pixels. A climb costs up to 60 MB, and phones close a page that takes too
+much: two climbs that were the last thing a page did end the climbing for good. Meshes that never move and are far away go on `STILL_LAYER`, so the wide
 shadow is redrawn only now and then.
 
 WebGPU is used where it is sound. Safari before 26.4 drops whole WebGPU frames (WebKit 301627), so it gets WebGL 2, which looks
@@ -90,6 +95,14 @@ copies as well, and lay them side by side with `twins.cjs`.
   were, without an error), and `userData.rests` for things that need no working out while hidden.
 - **Dear surfaces last** (`BEHIND`): ground, then sky, so that what is hidden is never shaded. The samples of a pixel are never
   written to memory (`BRIEF`), which matters most on phones.
+- **Two small pictures of the world, not two large ones.** A phone's chip holds what it draws in a small store of its own, and is slow when that overflows: colour
+  (half floats) carries 1/distance as its fourth number, and the second picture is eight bits a number. Nothing may be added there. What is laid over the
+  world later (rain, sparks) leaves that fourth number alone (`veiling`). Nothing is read back from memory that was just written.
+- **One letter to the chip a frame** (`oneGo` in `lean.ts`): in Safari each `submit` is a trip to another process. Passes that need the same shared numbers at
+  different values (shadows, mirror, view) have a letter each, the rest share one.
+- **Whoever has no holes is drawn the quick way** (`charMaterial(...).quick`, `F.plain()` in `lens()`): a surface that may let something through (`discard`, dissolving,
+  ghosts, somebody close to the eye) keeps the chip from skipping what is hidden behind it. The full shaders are used only while they are needed.
+- **Grass is lit at its corners**, and leaves say how much of a pixel they cover instead of throwing dots away.
 - **Shaders skip what comes to nothing**: puddles where it is dry, stars by day, shadow where no sun can reach. Inside
   such an `If` a picture is looked up through `within()`, `dFdx` and `fwidth` stay outside, and what is used after it needs `.toVar()`.
   The skipped part must already be nothing at the border, or a line shows there. `branching()` makes shadow look-ups legal there.
@@ -141,6 +154,34 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
   `heads.cjs w=390 h=690`.
 - A camera beside a tree or post sees the edge of its shadow as a ruled line across the field: stand off that line.
 - `Flow.watch()` restarts the part if the screen stays dark for 14 s with nothing loading, spoken or pressable.
+
+### Filmed
+
+`story/stage.ts` directs; the chapters only say what is seen. A picture is composed for a wide screen with the bars down (they hide a fifth of the height).
+
+- `cu` a face, `eyesOn` nothing but the eyes, `ots` over a shoulder, `two` both, `hand` a hand or what it holds, `along` the eye goes along or around, `vertigo` the
+  world rushes away behind a face that stays, `shot` anything else. `az` is the angle on somebody, 0 in front, positive to their left. `cu` picks an angle nobody
+  else stands in, steps back through a longer lens where there is room, sinks to look into a bowed face, and leaves room on the side they look to.
+- **A cut follows the voice**: `say` holds a new picture back for a breath, so one hears who speaks and then sees them. `{ now: true }` cuts at once. In a long line the eye goes to
+  the one who listens and comes back closer; `{ cover: false }` where one picture must hold.
+- What is sharp follows the eyes (`focus`), and `rack` turns the ring when the other one speaks. There is film light in scenes only (`U.key`, `U.back`, set in `camera.ts`): from the side the sun
+  is on, or `light: -1 | 1`. A very bright moment wants a darker mood, not less film light: `g.setMood({ ...MOODS.x, sunPow: .2 })`.
+- Umbrellas: `st.lean(who, u)` keeps one upright whatever the hand does, its canopy framing the head. One between the lens and a face steps aside until the next cut (`shades` in `game.ts`).
+- The glow of a lamp fades within a metre or so of the lens, or a lantern beside the camera whitens the picture.
+- Look at a whole scene as a storyboard before and after changing it: `tools/check/board.cjs`, wide and upright.
+
+### Acted
+
+Every line has a performance (`tools/anim/acting.txt`: resting pose, feelings and when they come, what the body does). `st.say` plays it by itself: body `v_<line>`, face, lips, eyes.
+
+- A line begins and ends in its **resting pose** (`q_stand`, `q_kneel2`, ... in `poses.json`). `st.play(who, 'kneel_both')` and the other old names are led there by `TO` in `anim/acts.ts`; what a hand held goes on
+  being held. From one to the other people go by a motion of their own (`moves.json`: kneeling down, getting up), and a line that begins meanwhile waits for the body, not for the voice.
+- A performance starts only from the pose it was made for. If somebody only stands there and talks, compare the pose in `acting.txt` with the one the scene puts them in.
+- Whoever listens nods or shifts their weight in long lines (`LISTEN`), and looks at the one who speaks. In an extreme close-up a body keeps still (`calm`).
+- Walks are chosen by speed (`paced`), so that no foot slides.
+- The face is made from the sound of the voice (lips, cheeks, brows), the feelings are laid over it (`chars/face.ts`), and the eyes move by themselves (`gaze` in `figure.ts`).
+- `st.mime(who, id)`: lips that move, and nothing is heard.
+- Hina's album beside the closing credits (`story/album.ts`) is photographed from the scenes: run `tools/album.cjs` again after changing how things look.
 
 ## Fights
 
@@ -213,10 +254,22 @@ Python needs numpy, scipy, Pillow, trimesh, embreex, shapely, mapbox_earcut and 
 | Foliage | `python tools/env/leaves.py` |
 | Clouds | `python tools/env/clouds.py heap` or `deck`, with an optional preview (`tidy` removes crumbs and pinholes) |
 | Places | `python tools/env/levels.py l1 [l2 ...]` |
-| Clips | `python tools/anim/clips.py`; only the great Forms: `python tools/anim/arts.py` |
+| Clips | `python tools/anim/clips.py`; only the great Forms: `python tools/anim/arts.py`; one new clip, the rest untouched: `clips.py add <name>` |
+| Acting | see below |
+| Album | `node tools/album.cjs [only=rain,bell]` with the game being served |
 | Cast | `python tools/chars/cast.py kaito [...]` or `tools/chars/all.sh` |
-| Voices | `node tools/audio/lines.mjs > lines.json`, then `tools/audio/voices.py` |
+| Voices | see below |
 | Lettering | `python tools/fonts.py` after new kanji or accents |
+
+**Voices** (`tools/audio/record.py`; how each line is said: `direct.txt`): `node tools/audio/lines.mjs > lines.json`, then `ask` writes the requests for VoxCPM2 (Apache 2.0; the C++ port `audio.cpp` runs it without a
+graphics card, about 20 s a line on four cores), `judge` listens to every take (are the words right, how natural, how high, how fast), `choose` picks and says which to ask again, `master` cuts and levels, `pack` writes
+`public/audio/v_*.bin` with the track of the face right behind each voice. The cast was designed from descriptions; nobody's voice is imitated. The credits say that they are made with AI: leave that in.
+
+**Faces** (`tools/anim/faces.py`): NVIDIA Audio2Face-3D turns each voice into 52 movements of a face, brought here onto what these faces can do. It runs between `master` and `pack`.
+
+**Performances** (`tools/anim/perform.py`): `jobs` writes what NVIDIA Kimodo has to make from the words in `acting.txt` (`kimodo.py`, two minutes a line on four cores), `pack` brings it onto the cast's bones, stretches it to
+the length of the voice and ties both ends to the resting pose. A recorded dancer or anybody else from the CMU database comes in through `cmu.py`; `parts` in `moves.json` cuts several recordings into one motion. The encoder of the words
+needs 9 GB of memory: never beside the voices.
 
 **Solids** (`tools/env/geo.py`): a `lathe` profile runs from the top down to be seen from outside, from the bottom up to be
 seen from within (a well, a bowl). Turned the wrong way it looks like a black hollow, not like an error. `box` is closed;
@@ -247,6 +300,8 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/slow.cjs url= mbit=1` | The start of the story from a built copy on a phone's bad connection, with real taps: what is on the screen second by second (`save=2,0` continues there, `early=1` presses Enter too soon) |
 | `tools/check/view.cjs out=v/a scenes=street,stage` | Photographs places as a phone shows them, with brightness numbers |
 | `tools/check/line.cjs out=v/a ch=3 beat=6 ids=c60` | Photographs chosen story lines. `around=mio` shows a face from sixteen sides, to pick an angle |
+| `tools/check/board.cjs out=v/b ch=4 beat=6 from=md9 to=md11 every=.8` | A storyboard: a picture every so many seconds between two lines, `w=300 h=650` for an upright phone. The way to judge acting and cuts |
+| `tools/check/face.cjs` | One face through all its feelings, or through a line |
 | `tools/check/heads.cjs out=v/h ch=4` | Every spoken line of a chapter: a head cut off by the frame, a face covered by anything at all (the frame is drawn with and without the head and compared), feet that hover or sink. `w=1024 h=768` for a tablet. Run it after touching a scene |
 | `tools/check/hidden.cjs out=v/h ch=2` | The same measurement in fights: how much of the hero can be seen, twice a second |
 | `tools/check/side.cjs out=v/s who=husk what=fall` | Films a body from the side: thrown and getting up (`fall`), guard broken (`break`), or any clip by name |
@@ -262,6 +317,7 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/same.cjs out=v/d` | An old copy of the game against this one, dot by dot, in twelve places (`scenes.cjs`), also in the middle of a film |
 | `tools/check/twins.cjs a=v/old b=v/new out=v/t.jpg` | Every line of the story as two copies show it (`heads.cjs all=1`), old beside new: has a scene lost something? |
 | `tools/check/cost.cjs`, `speed.cjs` | How much there is to draw, before and after; what a frame costs the processor. Run them alone |
+| `tools/check/frame.cjs` | The bill of one frame as an iPhone's chip would write it: passes, what is read from and written to memory, letters |
 
 ## Packing
 

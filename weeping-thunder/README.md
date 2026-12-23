@@ -39,7 +39,9 @@ seen before can be cut short by pressing again. "Special moves" on the title scr
 ## Made with
 
 - Character bases: CC0 VRoid sample avatars (via `madjin/vrm-samples`), re-cut, re-dressed and repainted here
-- Movement: Quaternius Universal Animation Library (CC0) and the CMU motion capture database, with hand-authored sword clips
+- Movement: performances for every line made with NVIDIA Kimodo (NVIDIA Open Model License; built with Meta Llama 3), recordings from the CMU motion capture
+  database (created with funding from NSF EIA-0196217), Quaternius Universal Animation Library (CC0), hand-authored sword clips
+- Faces: NVIDIA Audio2Face-3D (NVIDIA Open Model License)
 - Surfaces and skies: painted by the tools in `tools/env`; lighter versions for far away by meshoptimizer (MIT). Some sounds: CC0 recordings by rubberduck and qubodup (OpenGameArt)
 - Score: written here, played on GeneralUser GS by S. Christian Collins
-- Voices: Kokoro-82M (Apache 2.0). Fonts: SIL Open Font License
+- Voices: made with AI, by VoxCPM2 (OpenBMB, Apache 2.0), from descriptions of voices; nobody's real voice was copied. Fonts: SIL Open Font License
