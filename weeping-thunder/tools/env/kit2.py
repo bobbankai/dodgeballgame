@@ -171,13 +171,82 @@ def platform(g, L=34., w=6., h=1.0):
         with g.at(x, h + 2.95, -.4): chochin(g, 0, .17, .42, 0xffb868, 0xffb060, pw=4.6, rad=8)
     for x in (-L * .3, L * .12):
         with g.at(x, h + .05, 1.6): bench(g)
-def ruin(g, L=9., h=3.6, seed=0, tint=0x6f747e):
-    """A castle wall with a bite out of it."""
-    r = np.random.default_rng(seed); n = int(L / 1.1); hs = np.clip(h * (.55 + .5 * np.sin(np.linspace(0, 3.1, n) + r.uniform(0, 3)) + r.uniform(-.2, .2, n)), .5, h)
-    for i in range(n):
-        x = -L / 2 + (i + .5) * L / n; y = -.3
-        while y < hs[i]: k = r.uniform(.55, .85); g.box(L / n * r.uniform(1.0, 1.08), k + .05, r.uniform(.95, 1.2), (x + r.uniform(-.05, .05), y, r.uniform(-.06, .06)), 'rock', rgb(tint) * r.uniform(.8, 1.12), .07, wob=.04, seg=.7); y += k
-    for _ in range(int(L)): g.rock((r.uniform(.4, 1.1), r.uniform(.3, .7), r.uniform(.4, 1.)), (r.uniform(-L / 2, L / 2), 0, r.choice([-1, 1]) * r.uniform(.8, 2.0)), tint=tint)
+def fitted(g, L, H, top, r, tint=0x6f747e, d=1.1, size=(1.18, .80), lean=.15):
+    """Castle stone (ishigaki): no two alike and none of them square, each cut to its neighbours, big at the foot and smaller above, the whole face leaning back in a curve.
+    `top(u)` is how high it still stands. Both faces have the same stones, so whatever is open at the top or the ends goes all the way through."""
+    from scipy.spatial import Voronoi, cKDTree
+    P = []; v = -.55
+    while v < H + 1.2:
+        k = 1 - .40 * np.clip(v / max(H, 1), 0, 1); hh = size[1] * k * r.uniform(.84, 1.18); u = -L / 2 - size[0] * r.uniform(.2, 1.1)
+        while u < L / 2 + size[0]: w = size[0] * k * r.choice([r.uniform(.5, .85), r.uniform(.85, 1.3), r.uniform(1.3, 1.9)]); P.append([u + w / 2, v + hh / 2 + r.uniform(-.24, .24) * hh]); u += w
+        v += hh
+    P = np.array(P); V = Voronoi(np.concatenate([P, [[-99, 0], [99, 0], [0, -99], [0, 99]]])); near = cKDTree(P); kept = np.array([p[1] < top(np.clip(p[0], -L / 2, L / 2)) and abs(p[0]) < L / 2 + .42 and p[1] > -.5 for p in P]); deep = {}
+    zf = lambda y: d / 2 + lean * H * (1 - np.clip(y / H, 0, 1)) ** 1.6
+    def cut(Q, a, b, c):  # the part of a polygon where a u + b v <= c
+        out = []; m = Q @ np.array([a, b]) - c
+        for i in range(len(Q)):
+            j = (i + 1) % len(Q)
+            if m[i] <= 0: out.append(Q[i])
+            if m[i] * m[j] < 0: out.append(Q[i] + (Q[j] - Q[i]) * (m[i] / (m[i] - m[j])))
+        return np.array(out)
+    for i in np.flatnonzero(kept):
+        Q = V.vertices[[q for q in V.regions[V.point_region[i]] if q >= 0]]; c = Q.mean(0); Q = Q[np.argsort(np.arctan2(Q[:, 1] - c[1], Q[:, 0] - c[0]))]
+        for a, b, e in ((-1, 0, L / 2), (1, 0, L / 2), (0, -1, .6)): Q = cut(Q, a, b, e)
+        if len(Q) < 3 or np.ptp(Q[:, 0]) < .10: continue
+        Q = Q[np.linalg.norm(Q - np.roll(Q, 1, 0), axis=1) > .003]; k = len(Q)
+        if k < 3: continue
+        c = Q.mean(0); nx = np.roll(Q, -1, 0); R = np.empty((2 * k, 2)); ln = np.linalg.norm(nx - Q, axis=1, keepdims=True); e = np.minimum(.42, .085 / np.maximum(ln, 1e-3)); R[0::2] = Q + (nx - Q) * e; R[1::2] = Q + (nx - Q) * (1 - e); own = np.stack([np.arange(k), (np.arange(k) + 1) % k], 1).ravel()
+        inn = lambda A, by: A + (c - A) * np.minimum(.55, by / np.maximum(np.linalg.norm(c - A, axis=1, keepdims=True), 1e-3)); t1, t2 = r.uniform(-.10, .10, 2); out = r.uniform(.05, .17); face = lambda A, o: zf(A[:, 1]) + o + (A[:, 0] - c[0]) * t1 + (A[:, 1] - c[1]) * t2
+        A0, A1, A2 = Q[own], inn(R, .030), inn(R, r.uniform(.075, .12)); Z = [zf(A0[:, 1]) - .11, face(A1, out * .42), face(A2, out)]; hue = rgb(tint) * r.uniform(.76, 1.16) * (1 + r.uniform(-.05, .05, 3)); m = np.clip(1.4 - c[1], 0, 1) * r.uniform(0, .45); hue = hue * (1 - m) + rgb(0x5b6644) * m; n = 2 * k; off = r.uniform(0, 9, 2)
+        p = np.concatenate([np.column_stack([A, z]) for A, z in zip((A0, A1, A2), Z)] + [[[c[0], c[1], zf(c[1]) + out + .025]]]); a = np.arange(n); b = (a + 1) % n; T = np.concatenate([np.stack([a + o, b + o, b + o + n], 1) for o in (0, n)] + [np.stack([a + o, b + o + n, a + o + n], 1) for o in (0, n)] + [np.stack([a + 2 * n, b + 2 * n, np.full(n, 3 * n)], 1)]); uv = (p[:, :2] + off) / SC['rock']
+        for s in (1, -1): g.mesh(p * [1, 1, s], T if s > 0 else T[:, ::-1], uv, 'rock', hue, vary=.0)
+        for q in range(k):  # what the missing neighbour has left open
+            a, b = Q[q], nx[q]; o = np.array([b[1] - a[1], a[0] - b[0]]); o = o / max(np.linalg.norm(o), 1e-6); w = (a + b) / 2 + o * .03
+            if abs(w[0]) < L / 2 and w[1] > -.5 and kept[near.query(w)[1]]: continue
+            if w[1] < -.4: continue
+            mid = []
+            for x in (a, b): key = (round(x[0], 2), round(x[1], 2)); deep.setdefault(key, (r.uniform(-.13, .06), r.uniform(.03, .14))); mid.append([x[0] + deep[key][1] * np.sign(x[0]) * (abs(x[0]) > L / 2 - .02), x[1] + deep[key][0] * abs(o[1]), 0])
+            for s in (1, -1): E = np.array([[a[0], a[1], s * (zf(a[1]) - .11)], [b[0], b[1], s * (zf(b[1]) - .11)], mid[1], mid[0]]); g.mesh(E, [[0, 2, 1], [0, 3, 2]] if s > 0 else [[0, 1, 2], [0, 2, 3]], (np.array([[0, E[0, 2]], [np.linalg.norm(b - a), E[1, 2]], [np.linalg.norm(b - a), 0], [0, 0]]) + off) / SC['rock'], 'rock', hue * .94, vary=.0)
+    return zf
+def dobei(g, a, b, y, r, h=1.42, whole=True, fall=0, tint=0xe9e2d2):
+    """What is left of the white wall that stood on the stones, from a to b along x: clay over bamboo, holes to shoot through, a cap of tiles where the rain has not got in yet. `fall`: the end (-1 or 1) at which it breaks off."""
+    if whole:
+        L, c = b - a, (a + b) / 2; g.box(L, h, .30, (c, y, 0), 'plaster', tint, .014, seg=.9, wob=.006); g.box(L + .04, .12, .37, (c, y, 0), 'beam', DARK, .012); g.box(L + .04, .10, .35, (c, y + h - .12, 0), 'beam', DARK, .012); [g.box(.15, h, .36, (x, y, 0), 'beam', DARK, .012) for x in (a + .02, b - .02)]
+        n = max(1, int(L / 1.25))
+        for i in range(n):
+            x = a + (i + .5) * L / n
+            if i % 3 == 0: g.box(.27, .47, .325, (x, y + .50, 0), 'plaster', rgb(tint) * .92, .02); g.box(.13, .33, .335, (x, y + .57, 0), 'beam', 0x0b0a10, .004)
+            elif i % 3 == 1: g.lathe([(0, .163), (.17, .163), (.17, -.163), (0, -.163)], (x, y + .74, 0), 14, 'plaster', rgb(tint) * .92, rot=rx(np.pi / 2)); g.lathe([(0, .170), (.10, .170), (.10, -.170), (0, -.170)], (x, y + .74, 0), 12, 'beam', 0x0b0a10, rot=rx(np.pi / 2))
+            else:
+                for q, o, col in ((.24, .162, rgb(tint) * .92), (.15, .168, rgb(0x0b0a10))):
+                    for s in (1, -1): t = np.array([[x - q, y + .72 - q * .62, s * o], [x + q, y + .72 - q * .62, s * o], [x, y + .72 + q * .95, s * o]]); g.mesh(t, [[0, 1, 2]] if s > 0 else [[1, 0, 2]], t[:, :2], 'plaster' if q > .2 else 'beam', col)
+        m = g.at(c, 0, 0); m.__enter__(); roof(g, L, .30, y + h, .36, .12, .36, .15, .0, 0x3d4350, .26, rafters=False, thick=.07); m.__exit__()
+    else:
+        n = max(3, int((b - a) / .17)); x = np.linspace(a, b, n + 1); k = np.linspace(1, 0, n + 1) if fall > 0 else np.linspace(0, 1, n + 1); H = np.clip(h * (k ** .8) * 1.05 + r.uniform(-.16, .10, n + 1), .07, h); H[-1 if fall < 0 else 0] = h; rows = np.array([0, .45, 1.])
+        for s in (1, -1): Vv = np.stack([np.broadcast_to(x, (3, n + 1)), y + rows[:, None] * H, np.full((3, n + 1), s * .15)], -1); g.grid(Vv, Vv[..., :2] / SC['plaster'], 'plaster', tint, flip=s < 0)
+        Vv = np.stack([np.stack([x, y + H, np.full(n + 1, .15)], -1), np.stack([x, y + H + r.uniform(-.03, .06, n + 1), np.zeros(n + 1)], -1), np.stack([x, y + H, np.full(n + 1, -.15)], -1)]); g.grid(Vv, None, 'dirt', 0x9a7654)
+        for i in range(1, n, 2):  # the bamboo that held the clay
+            if k[i] < .95: g.beam([x[i], y + H[i] - .05, 0], [x[i] + r.uniform(-.04, .04), y + H[i] + r.uniform(.08, .26), r.uniform(-.03, .03)], .022, .022, 'barrel', 0xb09a62, .003)
+def ivy(g, c, R, n, r, z, tint=0x8a2a20, tip=0xd8552c):
+    """Japanese ivy in its autumn red, flat against a wall at height c[1]; z(y) is where the face is."""
+    a, q = r.uniform(0, TAU, n), np.sqrt(r.uniform(0, 1, n)); x = c[0] + np.cos(a) * q * R * .62; y = c[1] + np.sin(a) * q * R; s = np.sign(c[2]); P = np.stack([x, y, s * (np.array([z(v) for v in y]) + .17 + r.uniform(0, .07, n))], 1); N = nrm(np.stack([r.normal(size=n) * .35, .25 + r.normal(size=n) * .25, np.full(n, s)], 1)); k = np.clip((y - c[1]) / R * .5 + .5 + r.uniform(-.2, .2, n), 0, 1)[:, None]
+    keep = y > .05; cards(g, P[keep], N[keep], r.uniform(.34, .60, n)[keep], 'maple', (rgb(tint) * (1 - k) + rgb(tip) * k)[keep], .9, .12)
+def ruin(g, L=9., h=3.6, seed=0, tint=0x6f747e, crown=0, red=.5):
+    """A castle wall with a bite out of it. `crown` (-1 or 1): the end that still stands to its full height, with the white wall and its tiles on it."""
+    r = np.random.default_rng(abs(seed)); n = max(3, int(L / 1.1)); xs = np.linspace(-L / 2, L / 2, n)
+    if crown: w = (xs * crown / L + .5); hs = h * np.clip(.28 + 1.5 * smooth(.02, .52, w), 0, 1) + r.uniform(-.25, .25, n) * (w < .45)
+    else: hs = np.clip(h * (.55 + .5 * np.sin(np.linspace(0, 3.1, n) + r.uniform(0, 3))) + r.uniform(-.25, .25, n), .5, h)
+    top = lambda u: float(np.interp(u, xs, hs)); z = fitted(g, L, h, top, r, tint)
+    if crown:
+        flat = lambda u: crown * u; e, i = L / 2 - .15, L * .10; y = h - .10; g.box(e - i + .5, .22, 1.02, (crown * (e + i) / 2, y - .12, 0), 'rock', rgb(tint) * 1.05, .05, wob=.03, seg=.7); a, b = i + 1.5, e - .1; lo, hi = sorted((flat(a), flat(b))); dobei(g, lo, hi, y + .08, r); lo, hi = sorted((flat(i - .1), flat(a - .02))); dobei(g, lo, hi, y + .08, r, whole=False, fall=-crown)
+    for _ in range(int(L * .9)): u = r.uniform(-L / 2, L / 2); k = r.uniform(.22, .5); g.rock((k * 1.3, k, k), (u, top(u) + .02, r.uniform(-.25, .25)), int(r.integers(1e6)), tint=rgb(tint) * r.uniform(.8, 1.1), sub=1)
+    for i in range(int(L * .9)):
+        s = r.choice([-1, 1]); at = (r.uniform(-L / 2, L / 2), 0, s * (z(0) + r.uniform(.15, 1.3)))
+        if i % 3: g.rock((r.uniform(.4, 1.1), r.uniform(.3, .7), r.uniform(.4, 1.)), at, int(r.integers(1e6)), tint=rgb(tint) * r.uniform(.85, 1.1), sub=2)
+        else: g.box(r.uniform(.6, .95), r.uniform(.38, .6), r.uniform(.45, .7), (at[0], -.16, at[2]), 'rock', rgb(tint) * r.uniform(.85, 1.1), .07, rot=ry(r.uniform(0, 3)) @ rz(r.uniform(-.35, .35)), wob=.04, seg=.7)
+    U = r.uniform(-L / 2 + .3, L / 2 - .3, int(L * .8)); cards(g, np.array([[u, top(u) - .02, r.uniform(-.3, .3)] for u in U]), nrm(r.normal(size=(len(U), 3)) * .25 + [0, 1, 0]), r.uniform(.4, .7, len(U)), 'tuft', 0xa8904a, .9, .5, [0, 1, 0], base=True)
+    for s in (1, -1):
+        if r.uniform() < red: u = r.uniform(-L * .3, L * .3); R = min(1.6, top(u) * .45); ivy(g, (u, max(.6, top(u) * r.uniform(.45, .8)), s), R, int(26 * R), r, z)
 def busstop(g):
     """Four posts, a tin roof, one bench, one light."""
     for x in (-1.3, 1.3): [g.box(.11, 2.5 - (z < 0) * .25, .11, (x, 0, z), 'beam', 0x5a4030, .012) for z in (-.65, .65)]

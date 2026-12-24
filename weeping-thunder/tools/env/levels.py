@@ -325,12 +325,12 @@ def l4():
         with g.at(np.sin(a) * 13.4, G(np.sin(a) * 13.4, -52 + np.cos(a) * 13.4), -52 + np.cos(a) * 13.4, a): ruin(g, r.uniform(6, 9), r.uniform(1.8, 4.2), int(a * 100))
     with g.at(0, 3.40, -65.6): steps(g, 5.4, 3.62 / 20, .38, 20, 0x7a7e88)
     for sx in (-1, 1):
-        with g.at(sx * 11.5, G(sx * 9, -76) - .3, -72.8, 0): ruin(g, 16, 5.4, 60 + sx)
+        with g.at(sx * 11.5, G(sx * 9, -76) - .3, -72.8, 0): ruin(g, 16, 5.4, 60 + sx, crown=-sx, red=1)
         for z in (-66.4, -73.8):
             with g.at(sx * 3.7, G(sx * 4.4, z), z): toro(g, 2.0, lit=z < -70, tint=0x6f747e)
     # upper court: what is left of the keep
-    for a, L_, H_ in ((.9, 8, 3), (1.6, 9, 5), (2.35, 8, 6.4), (3.95, 8, 6.8), (4.7, 9, 4.4), (5.4, 7, 2.6)):
-        with g.at(np.sin(a) * 15, 6.8, -88 + np.cos(a) * 14.6, a): ruin(g, L_, H_, int(a * 90))
+    for a, L_, H_, cr in ((.9, 8, 3, 0), (1.6, 9, 5, 0), (2.35, 9, 6.0, -1), (3.95, 9, 6.2, 1), (4.7, 9, 4.4, 0), (5.4, 7, 2.6, 0)):
+        with g.at(np.sin(a) * 15, 6.8, -88 + np.cos(a) * 14.6, a): ruin(g, L_, H_, int(a * 90), crown=cr)
     for i, (x, z, hh, t) in enumerate([(-8, -80, 6, .05), (8.6, -83, 4.6, -.12), (-9.4, -92, 7.4, .02), (9, -96, 6.6, -.04)]): g.box(.5, hh, .5, (x, 6.7, z), 'beam', 0x4a3a34, .035, rot=rz(t))
     m = g.mode('over'); m.__enter__(); g.beam([-9.4, 13.6, -92], [9, 12.8, -96], .42, .5, 'beam', 0x4a3a34)
     for i in range(7): x = -9 + i * 1.5; g.beam([x, 13.4, -92.1 - i * .3], [x + r.uniform(-.6, .6), 15.6 - abs(i - 3) * .3, -95.5], .16, .2, 'beam', 0x4a3a34)

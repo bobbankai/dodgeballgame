@@ -316,7 +316,7 @@ Python needs numpy, scipy, Pillow, trimesh, embreex, shapely, mapbox_earcut and 
 | What | Command |
 |---|---|
 | Surfaces | `python tools/env/textures.py [preview.png] [names]` |
-| Foliage | `python tools/env/leaves.py` |
+| Foliage | `python tools/env/leaves.py only 2` paints one cell of the sheet anew and leaves the rest alone; without `only` the whole sheet comes out a little different |
 | Clouds | `python tools/env/clouds.py heap` or `deck`, with an optional preview (`tidy` removes crumbs and pinholes) |
 | Places | `python tools/env/levels.py l1 [l2 ...]` |
 | Clips | `python tools/anim/clips.py`; only the great Forms: `python tools/anim/arts.py`; one new clip, the rest untouched: `clips.py add <name>` |
@@ -326,6 +326,10 @@ Python needs numpy, scipy, Pillow, trimesh, embreex, shapely, mapbox_earcut and 
 | Cast | `tools/chars/all.sh [kaito ...]`: `cast.py` for each, then `solid.py`, which finds what of a body has no holes (it always has to come last) |
 | Voices | see below |
 | Lettering | `python tools/fonts.py` after new kanji or accents |
+
+**What grows** (`tools/env/kit.py`): `tree()` is the everyday one with painted leaves. An old bare one is grown by `cherry()`: a trunk in folds (`limb`), limbs that go wide before they go up (`grown`), three more orders of twigs,
+posts under the heavy limbs (`crutch`), a straw rope (`girdle`). It gives back where it would flower; the place keeps those points (`extra=dict(bloom=...)`), and `Place.bloom(u)` opens painted bunches on them, from the trunk outwards
+(`blossoms` in `paint.ts`). What drifts in the air is cut from corners, a shape for each kind (`flake` in `weather.ts`): a picture with holes would cost a phone more.
 
 **How loud** (`src/audio/audio.ts`): while somebody speaks, everything else steps back (`room`, `bedG`), most in the rain, and comes back half a second after the last word. A voice stands 9 to 13 dB above the rest; measure that after a change. Shouts
 have several takes (`k_light1`, `k_light2`): `voice('k_light')` takes one that was not the last.
@@ -341,7 +345,7 @@ the length of the voice and ties both ends to the resting pose. A recorded dance
 needs 9 GB of memory: never beside the voices.
 
 **The opening** (`tools/opening`): a film of 43.5 seconds, shot in the game itself. `shots.js` is the cut: every shot with its place in the song (160 beats a minute, nine pictures a beat, 24 a second), who stands where, what the eye does and what is written over it. `film.cjs` sets each one up in the running game and photographs
-it picture by picture (`part=1/3` side by side; about 25 minutes in all; `every=9` for a first look), `cut.sh` makes the film of it. The song is the cue `opening` in `tools/audio/score.py`. In the game `ui/film.ts` shows it between the storm and the first night, and from the title: it is fetched while the title is read, runs without sound of its own, and
+it picture by picture (`part=1/3` side by side; about 25 minutes in all; `every=9` for a first look), `cut.sh <pictures> <out.mp4>` makes the film of it (17 MB; larger looks no better). The song is the cue `opening` in `tools/audio/score.py`. In the game `ui/film.ts` shows it between the storm and the first night, and from the title: it is fetched while the title is read, runs without sound of its own, and
 the song follows it (`reel` in `audio.ts`). Nothing waits for it for more than a few seconds. There is one for wide screens and one for upright ones. **It has to be filmed again when figures or places change their looks.**
 
 **Solids** (`tools/env/geo.py`): a `lathe` profile runs from the top down to be seen from outside, from the bottom up to be
