@@ -342,7 +342,14 @@ def l4():
     with g.at(gx, gy, gz, .7): grave(g, 1.0); c = g.at(.19, .43, .205, .10, -.05, -.20); c.__enter__(); kite(g, .80); c.__exit__(); c = g.at(.0, 0, 1.0); c.__enter__(); mark(g, 'grave', 0, 0, .3, np.pi + .7); c.__exit__(); c = g.at(-.7, 0, .5); c.__enter__(); toro(g, 1.2); c.__exit__(); c = g.at(.62, .0, .35, .3); c.__enter__(); g.lathe([(0, .16), (.05, .15), (.075, .1), (.05, 0)], (0, 0, 0), 10, 'planks', 0xc8442e); g.lathe([(0, .19), (.02, .18), (.02, .15)], (0, 0, 0), 6, 'beam', DARK); c.__exit__()
     # the hilltop
     top = lv(np.array(-128.))
-    with g.at(0, float(top) - .3, -149.5): tree(g, 15, 'sakura', 0x5a2a3a, 0xc86a80, trunk=0x3a3036, spread=1.5, blobs=13, bare=True, lean=.35)
+    foot = G(0, -149.5) - .35
+    with g.at(0, foot, -149.5):
+        ground = lambda x, z: G(x, -149.5 + z) - foot; posts = []
+        def prop(p, r_, d):
+            if len(posts) < 3 and (p[2] < 1 or abs(p[0]) > 5.5) and p[1] > 2.4: posts.append((p, r_, d))
+        E, T_, R_ = cherry(g, 16.5, prop=prop, ground=ground); girdle(g, T_, R_)
+        for p, r_, d in posts: crutch(g, p, r_, d, ground)
+        bloom = np.round(E + [0, foot, -149.5], 2)
     for a in np.linspace(.4, TAU - .4, 14):
         x, z = np.sin(a) * 17.4, -128 + np.cos(a) * 17.4
         if abs(x) < 4 and z > -128: continue
@@ -350,13 +357,13 @@ def l4():
     for i in range(40): a, R = r.uniform(0, TAU), r.uniform(15.6, 22); x, z = np.sin(a) * R, -128 + np.cos(a) * R; c = g.at(x, G(x, z), z); c.__enter__(); planted_sword(g, r.uniform(.05, .4), 1.7, 0x3a3f52, [0x9a2a2a, None, None][i % 3]); c.__exit__()
     for p in scatter(60, (-80, -160, 80, 20), 11, lambda x, z: seg_d(np.array(x), np.array(z), road)[0] > 14, 3): g.rock((r.uniform(1, 5), r.uniform(.8, 3), r.uniform(1, 4)), (p[0], G(*p) - .2, p[1]), tint=0x6a6e7a)
     for p in scatter(20, (-60, -150, 60, 10), 12, lambda x, z: seg_d(np.array(x), np.array(z), road)[0] > 20, 6):
-        with g.at(p[0], G(*p) - .2, p[1]): tree(g, r.uniform(6, 9), 'broad', 0x3a3a34, 0x6a6a50, trunk=0x3a3036, blobs=4, bare=True)
+        with g.at(p[0], G(*p) - .2, p[1]): cherry(g, r.uniform(6, 9), wide=3, up=2, n2=4, n3=3, n4=0, ground=lambda x, z, p=p: G(p[0] + x, p[1] + z) - G(*p) + .2)
     with g.at(-2.4, G(-2.4, 7), 7, .3): doll_post(g); mark(g, 'doll0', 1.4, 0, .4)
     with g.at(4.6, 6.95, -78.4, -.8): doll_post(g); mark(g, 'doll1', -.6, 0, 1.)
     with g.at(3.4, G(3.4, -112), -112, -.6): doll_post(g); mark(g, 'doll2', -1.2, 0, .7)
     mark(g, 'start', 0, 0, 10, np.pi); mark(g, 'f1', 0, 0, -14, np.pi, r=10); mark(g, 'gate', 2.4, 0, -36, np.pi); mark(g, 'f2', 0, 0, -52, np.pi, r=10.5); mark(g, 'stairs', 0, 0, -64.6, np.pi); mark(g, 'f3', 0, 0, -88, np.pi, r=11.5); mark(g, 'boss', 0, 0, -128, np.pi, r=15); mark(g, 'tree', 0, 0, -141.5, 0)
     mask = lambda X, Z: (Z < 13) & (Z > -145) & ((seg_d(X, Z, road)[0] < np.where((Z < -63) & (Z > -75), 2.5, 5.5)) | (np.hypot(X, Z + 14) < 10.5) | (np.hypot(X, Z + 52) < 11) | (np.hypot(X, Z + 88) < 11.8) | (np.hypot(X, Z + 128) < 15.8) | (np.hypot(X - gx, Z - gz) < 4))
-    finish(g, OUT + 'l4.bin', T, walk=walkgrid((-19, -147, 19, 15), .25, seeds=[(0, 10)], mask=mask), extra=dict(steps='step_grass', ground=dict(layers=['grass', 'paving', 'dirt', 'gravel'], tints=[0x5a6a3c, 0x767a84, 0x6a5a48, 0x6a6c74], scales=[3, 3.4, 3, 2.6], base='dirt', baseTint=0x5a4c40), grass=dict(root=0x3a4a28, tip=0xc0b468, h=.62, count=90000, radius=24)))
+    finish(g, OUT + 'l4.bin', T, walk=walkgrid((-19, -147, 19, 15), .25, seeds=[(0, 10)], mask=mask), extra=dict(steps='step_grass', bloom=bloom.reshape(-1).tolist(), ground=dict(layers=['grass', 'paving', 'dirt', 'gravel'], tints=[0x5a6a3c, 0x767a84, 0x6a5a48, 0x6a6c74], scales=[3, 3.4, 3, 2.6], base='dirt', baseTint=0x5a4c40), grass=dict(root=0x3a4a28, tip=0xc0b468, h=.62, count=90000, radius=24)))
 
 
 def l5():

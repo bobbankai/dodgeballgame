@@ -117,6 +117,22 @@ export function leafMaterial() {
   })();
   m.mrtNode = auxOf(ID.foliage, output.a); return m;
 }
+/** Flowers on a tree that has had none for years: painted clusters at the points `P`, each of which knows its middle, which way it looks and when its turn comes (those next to the trunk
+ *  first). `open` goes from 0, none, to 1, all; whatever opens shines for a moment, as if light had got into it. */
+export function blossoms(P: number[], open: any, k = 1) {
+  const all = P.length / 3, n = Math.round(all * 4 * k), A = new Float32Array(n * 4), W = new Float32Array(n * 4), m0 = [0, 1, 2].map(a => { let s = 0; for (let i = a; i < P.length; i += 3) s += P[i]; return s / all; }); let s = 77; const r = () => (s = s * 16807 % 2147483647) / 2147483647, j = (a: number) => (r() - .5) * a;
+  for (let i = 0; i < n; i++) { const q = Math.floor(i * all / n) % all * 3, x = P[q] - m0[0], y = P[q + 1] - m0[1] + 2.5, z = P[q + 2] - m0[2], far = Math.hypot(x, y, z) || 1; A.set([P[q] + j(.62), P[q + 1] + j(.62), P[q + 2] + j(.62), .34 + r() * .34], i * 4); W.set([x / far + j(1.1), y / far + .3 + j(1.1), z / far + j(1.1), Math.min(1, far / 11 * .72 + r() * .28)], i * 4); }
+  const b = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = b.index; g.setAttribute('position', b.getAttribute('position')); g.setAttribute('uv', b.getAttribute('uv')); g.setAttribute('spot', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('way', new THREE.InstancedBufferAttribute(W, 4)); g.instanceCount = n;
+  const m: any = new THREE.MeshBasicNodeMaterial(); m.name = 'bloom'; m.side = THREE.DoubleSide; m.alphaToCoverage = true; const at = attribute('spot', 'vec4'), way = attribute('way', 'vec4'), u = saturate(open.mul(1.26).sub(way.w).div(.24)), size = u.mul(u).mul(float(3).sub(u.mul(2))).mul(sin(u.mul(Math.PI)).mul(.18).add(1)), N0 = normalize(way.xyz), h = way.w.mul(91.7), /* a bunch is round: it never shows its edge */ F = normalize(N0.add(normalize(U.camPos.sub(at.xyz)).mul(1.15))), X = normalize(cross(F, vec3(sin(h), sin(h.mul(1.7).add(2)), sin(h.mul(2.3).add(1))))), Y = cross(F, X);
+  const wp = at.xyz.add(windAt(at.xyz, float(.20))).add(X.mul(positionLocal.x).add(Y.mul(positionLocal.y)).mul(at.w).mul(size)); m.positionNode = wp; const vN = varying(N0), vu = varying(u), vh = varying(fract(h)), /* one of four bunches */ vq = varying(floor(fract(vec2(h.mul(3.7), h.mul(7.3))).mul(1.999))), air = varying(airAt(wp, U.camPos));
+  const q = uv().mul(.97).add(.015), T = vec2(q.x.add(vq.x).mul(.5).add(2).div(4), float(1).sub(q.y).add(vq.y).mul(.5).div(3)), t = texture(leaves, T), lod = max(0, log2(length(fwidth(T.mul(vec2(2048, 1536)))).max(1e-4))), a = t.a.mul(lod.mul(.2).add(1)); m.maskNode = a.greaterThan(inSight(positionWorld, .30, .4).mul(1.3).add(.30));
+  m.colorNode = Fn(() => {
+    const V = normalize(cameraPosition.sub(positionWorld)).toVar(), L = U.sunDir, drawn = lin(t.rgb).toVar(), val = dot(drawn, vec3(.3, .59, .11)).toVar(), N = normalize(vN.add(vec3(val.sub(.4).mul(.7)))).toVar(), base = mix(drawn, vec3(1, .90, .93), .42).mul(vh.mul(.18).add(.91)).toVar(), sunE = U.sunCol.mul(U.sunPow).toVar();
+    const lit = smoothstep(.34, .80, dot(N, L).mul(.5).add(.5)), back = pow(saturate(dot(V, L.negate()).mul(.6).add(.45)), 2.2); const col = base.mul(ambient(N).mul(val.mul(.5).add(.72)).add(sunE.mul(lit).mul(.85)).add(sunE.mul(vec3(1.1, .78, .74)).mul(back).mul(.26))).toVar(); // the sun comes through them
+    col.addAssign(drawn.mul(vec3(1, .66, .40)).mul(vu.mul(float(1).sub(vu)).mul(4))); return vec4(sane(min(mix(col, air.rgb, air.a), vec3(1.5))), saturate(a.sub(.46).div(max(fwidth(a), .05)).add(.5)));
+  })();
+  m.mrtNode = auxOf(ID.foliage, output.a); const mesh = new THREE.Mesh(g, m); mesh.name = 'bloom'; mesh.frustumCulled = false; return mesh;
+}
 export type Ground = { layers: string[]; tints: number[]; scales?: number[]; base?: string; baseTint?: number };
 /** Four things can lie on the ground; the taller stones of each push through first. */
 export function groundMaterial(g: Ground) {

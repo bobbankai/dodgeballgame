@@ -1,4 +1,5 @@
-"""Painted foliage cards: clusters of leaves, each a few strokes, dark behind and light in front. -> public/env/leaves.webp"""
+"""Painted foliage cards: clusters of leaves, each a few strokes, dark behind and light in front. -> public/env/leaves.webp
+`leaves.py only 2` paints one cell anew and leaves the others on the sheet as they are (a whole new sheet comes out a little different everywhere)."""
 import sys, os
 import numpy as np
 from PIL import Image, ImageDraw
@@ -93,12 +94,31 @@ def tuft():
         d.polygon(P + Q[::-1], fill=g(.30 + .6 * k))
     return im
 cells = [cluster(broad, 120, .40, .26, 1.), cluster(momiji, 150, .41, .26, 1.), cluster(sakura, 330, .42, .1, 1.), bough(), cluster(bamboo, 80, .34), hydrangea(), lily(), tuft(), fit(fern(), .84), fit(wild(), .86), bough(1, 11), fit(susuki(), .84)]
+PETAL = [(0, 0), (.30, .30), (.62, .46), (.90, .36), (1.0, .16), (.88, 0), (1.0, -.16), (.90, -.36), (.62, -.46), (.30, -.30)]
+def posies(seed=11):
+    """Cherry blossom: four little bunches, no two alike, as they sit along a twig: petals with a nick in them, dark pink behind, nearly white in front, and buds still shut at the edge."""
+    q = np.random.default_rng(seed); im = Image.new('RGBA', (S, S)); d = ImageDraw.Draw(im); H = S // 2; at = lambda v, w=1.: tuple(int(255 * min(1, x)) for x in np.array([.80, .50, .62]) * (1 - v) + np.array([1.02, .95, .97]) * v * w) + (255,)
+    for b in range(4):
+        o = np.array([H * (b % 2 + .5), H * (b // 2 + .5)]); tilt = q.uniform(0, T); squash = q.uniform(.66, .92); n = 27
+        def spot(k): a = q.uniform(0, T); p = np.array([np.cos(a), np.sin(a) * squash]) * H * .33 * (1.10 - .45 * k) * np.sqrt(q.uniform(.04, 1)); return o + [p[0] * np.cos(tilt) - p[1] * np.sin(tilt), p[0] * np.sin(tilt) + p[1] * np.cos(tilt)]
+        for i in range(7):
+            a = q.uniform(0, T); e = o + np.array([np.cos(a), np.sin(a)]) * H * q.uniform(.35, .43); s = o + np.array([np.cos(a + .2), np.sin(a + .2)]) * H * .2; d.line([tuple(s), tuple(e)], fill=(120, 92, 70, 255), width=5); poly(d, e - np.array([np.cos(a), np.sin(a)]) * 10, a, 34, 26, LEAF, at(.10 + .2 * q.uniform()))
+        for i in range(n):
+            k = i / (n - 1); c = spot(k); R = q.uniform(40, 54); a0 = q.uniform(0, T); lit = .5 - .5 * (c - o)[1] / (H * .4); v = np.clip(.10 + .62 * k + .30 * lit, 0, 1)
+            for j in range(5): poly(d, c, a0 + j * T / 5, R * q.uniform(.92, 1.06), R * .96, PETAL, at(np.clip(v + q.normal() * .05, 0, 1)))
+            for j in range(5): a = a0 + (j + .5) * T / 5; d.line([tuple(c), (c[0] + np.cos(a) * R * .34, c[1] + np.sin(a) * R * .34)], fill=(206, 84, 122, 255), width=4)
+            d.ellipse([c[0] - R * .13, c[1] - R * .13, c[0] + R * .13, c[1] + R * .13], fill=(226, 150, 120, 255))
+    return im
+cells[2] = posies()  # (the old bunch is still painted above, so that everything after it gets the same chances)
 def bleed(im):
     a = np.asarray(im.resize((512, 512), Image.LANCZOS)).astype(np.float32); w = a[..., 3:] / 255; c = a[..., :3] * w; cur, cw = c.copy(), w.copy()
     for k in (2, 6, 20, 60):
         fc = np.stack([gaussian_filter(c[..., q], k) for q in range(3)], -1); fw = gaussian_filter(w[..., 0], k)[..., None]; m = cw < .02; cur = np.where(m, fc, cur); cw = np.where(m, fw, cw)
     return Image.fromarray(np.clip(cur / np.maximum(cw, 1e-4), 0, 255).astype(np.uint8)), Image.fromarray(a[..., 3].astype(np.uint8))
-A = Image.new('RGB', (2048, 1536)); M = Image.new('L', (2048, 1536))
-for i, c in enumerate(cells): x, m = bleed(c); A.paste(x, (512 * (i % 4), 512 * (i // 4))); M.paste(m, (512 * (i % 4), 512 * (i // 4)))
-A.save(OUT, quality=88, method=6); M.save(OUT.replace('.webp', '_a.webp'), quality=88, method=6); print(os.path.getsize(OUT) // 1024, 'KB')
-if len(sys.argv) > 1: b = Image.new('RGB', A.size, (90, 100, 130)); b.paste(A, (0, 0), M); b.resize((1600, 1200)).save(sys.argv[1])
+ONLY = [int(x) for x in sys.argv[2:]] if sys.argv[1:2] == ['only'] else None; AO = OUT.replace('.webp', '_a.webp')
+A, M = (Image.open(OUT).convert('RGB'), Image.open(AO).convert('L')) if ONLY else (Image.new('RGB', (2048, 1536)), Image.new('L', (2048, 1536)))
+for i, c in enumerate(cells):
+    if ONLY and i not in ONLY: continue
+    x, m = bleed(c); A.paste(x, (512 * (i % 4), 512 * (i // 4))); M.paste(m, (512 * (i % 4), 512 * (i // 4)))
+Q = 97 if ONLY else 88; A.save(OUT, quality=Q, method=6); M.save(AO, quality=Q, method=6); print(os.path.getsize(OUT) // 1024, 'KB')
+if len(sys.argv) > 1 and not ONLY: b = Image.new('RGB', A.size, (90, 100, 130)); b.paste(A, (0, 0), M); b.resize((1600, 1200)).save(sys.argv[1])

@@ -46,6 +46,51 @@ def tree(g, h=6., cell='broad', tint=0x3f6b2c, tip=0x9cc04a, trunk=0x5b4638, spr
     return ends
 
 
+def limb(g, P, R, n=8, layer='bark', tint=0x3a3036, flute=0., twist=.3, ribs=5, rough=0., sway=0., uvk=1.):
+    """Something grown: a tube along a curve, its skin in folds that turn about it as they climb."""
+    P, R = np.asarray(P, float), np.asarray(R, float); m = len(P); D = nrm(np.gradient(P, axis=0)); x = nrm(np.cross(D[0], [.3, .1, 1.])); X = []
+    for q in range(m): x = nrm(x - D[q] * (x @ D[q])); X.append(x)
+    X = np.array(X); Y = np.cross(D, X); th = np.linspace(0, TAU, n + 1); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); r = R[:, None] * np.ones((1, n + 1)); e = g.r.uniform(0, 50, 3)
+    if flute: r = r * (1 + flute * (np.abs(np.sin((th[None] + twist * L[:, None]) * ribs / 2)) * 1.5 - .95))
+    if rough: r = r * (1 + rough * NZ(np.stack(np.broadcast_arrays(np.cos(th)[None], np.sin(th)[None], L[:, None] * .7), -1) * 1.4 + e, 1., 2))
+    V = P[:, None] + r[..., None] * (np.cos(th)[None, :, None] * X[:, None] + np.sin(th)[None, :, None] * Y[:, None]); uv = np.stack(np.broadcast_arrays(th[None] * R.mean(), L[:, None]), -1) / SC[layer] * uvk; sw = np.repeat(np.broadcast_to(np.interp(np.linspace(0, 1, m), np.linspace(0, 1, np.size(sway)), np.atleast_1d(sway)), (m,)), n + 1)
+    return g.grid(V, uv, layer, tint, sway=sw, flip=True)
+def grown(r, p, d, L, k, wander, lift, low=-1e9):
+    """The way a branch goes: every step a little off the last one, and `lift` along its length towards the light or the ground. Never below `low`."""
+    P, d, b = [np.asarray(p, float)], nrm(np.asarray(d, float)), np.zeros(3)
+    for i in range(k): b = b * .55 + r.normal(size=3) * wander; d = nrm(d + b + [0, np.interp((i + .5) / k, [0, .5, 1], lift), 0]); d = nrm(d * [1, 0, 1] + [0, .10 + abs(d[1]) * .5, 0]) if P[-1][1] + d[1] * L * 2 / k < low else d; P.append(P[-1] + d * L / k)
+    return np.array(P)
+def cherry(g, h=15., trunk=0x3a3036, wide=6, up=3, n2=7, n3=5, n4=3, lean=(.10, 0, .16), prop=None, ground=None):
+    """A very old cherry: a short trunk in folds, limbs that go wide before they go up, twigs like lace against the sky, and posts where a limb has grown too heavy for it. Gives the places where it would flower."""
+    r = g.r; big = n4 > 0; ends = []; k = 12 if big else 6; tip = lambda R, t, e: R * (1 - t) ** .8 + e; T = grown(r, [0, -.5, 0], [lean[0], 1, lean[2]], h * .30 + .5, k, .06, [0, 0, 0]); tu = np.linspace(0, 1, k + 1); R = np.interp(tu, [0, .10, .24, .6, 1], [.096, .070, .054, .045, .040]) * h; limb(g, T, R, 20 if big else 9, 'bark', trunk, .15, .32, 6, .12 if big else .06)
+    at = lambda P, u: np.array([np.interp(u * (len(P) - 1), np.arange(len(P)), P[:, i]) for i in range(3)]); way = lambda P, u: nrm(at(P, min(1, u + .04)) - at(P, max(0, u - .04)))
+    for i in range(8 if big else 4): a = i * TAU / (8 if big else 4) + r.uniform(-.3, .3); m = 8 if big else 4; P = grown(r, [np.cos(a) * h * .040, h * .040, np.sin(a) * h * .040], [np.cos(a), -.22, np.sin(a)], h * r.uniform(.17, .30), m, .13, [-.06, -.02, -.22]); q = np.linspace(.034, .006, m + 1) * h; w = np.clip(np.linspace(0, 1, m + 1) / .40, 0, 1); P[:, 1] = P[:, 1] * (1 - w) + w * ((np.array([ground(x, z) for x, z in P[:, [0, 2]]]) if ground else 0) + q * .35 - np.linspace(0, 1, m + 1) ** 3 * h * .03); limb(g, P, q, 8 if big else 5, 'bark', trunk, .12, .5, 4, .1)
+    def off(P, u, side, spread, roll): d = way(P, u); s = nrm(np.cross(d, [0, 1., 0]) + 1e-6) * side; q = nrm(s * np.cos(roll) + np.cross(s, d) * np.sin(roll) * side); q = q if q[1] > -.35 else q * [1, -.3, 1]; return nrm(d * np.cos(spread) + q * np.sin(spread))
+    with g.mode('over'):
+        for i in range(wide + up):
+            low = i < wide; b = i * 2.39996 + r.uniform(-.25, .25); s = .56 + .40 * (i + .5) / (wide + up); k1 = 14 if big else 6; L1 = h * (r.uniform(.52, .68) if low else r.uniform(.44, .54)); P1 = grown(r, at(T, s), [np.cos(b), r.uniform(.30, .62) if low else r.uniform(1.0, 1.9), np.sin(b)], L1, k1, .085, [-.05, -.03, .11] if low else [-.02, 0, .04], h * .20); t1 = np.linspace(0, 1, k1 + 1); R1 = tip(h * (.030 if low else .026), t1, h * .0022); limb(g, P1, R1, 10 if big else 6, 'bark', trunk, .10, .5, 4, .10, [0, .02, .10])
+            if prop and low: prop(at(P1, .60), R1[int(.6 * k1)], way(P1, .60))
+            for j in range(n2):
+                u = .20 + .76 * (j + .5) / n2; k2 = 8 if big else 4; r2 = .62 * np.interp(u, t1, R1) + h * .0006; P2 = grown(r, at(P1, u), off(P1, u, 1 if j % 2 else -1, r.uniform(.60, 1.05), r.uniform(-.1, .9)), h * r.uniform(.18, .30) * (1.12 - .5 * u), k2, .10, [.01, .04, .09], h * .15); t2 = np.linspace(0, 1, k2 + 1); R2 = tip(r2, t2, h * .0012); limb(g, P2, R2, 6 if big else 4, 'bark', trunk, .06 if big else 0, .6, 4, 0, [.02, .10, .22])
+                for m in range(n3):
+                    v = .24 + .74 * (m + .5) / n3; k3 = 5 if big else 2; r3 = .50 * np.interp(v, t2, R2) + h * .0003; P3 = grown(r, at(P2, v), off(P2, v, 1 if m % 2 else -1, r.uniform(.45, .85), r.uniform(-.2, 1.1)), h * r.uniform(.09, .17), k3, .11, [.03, .05, .06], h * .13); t3 = np.linspace(0, 1, k3 + 1); R3 = tip(r3, t3, h * .0006); limb(g, P3, R3, 4 if big else 3, 'bark', trunk, sway=[.12, .3]); ends.append(at(P3, .55)); ends.append(P3[-1])
+                    for q in range(n4): w = .30 + .66 * (q + .5) / n4; P4 = grown(r, at(P3, w), off(P3, w, 1 if q % 2 else -1, r.uniform(.35, .70), r.uniform(-.3, 1.2)), h * r.uniform(.045, .085), 3, .11, [.04, .07, .05]); limb(g, P4, tip(.42 * np.interp(w, t3, R3) + h * .0002, np.linspace(0, 1, 4), h * .0003), 3, 'bark', trunk, sway=[.2, .5]); ends.append(P4[-1])
+    return np.array(ends), T, R
+def crutch(g, p, r, d, foot):
+    """A forked post under a limb that is too old to hold itself, padded with straw where it touches."""
+    d = nrm(np.asarray(d, float) * [1, 0, 1]); s = np.array([d[2], 0, -d[0]]); y = p[1] - r * .9
+    for k in (-1, 1): q = p + s * k * .85; f = foot(q[0], q[2]); g.beam([q[0], f - .3, q[2]], [p[0] + s[0] * k * .10, y + .30, p[2] + s[2] * k * .10], .13, .13, 'beam', 0x6a5644, .02)
+    g.beam(p - s * .42 + [0, y - p[1] - .02, 0], p + s * .42 + [0, y - p[1] - .02, 0], .12, .12, 'beam', 0x6a5644, .02); g.tube([p - d * .22, p, p + d * .22], [r * 1.25, r * 1.35, r * 1.25], 9, 'thatch', ROPE, 2)
+def girdle(g, T, R, y=1.9, r=.09, n=7, tint=ROPE):
+    """A straw rope round an old tree that somebody once thought holy, with paper in it; it hangs lower on one side by now."""
+    i = np.argmin(np.abs(T[:, 1] - y)); c = np.array([np.interp(y, T[:, 1], T[:, 0]), y, np.interp(y, T[:, 1], T[:, 2])]); Q = float(np.interp(y, T[:, 1], R)) * 1.10; t = np.linspace(0, TAU, 41); C = np.stack([c[0] + np.cos(t) * Q, y + np.sin(t + .6) * .16, c[2] + np.sin(t) * Q], 1); O = np.stack([np.cos(t), 0 * t, np.sin(t)], 1)
+    for s in range(3): a = t * 14 + s * TAU / 3; g.tube(C + O * (np.cos(a) * r * .55)[:, None] + np.array([0, 1., 0]) * (np.sin(a) * r * .55)[:, None], r * .62, 6, 'thatch', tint, 1)
+    for j in range(n):
+        a = j * TAU / n + .2; o = np.array([np.cos(a), 0, np.sin(a)]); s = np.array([-o[2], 0, o[0]]); b = c + o * (Q + r * .9) + [0, np.sin(a + .6) * .16, 0]; V = []
+        for k in range(5): dx = .07 if k % 2 else -.02; q = b - np.array([0, .04 + k * .12, 0]) + o * .02 * (-1) ** k; V.append([q + s * (dx - .07), q + s * (dx + .07) + [0, .03, 0]])
+        g.grid(np.array(V), None, 'plaster', 0xe9e4da, two=True, sway=np.repeat(np.linspace(.1, .9, 5), 2))
+
+
 def cedar(g, h=13., tint=0x1f4038, tip=0x4c7a54, dens=1., low=.16):
     """Tiers of drooping boughs. Each is a bent strip with a raised spine, dark by the trunk and light at its fingertips."""
     r = g.r; R = h * .021 + .06; kx, kz = r.normal(size=2) * h * .012; axis = lambda y: np.array([kx * (y / h) ** 2, y, kz * (y / h) ** 2]); g.tube([[0, -.25, 0], axis(h * .3), axis(h * .7), axis(h * .97)], [R * 1.55, R, R * .55, .02], 9, 'bark', 0x5a3e33, 4)
