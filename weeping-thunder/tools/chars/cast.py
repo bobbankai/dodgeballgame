@@ -110,7 +110,7 @@ def swordsman(c, coat, sleeve, lapel, suit, hak, obi, wrap, shoes, scarf=None, s
     T.hakama('hak', hak, hem=.36, puff=.062, ao=.92); T.limb_wrap('wrap_leg', wrap, None, .085, .39, off=.008); T.limb_wrap('wrap_arm', wrap, None, .35, .97, off=.007, arm=True)
     T.ring_band('obi', obi, T.hip[1] + .015 * k, T.hip[1] + .115 * k, off=obi_off)
     T.coat('coat', coat, hem=hem, off=.03, flare=.15, open=(.34, .62), cut='open', **coatkw); T.hide(); band = T.lapel('lapel', lapel, width=.036, lift=.005)
-    if scarf is not None: R, C = T.last['G'].shape[:2]; a = (R - 2) / (2 * R + len(range(1, C - 1, 2)) - 1); u = band.uv[band.tris, 0].mean(1); band.tris = band.tris[(u < a) | (u > 1 - a)]  # beneath a scarf the band round the neck only pokes through
+    if scarf is not None: q = band.pos[band.tris].mean(1); band.tris = band.tris[(q[:, 1] < T.neck[1] - .024 * k) & (q[:, 2] > T.cz)]  # beneath a scarf the band round the neck only pokes through
     T.sleeves('sleeve', sleeve, x0=-.02, x1=.70, drop=(.08, .20), off=.020, width=(.012, .040))
     if sash: T.strips('rib', sash, 'hips', [(.10 * k, T.hip[1] + .06 * k, T.cz + .13 * k), (.125 * k, T.hip[1] + .05 * k, T.cz + .10 * k)], [(.12, -1, .22), (.25, -1, .1)], .42, .055, taper=.25)
     if scarf is not None: T.scarf('scarf', scarf, scarf_t if scarf_t is not None else scarf)
