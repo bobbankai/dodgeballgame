@@ -10,9 +10,9 @@ export const MASK: Record<MaskName, Float32Array> = {
   full: mk(() => 1), upper: mk((b) => (/Leg|foot|toes|hips/.test(b) ? 0 : b === 'spine' ? 0.45 : b === 'chest' ? 0.8 : 1)), arms: mk((b) => (isArm(b, 'L') || isArm(b, 'R') ? 1 : 0)), armL: mk((b) => (isArm(b, 'L') ? 1 : 0)), armR: mk((b) => (isArm(b, 'R') ? 1 : 0)),
   head: mk((b) => (b === 'neck' || b === 'head' ? 1 : 0)), trunk: mk((b) => (/spine|hest|neck|head/.test(b) ? 1 : 0)), handL: mk((b) => (/(hand|thumb|index|middle|ring|little)\d?L$/.test(b) ? 1 : 0)), handR: mk((b) => (/(hand|thumb|index|middle|ring|little)\d?R$/.test(b) ? 1 : 0)),
 };
-export interface PlayOpts { fade?: number; speed?: number; at?: number; loop?: boolean; mask?: MaskName; weight?: number; layer?: 'base' | 'over' | 'add'; /** fade out by itself when a one-shot ends (over/add layers) */ out?: number; end?: () => void }
+export interface PlayOpts { fade?: number; speed?: number; at?: number; loop?: boolean; mask?: MaskName; weight?: number; layer?: 'base' | 'over' | 'add'; /** the body travels with the clip: its path is taken out of the pose and handed over in `moved` */ root?: boolean; /** scales that travel */ go?: number; /** fade out by itself when a one-shot ends (over/add layers) */ out?: number; end?: () => void }
 export class Track {
-  t: number; w = 0; dead = false; ended = false; speed: number; loop: boolean; mask?: Float32Array; target: number; rate: number; prevT = 0; stopping = false;
+  t: number; w = 0; dead = false; ended = false; speed: number; loop: boolean; mask?: Float32Array; target: number; rate: number; prevT = 0; stopping = false; rx = NaN; rz = 0;
   constructor(public clip: Clip, public o: PlayOpts) { this.t = this.prevT = o.at ?? 0; this.speed = o.speed ?? 1; this.loop = o.loop ?? clip.loop; this.mask = o.mask && o.mask !== 'full' ? MASK[o.mask] : undefined; this.target = o.weight ?? 1; const f = o.fade ?? 0.2; this.rate = f > 0 ? 1 / f : 1e9; if (f <= 0) this.w = this.target; }
   get done() { return !this.loop && this.t >= this.clip.dur; }
   stop(fade = 0.2) { this.stopping = true; this.target = 0; this.rate = fade > 0 ? 1 / fade : 1e9; }
@@ -60,7 +60,7 @@ export class Loco {
  *  position and in speed) between the old movement and the new one is carried on top and melts away. Joints keep their
  *  momentum through every change, and no foot is ever the average of two feet. */
 export class Animator {
-  pose = new Pose(); over: Track[] = []; loco?: Loco; locoW = 1; onEvent?: (e: string) => void; private s = new Pose(); private r = new Pose(); private cur: Track | null = null; private req = -1; private has = false; private was = false;
+  pose = new Pose(); over: Track[] = []; loco?: Loco; locoW = 1; onEvent?: (e: string) => void; private s = new Pose(); private r = new Pose(); private cur: Track | null = null; private req = -1; private has = false; private was = false; /** how far a `root` clip carried the body this frame, character space, metres */ moved = { x: 0, z: 0 };
   private off = new Float32Array(NB * 3); private vel = new Float32Array(NB * 3); private po = new Float32Array(3); private pv = new Float32Array(3); private hl = 0.08; private live = false; private o0 = new Pose(); private o1 = new Pose(); private odt = 1 / 60;
   constructor(private body: Body) {}
   play(clip: Clip | string, o: PlayOpts = {}): Track { const c = typeof clip === 'string' ? LIB[clip] : clip; if (!c) throw new Error('no clip ' + clip); const t = new Track(c, o); if ((o.layer ?? 'base') === 'base') { this.cur = t; t.w = 1; this.req = o.fade ?? 0.2; } else this.over.push(t); return t; }
@@ -76,7 +76,7 @@ export class Animator {
   }
   private lift(c: Clip) { const H = this.body.hipH; return floorOf(c, this.body, (t, q) => sampleClip(c, t, q, H, false)); }
   /** the current source, `ahead` seconds from now, without moving anything */
-  private peek(P: Pose, ahead: number) { const H = this.body.hipH, t = this.cur; if (t) { sampleClip(t.clip, t.t + ahead * t.speed, P, H, t.loop); P.p.y -= this.lift(t.clip); } else if (this.loco) this.loco.peek(ahead, P, H); else P.reset().p.set(0, H, 0); }
+  private peek(P: Pose, ahead: number) { const H = this.body.hipH, t = this.cur; if (t) { sampleClip(t.clip, t.t + ahead * t.speed, P, H, t.loop); P.p.y -= this.lift(t.clip); if (t.o.root) P.p.x = P.p.z = 0; } else if (this.loco) this.loco.peek(ahead, P, H); else P.reset().p.set(0, H, 0); }
   update(dt: number) {
     const P = this.pose, S = this.s, R = this.r, H = this.body.hipH, off = this.off, vel = this.vel; if (this.cur?.stopping) { this.req = 1 / this.cur.rate; this.cur = null; }
     if (this.loco && dt > 0) { this.loco.steer(dt); if (this.loco.jump) { if (!this.cur && this.req < 0) this.req = this.loco.jump; this.loco.jump = 0; } if (this.req > 0.001 && !this.cur && this.has && this.was) this.loco.sync(this.o0, H); } this.was = !!this.cur;
@@ -89,7 +89,10 @@ export class Animator {
       }
       this.req = -1;
     }
-    if (this.cur) { this.advance(this.cur, dt); if (this.loco) this.loco.idleT += dt; const t = this.cur; sampleClip(t.clip, t.t, P, H, t.loop); P.p.y -= this.lift(t.clip); } else if (this.loco) this.loco.sample(dt, P, H); else P.reset().p.set(0, H, 0);
+    this.moved.x = this.moved.z = 0;
+    if (this.cur) {
+      const t = this.cur; if (t.o.root && t.rx !== t.rx) { sampleClip(t.clip, t.t, P, H, t.loop); t.rx = P.p.x; t.rz = P.p.z; } this.advance(t, dt); if (this.loco) this.loco.idleT += dt; sampleClip(t.clip, t.t, P, H, t.loop); P.p.y -= this.lift(t.clip); if (t.o.root) { const g = t.o.go ?? 1; this.moved.x = (P.p.x - t.rx) * g; this.moved.z = (P.p.z - t.rz) * g; t.rx = P.p.x; t.rz = P.p.z; P.p.x = P.p.z = 0; }
+    } else if (this.loco) this.loco.sample(dt, P, H); else P.reset().p.set(0, H, 0);
     if (this.live && dt > 0) {
       const y = 1.3863 / this.hl, e = Math.exp(-y * dt); let m = 0; const f = (x: Float32Array, v: Float32Array, i: number) => { const j = v[i] + x[i] * y; x[i] = e * (x[i] + j * dt); v[i] = e * (v[i] - j * y * dt); m = Math.max(m, Math.abs(x[i])); }; for (let i = 0; i < NB * 3; i++) f(off, vel, i); for (let i = 0; i < 3; i++) f(this.po, this.pv, i); if (m < 0.0004) this.live = false;
     }

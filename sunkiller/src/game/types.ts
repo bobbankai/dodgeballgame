@@ -67,7 +67,7 @@ export interface IPlayer {
 }
 export interface IGame {
   stage: Stage; fx: Fx; audio: IAudio; input: IInput; hud: IHud; title: Title; lior: Actor; blade: Blade; player: IPlayer; world: World; foes: Foe[]; cut: Cut | null; time: number; data: SaveData;
-  add<T extends Foe>(f: T): T; /** slow the world to k for `dur` real seconds */ slow(k: number, dur: number, out?: number): void; /** knock the camera: 0.2 a step nearby, 1 a blow, 3 a building */ shake(k: number, at?: THREE.Vector3): void; /** freeze both sides for a blink on impact */ stopFrames(t: number): void;
+  add<T extends Foe>(f: T): T; /** slow the world to k for `dur` real seconds */ slow(k: number, dur: number, out?: number): void; /** knock the camera: 0.2 a step nearby, 1 a blow, 3 a building */ shake(k: number, at?: THREE.Vector3): void; /** freeze both sides for a blink on impact */ stopFrames(t: number): void; /** a lamp has just been lit by hand */ onLamp?: (l: Lamp) => void;
 }
 export abstract class Foe {
   name = 'foe'; pos = new THREE.Vector3(); /** degrees of freedom the rest of the game needs to know about */ radius = 0.6; height = 1.6; hp = 10; max = 10; alive = true; targetable = true; boss = false; /** counts as defeated; the game drops it from the list once `gone` */ gone = false; yaw = 0;

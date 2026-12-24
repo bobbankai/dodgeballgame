@@ -4,13 +4,13 @@
 
 export type Speaker =
   | 'lior' | 'liorc' | 'orli' | 'orli13' | 'hesper' | 'hespery' | 'pim' | 'mother' | 'soldier' | 'oldwoman' | 'man' | 'woman'
-  | 'lure' | 'nadir' | 'whisper';
+  | 'lure' | 'nadir' | 'whisper' | 'lostw' | 'lostm' | 'losto';
 
 export type Line = [who: Speaker, text: string, direction?: string, say?: string];
 
 export const NAMES: Record<Speaker, string> = {
   lior: 'Lior', liorc: 'Lior', orli: 'Orli', orli13: 'Orli', hesper: 'Hesper', hespery: 'Gate guard', pim: 'Pim', mother: 'Mother',
-  soldier: 'Vigil', oldwoman: 'Lamplighter', man: 'Porter', woman: 'Neighbour', lure: 'Orli', nadir: 'Nadir', whisper: 'The Hush',
+  soldier: 'Vigil', oldwoman: 'Lamplighter', man: 'Porter', woman: 'Neighbour', lure: 'Orli', nadir: 'Nadir', whisper: 'The Hush', lostw: 'A lantern', lostm: 'A lantern', losto: 'A lantern',
 };
 
 export const LINES = {
@@ -239,6 +239,70 @@ export const LINES = {
   h07: ['lior', "I'm not going anywhere, Orli. I'm going everywhere.", 'radiant, gentle, smiling'],
   h08: ['orli13', 'Morning, Lior.', 'warm, soft, smiling, a girl of thirteen'],
 
+  // ── The climb: small talk ──────────────────────────────────────────────
+  p40: ['orli', "There's a bird on the wall.", 'delighted, hushed'],
+  p41: ['liorc', 'Say hello to it.', 'out of breath, smiling'],
+  p42: ['orli', 'Hello, bird.', 'polite, shy'],
+  p43: ['orli', "It didn't say anything.", 'a little hurt'],
+  p44: ['liorc', "It's shy.", 'kind, matter of fact'],
+  p45: ['orli', 'Everyone else has gone home.', 'sleepy, noticing'],
+  p46: ['liorc', "Then there's no queue.", 'cheerful, out of breath'],
+  p47: ['orli', "You're puffing.", 'teasing'],
+  p48: ['liorc', "I'm not puffing. It's windy.", 'out of breath, pretending not to be'],
+  // ── The Dark Above: on the road ────────────────────────────────────────
+  a50: ['lior', "That's the Vigil's gate. Three lamps. Light them all and it thinks it's morning.", 'quiet, working it out'],
+  a51: ['lior', 'One.', 'quiet, satisfied'],
+  a52: ['lior', 'Two.', 'quiet, tired'],
+  a53: ['lior', 'And three. Morning, gate.', 'dry, a small smile'],
+  a54: ['lior', "Mind the water, Glim. It's only cold. It's only cold.", 'reassuring himself, hushed'],
+  a55: ['lior', 'They come when the light gets thin.', 'tense, low'],
+  a56: ['lior', 'Everyone used to touch her foot, going up. For luck.', 'soft, remembering'],
+  a57: ['lior', "Something went through here. Something that didn't go round.", 'uneasy, low'],
+  a58: ['lior', "There's somebody still in there.", 'gentle, surprised'],
+  // ── Lanterns of the lost ───────────────────────────────────────────────
+  m01: ['lostw', "Tell Tam the key's under the blue pot. Tell him I'm not cross.", 'gentle, hurried, close to tears'],
+  m02: ['lostm', 'I only stepped out to look. I wanted to see it come up one more time.', 'wistful, quiet'],
+  m03: ['losto', "Take the lamp, girl. I've had eighty summers. You've had nine.", 'kind, firm, breathless'],
+  m04: ['lostw', 'He painted our ceiling blue. He got the blue all wrong. I never said.', 'fond, sad, almost laughing'],
+  m05: ['lostm', "Nineteen. We got nineteen of them to the tunnel. That's good. Isn't it?", 'exhausted, needing to hear yes'],
+  m06: ['losto', 'I was the baker. Somebody tell them to keep the starter fed.', 'dry, gentle, matter of fact'],
+  m07: ['lostw', "It had my mother's voice. I knew it wasn't. I went anyway.", 'ashamed, very quiet'],
+  m08: ['lostm', "There's light on the water, Cass. Look. It's morning.", 'full of wonder, fading'],
+  m09: ['losto', "Don't go toward the warm. That's all I've got. Don't go toward the warm.", 'urgent, frightened, old'],
+  m10: ['lostw', 'My name is Edda Marsh. I held the fourth stair. Somebody write that down.', 'proud, out of breath'],
+  m11: ['lostm', 'Is that him? The boy? Let him by. Let him by.', 'astonished, hopeful'],
+  m12: ['losto', "I was angry with you a long time, lad. I'm not now. Go on up.", 'gruff, forgiving, warm'],
+  n01: ['lior', "There you are. Go on. Somebody's waiting.", 'very gentle'],
+  n02: ['lior', "I'll tell him.", 'quiet, meaning it'],
+  n03: ['lior', "Nineteen's good. Nineteen's really good.", 'soft, choked'],
+  n04: ['lior', "I'll write it down. I promise.", 'quiet, steady'],
+  n05: ['lior', 'Go on home.', 'soft'],
+  // ── Hearthdeep: with Pim ───────────────────────────────────────────────
+  b90: ['lior', "Don't run. People who run get looked at.", 'under his breath, tense'],
+  b91: ['soldier', "You. With the scarf. Let's see that arm.", 'suspicious, sharp'],
+  b92: ['pim', 'This way, mister! I know all the ways!', 'excited, whispering loudly'],
+  b93: ['pim', 'You run funny.', 'blunt, out of breath'],
+  b94: ['lior', "So I've been told.", 'dry, out of breath'],
+  b95: ['pim', "That's where they keep the oil. It used to go all the way up to there.", 'matter of fact, pointing'],
+  b96: ['oldwoman', "You've kind eyes, love. Keep them down.", 'low, conspiratorial, warm'],
+  b97: ['lior', "Thirty days. They've got thirty days.", 'shaken, very quiet'],
+  b98: ['pim', 'Are you really him?', 'small, serious'],
+  b99: ['lior', 'Yes.', 'after a pause, ashamed'],
+  b9a: ['pim', "You're not very big.", 'considering, not unkind'],
+  // ── Down to the lake ───────────────────────────────────────────────────
+  c50: ['lior', 'Everything drains down here, in the end.', 'hoarse, tired'],
+  c51: ['lior', 'I can hear water. A lot of it.', 'listening, wary'],
+  c52: ['lior', "It's just the dark, Glim. It's only the dark.", 'reassuring, not sure'],
+  c53: ['lior', 'The lamps float. If I can light them, it has to come up.', 'thinking fast, breathless'],
+  // ── The last climb: she can hear him ───────────────────────────────────
+  d50: ['orli', 'I can hear your feet.', 'faint, pleased, far away'],
+  d51: ['lior', 'Good. Count them.', 'climbing, out of breath, warm'],
+  d52: ['orli', "That's more than four.", 'faint, worried'],
+  d53: ['lior', 'Then count to four a lot of times.', 'gentle, climbing'],
+  d54: ['lior', 'The fourth stair. Edda Marsh held this.', 'quiet, respectful'],
+  d55: ['orli', "There's a lot of them, Lior.", 'frightened, faint'],
+  d56: ['lior', "I know. I've got a lot of light.", 'steady, brave'],
+  d57: ['hesper', 'Keep climbing! We have the gate!', 'shouting over battle, fierce'],
   // ── Barks ──────────────────────────────────────────────────────────────
   x01: ['lior', 'Not yet.', 'through gritted teeth, hurt'],
   x02: ['lior', 'Burn.', 'low, fierce'],
