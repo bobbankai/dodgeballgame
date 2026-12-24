@@ -2,7 +2,7 @@
 // vocabulary at the bottom (wait, say, cutscene, fight, checkpoint); when a chapter is torn down its script simply never wakes.
 import * as THREE from 'three/webgpu';
 import { Stage, resetLook, look } from '../render/stage';
-import { silhouette } from '../render/globals';
+import { G, silhouette } from '../render/globals';
 import { Fx } from '../vfx/fx';
 import { Title } from '../cine/title';
 import { trackTitle, type Ctx } from '../cine/context';
@@ -63,7 +63,7 @@ export class Game implements IGame {
   async say(id: string, who?: Actor, gap = 0.25) { const d = this.audio.say(id, who); await this.wait(d + gap); }
   /** hand the picture to a scene, and take it back without a cut */
   async scene(id: string, c: Cut, o: { blend?: number; yaw?: number; keepHud?: boolean; skippable?: boolean } = {}) {
-    const p = this.player; this.hud.prompt(null); if (!o.keepHud) this.hud.show(false); this.hud.lock(null); const lk = p.locked; p.locked = true; p.lances.length = 0; c.skippable = o.skippable ?? true; this.cut = c.begin(); this.slows = []; this.stopT = 0; look.letterbox.value = 1;
+    const p = this.player; this.hud.prompt(null); if (!o.keepHud) this.hud.show(false); this.hud.lock(null); const lk = p.locked; p.locked = true; p.lances.length = 0; c.skippable = o.skippable ?? true; this.cut = c.begin(); G.peek.value.w = 0; this.slows = []; this.stopT = 0; look.letterbox.value = 1;
     await this.until(() => c.done); this.saves.seen(id); this.cut = null; this.hud.skip(null); this.skipK = 0; silhouette(0); p.locked = lk; p.mover.halt(); look.letterbox.value = 0; look.aperture.value = 0; this.stage.shadowRange = 15; this.rig.take(o.blend ?? 1.1, o.yaw); if (!o.keepHud) this.hud.show(true); this.lastHp = this.lastLight = -1;
   }
   /** kill everything in `make` (waves), then go on */
@@ -73,8 +73,14 @@ export class Game implements IGame {
   once(id: string) { if (this.done.has(id)) return false; this.done.add(id); return true; }
   /** where he is right now, for the save */
   run(): Run | null { const p = this.player; if (!this.world || this.cut || !p.alive || p.locked || p !== this.hero) return null; return { at: [p.pos.x, p.pos.y, p.pos.z, (p.yaw * 180) / Math.PI], hp: p.hp, light: p.light, lamps: this.world.lamps.filter((l) => l.lit).map((l) => l.id), done: [...this.done] }; }
+  /** the last place that is safe to get up from: a checkpoint, or a lamp he lit */ safe: Run | null = null;
+  private snap(): Run { const p = this.hero; return { at: [p.pos.x, p.pos.y, p.pos.z, (p.yaw * 180) / Math.PI], hp: p.max, light: p.light, lamps: this.world.lamps.filter((l) => l.lit).map((l) => l.id), done: [...this.done] }; }
+  keep() { this.safe = this.snap(); (this.hud as any).saved?.(); }
   /** a new beat of the story: written down at once */
-  check(chapter: number, point: string) { this.data.point = point; this.saves.mark({ chapter, point }); }
+  check(chapter: number, point: string) { this.safe = this.snap(); this.saves.mark({ chapter, point, run: this.safe }); (this.hud as any).saved?.(); }
+  /** everything that will be drawn is drawn once in the dark, so that nothing has to be built in the middle of a fight */
+  async warm() { const st = this.stage, un = this.fx.warm(), hide: THREE.Object3D[] = []; for (const o of this.spare) { if (o.parent) continue; o.position.set(this.stage.cam.position.x, this.stage.cam.position.y - 30, this.stage.cam.position.z); st.scene.add(o); hide.push(o); } st.tick(1 / 60); await st.render(); for (const o of hide) o.removeFromParent(); (un as any)?.(); this.fx.clear(); }
+  /** creatures waiting in the wings */ spare: THREE.Object3D[] = [];
   pause() { if (this.paused || this.asleep) return; this.paused = true; this.audio.paused(true); void this.menu.pause().then((r) => { this.paused = false; this.audio.paused(false); if (r !== 'resume') this.onQuit?.(r); }); }
   onQuit?: (r: 'restart' | 'title') => void;
   /** sweep the stage: scripts waiting on this clock never wake again */

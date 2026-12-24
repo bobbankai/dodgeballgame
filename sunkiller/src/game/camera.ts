@@ -1,6 +1,7 @@
 // The camera behind him. It follows with a little lag, keeps the thing he fights in the picture, never goes through a wall,
 // and takes over from a cutscene without a cut.
 import * as THREE from 'three/webgpu';
+import { G } from '../render/globals';
 import type { IGame, World } from './types';
 import type { Player } from './player';
 import { clamp, damp, ease, lerp, noise1, rad, wrapPi } from '../core/math';
@@ -36,7 +37,7 @@ export class Rig {
     cam.position.copy(v0); cam.up.copy(UP); v1.set(pv.x + sy * 4, pv.y - Math.tan(this.pitch) * 4 * 0.92, pv.z + cy * 4); cam.lookAt(v1);
     this.st += dt; let sx = 0, sY = 0, sr = 0; for (const s of this.shakes) { s.t += dt; const u = s.t / s.d; if (u >= 1) continue; const a = s.a * (1 - u) * (1 - u); sx += noise1(s.t * 17, 3 + s.a) * a; sY += noise1(s.t * 19, 7 + s.a) * a; sr += noise1(s.t * 13, 11) * a; } this.shakes = this.shakes.filter((s) => s.t < s.d); sx += noise1(this.st * 0.4, 1) * 0.05; sY += noise1(this.st * 0.46, 2) * 0.05; cam.rotateZ(sr * 0.022); cam.rotateY(sx * 0.03); cam.rotateX(sY * 0.03);
     if (this.from) { const F = this.from; F.t += dt; const u = ease('io', clamp(F.t / F.dur)); cam.position.lerpVectors(F.p, cam.position, u); q0.copy(cam.quaternion); cam.quaternion.slerpQuaternions(F.q, q0, u); fov = lerp(F.f, fov, u); if (u >= 1) this.from = null; cam.fov = fov; } else cam.fov = cam.fov > 90 || cam.fov < 25 ? fov : damp(cam.fov, fov, 4, dt); const asp = cam.aspect; if (asp < 0.8) cam.fov = Math.min(82, cam.fov * 1.0 + (0.8 - asp) * 40); cam.near = 0.08; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
-    g.stage.focus.set(p.pos.x + sy * 2.5, p.pos.y + 0.8, p.pos.z + cy * 2.5); void rad;
+    G.peek.value.set(p.pos.x, p.pos.y + 1.05, p.pos.z, 1); g.stage.focus.set(p.pos.x + sy * 2.5, p.pos.y + 0.8, p.pos.z + cy * 2.5); void rad;
   }
 }
 /** how far a sight line runs before the place gets in the way */

@@ -14,7 +14,7 @@ import { triNoise, noise } from '../render/noise';
 import { G } from '../render/globals';
 import { horizon } from '../render/sky';
 import { QUALITY, type Mood, type Stage } from '../render/stage';
-import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cos, dot, float, fract, hash, instanceIndex, max, mix, mod, normalize, positionGeometry, positionLocal, positionWorld, pow, saturate, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4, type N } from '../render/tsl';
+import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cos, dot, float, fract, hash, instanceIndex, max, mix, mod, normalize, positionGeometry, positionLocal, positionWorld, pow, saturate, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4, type N, length, interleavedGradientNoise, screenCoordinate } from '../render/tsl';
 import { loadGlb } from '../core/assets';
 import { Rng, clamp, rad } from '../core/math';
 import type { Lamp, Solid, Spot, Surface, World } from '../game/types';
@@ -76,12 +76,14 @@ export interface Skin {
   /** stained and darkened below this height (a drowned house). `line` = pale tide mark */ wet?: { y: number; h?: number; col?: string; k?: number; line?: number };
   /** repaint by picture: { Roof: ['#3c4a4e', 1] } turns everything whose texture name contains 'Roof' that colour, keeping its light and dark */ paint?: Record<string, [string, number]>;
   /** wash everything towards one colour, 0..1 */ wash?: [string, number]; /** multiply */ tint?: string;
-  /** brightness of the lit windows (shared uniform, so they can go out together) */ win?: N; gloss?: number; sway?: number;
+  /** brightness of the lit windows (shared uniform, so they can go out together) */ win?: N; gloss?: number; sway?: number; /** thin things that may stand between the camera and him: they dissolve instead of hiding him */ peek?: boolean;
 }
 const V3 = (h: string) => { const c = srgb(h); return vec3(c.r, c.g, c.b); };
 export const tuv = () => attribute('tuv', 'vec4') as N;
 /** how leaves, grass and cloth move: metres of sideways lean at a point, from the shared wind */
 export const sway = (P: N, k: N) => { const t = G.time, g = noise(P.xz.mul(0.018).sub(G.wind.xz.mul(t.mul(0.045)))).r, a = g.mul(1.9).sub(0.35).mul(G.wind.y.add(0.35)), f = sin(t.mul(2.3).add(P.x.mul(0.9)).add(P.z.mul(0.7))).mul(0.22).add(sin(t.mul(5.1).add(P.x.mul(2.1)).sub(P.z.mul(1.6))).mul(0.09)); return vec3(G.wind.x, 0, G.wind.z).mul(a.add(f.mul(0.8))).mul(k); };
+/** false where a fragment is in the way of the one we are watching, or right in front of the lens */
+const peeking = (): N => { const P = positionWorld, C = cameraPosition, A = G.peek.xyz.sub(C), L = length(A), d = A.div(L), q = P.sub(C), t = dot(q, d), off = length(q.sub(d.mul(t))), k = max(smoothstep(0.95, 0.35, off).mul(step(t, L.sub(0.55))), smoothstep(1.7, 0.9, length(q))).mul(G.peek.w); return interleavedGradientNoise(screenCoordinate.xy).greaterThan(k.mul(1.02)); };
 const mats = new Map<string, CelMaterial>(); let uid = 0;
 export function kitMaterial(kind: 'solid' | 'leaf', s: Skin = {}, inst = false) {
   const key = kind + inst + JSON.stringify({ ...s, win: s.win ? ((s.win as any).__id ??= ++uid) : 0 }), had = mats.get(key); if (had) return had;
@@ -99,7 +101,7 @@ export function kitMaterial(kind: 'solid' | 'leaf', s: Skin = {}, inst = false) 
     },
     emissive: kind === 'leaf' ? undefined : ({ P, N: Nw, V }) => { const lit = attribute('color', 'vec4').rgb, fr = pow(float(1).sub(saturate(dot(Nw, V))), 3), R = normalize(V.negate().sub(Nw.mul(dot(V.negate(), Nw).mul(2)))), f = noise(P.xy.mul(0.6).add(P.z.mul(0.4))).r.mul(0.7).add(0.55); return glass.mul(lit.mul(f).mul(s.win ?? 1).mul(2.6).add(horizon(R).mul(fr.mul(0.7).add(0.10)))); },
     position: kind === 'leaf' ? positionLocal.add(sway(inst ? positionWorld : positionLocal, T.w.mul(s.sway ?? 0.16))) : undefined,
-    mask: kind === 'leaf' ? pic.a.greaterThan(0.42) : undefined,
+    mask: kind === 'leaf' ? (s.peek === false ? pic.a.greaterThan(0.42) : pic.a.greaterThan(0.42).and(peeking())) : s.peek ? peeking() : undefined,
   });
   m.name = 'kit-' + kind; mats.set(key, m); return m;
 }

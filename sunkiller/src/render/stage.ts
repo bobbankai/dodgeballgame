@@ -70,7 +70,8 @@ export class Stage {
     const R = this.shadowRange, d = d1.copy(G.sunDir.value), s = this.sun, c = s.shadow.camera; if (c.right !== R) { c.left = c.bottom = -R; c.right = c.top = R; c.updateProjectionMatrix(); } const tx = (2 * R) / s.shadow.mapSize.x, x = d2.set(0, 1, 0).cross(d).normalize(), y = new THREE.Vector3().crossVectors(d, x), f = this.focus, a = f.dot(x), b = f.dot(y);
     s.target.position.copy(f).addScaledVector(x, Math.round(a / tx) * tx - a).addScaledVector(y, Math.round(b / tx) * tx - b); s.position.copy(s.target.position).addScaledVector(d, 80); s.updateMatrixWorld(); s.target.updateMatrixWorld();
   }
-  render(out: THREE.RenderTarget | null = null) { this.fitSun(); this.cam.updateMatrixWorld(); this.lights.update(this.cam.getWorldPosition(d2), this.focus, this.time); this.post.render(this.r, this.scene, this.cam, out); }
+  /** tests draw to a texture: a software driver cannot show a canvas */ offscreen = false;
+  render(out: THREE.RenderTarget | null = null) { if (!out && this.offscreen) out = this.grabT ??= new THREE.RenderTarget(this.w, this.h, { type: THREE.UnsignedByteType, depthBuffer: false }); this.fitSun(); this.cam.updateMatrixWorld(); this.lights.update(this.cam.getWorldPosition(d2), this.focus, this.time); this.post.render(this.r, this.scene, this.cam, out); }
   /** one finished frame copied to a 2D canvas (software rendering cannot screenshot a WebGPU canvas) */
   async grabCanvas() {
     const { w, h } = this; if (!this.grabT) { this.grabT = new THREE.RenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false }); } this.grabT.setSize(w, h); this.render(this.grabT);
