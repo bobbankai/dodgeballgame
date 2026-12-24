@@ -15,3 +15,9 @@ export const ALBUM: { f: string; ch: number; beat: string; id: string; t: number
   { f: 'snow', ch: 5, beat: 'umbrella', id: 'e70', t: 1.6, say: 'You\u2019re seeing it now. Look.' },
   { f: 'shower', ch: 5, beat: 'morning', id: 'f12', t: 1.6, say: 'It\u2019ll be sunny in a minute.' },
 ];
+/** Moments that only come back to him: they flash up in later scenes and before the last cut. Photographed by the same tool. */
+export const STILLS: { f: string; ch: number; beat: string; id: string; t: number }[] = [
+  { f: 'better', ch: 2, beat: 'itsuki', id: 'b07', t: .9 },
+  { f: 'glad', ch: 2, beat: 'tsubaki', id: 'b72', t: 1.0 },
+  { f: 'bye', ch: 4, beat: 'itsuki', id: 'd80', t: 1.3 },
+];

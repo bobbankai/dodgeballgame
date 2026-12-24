@@ -136,6 +136,13 @@ function hat_() {
   for (const [w, l, c, o, q] of [[.036, .215, 0xc8482c, .001, -1], [.017, .185, 0xf2dcae, .003, -1], [.036, .215, 0xc8482c, -.001, 1], [.017, .185, 0xf2dcae, -.003, 1]]) { const g = new THREE.PlaneGeometry(1, 1, 6, 16), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i) * 2 * q, t = P.getY(i) + .5, k = Math.pow(Math.sin(Math.PI * Math.pow(t, .62)), .7) * w; P.setXYZ(i, o + .012 + .022 * t + Math.abs(x) * .006, .026 + l * t * (1 - .24 * t), -.008 - .10 * t * t + x * k); } g.computeVertexNormals(); s.add(g, c, REG.cloth, { at: [.082, 0, 0], ink: .7 }); }
   return s.mesh();
 }
+/** A persimmon off somebody's own tree: squat, four soft corners, the four leaves it hung by. `green`: picked by a boy of six. It lies on y = 0. */
+export const persimmon = (cu?: CharUniforms, green = false) => alike(`kaki${green}`, cu, () => kaki_(green));
+function kaki_(green: boolean) {
+  const s = new Shape(), body = new THREE.SphereGeometry(1, 28, 20), P = body.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); const a = Math.atan2(v.z, v.x), r = Math.hypot(v.x, v.z), k = .0355 * (1 + .032 * Math.cos(a * 4) * r); P.setXYZ(i, v.x * k * 1.05, .0262 + v.y * .0262 - (v.y > 0 ? .0062 * Math.exp(-r * r * 9) : .003 * Math.exp(-r * r * 12)), v.z * k); } body.computeVertexNormals();
+  s.add(body, green ? 0x86a83c : 0xf08a24, REG.skin); for (let q = 0; q < 4; q++) { const g = new THREE.PlaneGeometry(1, 1, 6, 6), L = g.attributes.position, a0 = q * Math.PI / 2 + Math.PI / 4; for (let i = 0; i < L.count; i++) { const x = L.getX(i) * 2, t = L.getY(i) + .5, w = Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, t * .92 + .08)))) * .0125, r = .002 + t * .0245, c = Math.cos(a0), z = Math.sin(a0); L.setXYZ(i, c * r - z * x * w, .0472 - .009 * t * t + .0046 * Math.sin(t * 5.2) * t + Math.abs(x) * .0022, z * r + c * x * w); } g.computeVertexNormals(); s.add(g, q % 2 ? 0x6a7a34 : 0x7c8a3e, REG.cloth, { ink: .5 }); }
+  s.tube([[0, .044, 0], [.001, .052, .001], [.004, .059, .002]], .0021, 0x5a4022, REG.cloth, 6, 8, { ink: .4 }); return s.mesh();
+}
 /** Two children behind a paper window: only their shadows, a soft edge and a dark heart. They face +Z and stand on y = 0 once they are asked up: `userData.up(t)`, t in seconds since they heard the door. */
 export function shadows() {
   const EDGE = 0xa8602a, CORE = 0x5e2e14, G = new THREE.Group(), kid = (h: number, girl: boolean) => {
