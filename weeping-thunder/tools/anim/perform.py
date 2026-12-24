@@ -89,7 +89,7 @@ def hands(c, body, base):
     for k, sd in enumerate(('left', 'right')):
         s, h, e = pos[:, IX[sd + 'UpperArm']], pos[:, IX[sd + 'Hand']], pos[:, IX[sd + 'LowerArm']]; L = np.linalg.norm(OFF[IX[sd + 'LowerArm']]) + np.linalg.norm(OFF[IX[sd + 'Hand']]); away = np.linalg.norm((h - s) * [1, .6, 1], axis=1) / L; up = smooth(-.42, -.18, (h - s)[:, 1]); g = smooth(.34, .62, away) * up; v = np.linalg.norm(np.gradient(h, axis=0), axis=1) * 30; g = np.maximum(g, smooth(.5, 1.4, v) * up * .7); g = soften(g[:, None], 3)[:, 0]
         to = .92 if fist and not op else .12 if op else .2; o[:, k] = base + (to - base) * g
-        if point: p = smooth(.5, .8, g); o[:, k] = o[:, k] * (1 - p) + .82 * p; o[:, 2 + k] = p
+        if point: p = smooth(.5, .8, g); o[:, k] = o[:, k] * (1 - p) + .82 * p; o[:, 2 + k] = p * .6  # up to .6: the first finger; beyond it a pair of scissors
         if fist and op: o[:, k] = np.maximum(o[:, k], .0)
     return np.clip(o, 0, 1)
 
@@ -152,10 +152,10 @@ def splice(src, parts, m=.7):
 
 def gesture(o, z):
     """Something small done by somebody who stands and waits, or (named v_<line>) what one hand does while a line is spoken. The breathing body and its feet stay as they are; the head, the trunk and the left hand (the right one may hold
-    a sword) do what the `keys` say, in the solver's own words (solve.py), or what a motion does seen in a mirror (`mirror`)."""
+    a sword) do what the `keys` say, in the solver's own words (solve.py), or what a motion does seen in a mirror (`mirror`). `both`: the right hand too. `pL`, `pR`: a finger that points (.6), or scissors, shut (.8) and open (1)."""
     if 'mirror' in o: c = mirror(o['mirror']); n = len(c['q']); s = c['q']; up = [1, 2, 3, 4, 5, 6, 7, 8, 9]; arm = np.ones(n)
     else:
-        n = int(round(o['t'] * 30)) + 1; k = solve([(t, {a: tuple(v) if isinstance(v, list) else v for a, v in d.items()}) for t, d in o['keys']], dur=o['t'], fps=30); s = k['q']; up = [6, 7, 8, 9]; t = np.arange(n) / 30; a = o.get('arm'); arm = smooth(a[0], a[1], t) * (1 - smooth(a[2], a[3], t)) if a else np.zeros(n)
+        n = int(round(o['t'] * 30)) + 1; k = solve([(t, {a: tuple(v) if isinstance(v, list) else v for a, v in d.items()}) for t, d in o['keys']], dur=o['t'], fps=30); s = k['q']; up = [6, 7, 8, 9] + ([10, 11, 12, 13] if o.get('both') else []); t = np.arange(n) / 30; a = o.get('arm'); arm = smooth(a[0], a[1], t) * (1 - smooth(a[2], a[3], t)) if a else np.full(n, 1. if o.get('both') else 0.)
     i = np.arange(n) % (len(z['q']) - 1); q, p = z['q'][i].copy(), z['p'][i].copy(); same = lambda u, v: v * np.where((u * v).sum(-1, keepdims=True) < 0, -1, 1)
     for b in up: q[:, b] = slerp(q[:, b], same(q[:, b], s[:, b]), arm)
     if 'keys' in o:
@@ -165,23 +165,34 @@ def gesture(o, z):
         q[:, 4] = qm(half, q[:, 4]); q[:, 5] = qm(full, q[:, 5])
         if 'heave' in o: h = o['heave']; r = np.radians(h[1]) * (1 - np.cos(2 * np.pi * t / h[0])) / 2 * (1 - smooth(o['t'] - 1.4, o['t'] - .2, t)) * smooth(0, .5, t); q[:, 6] = qm(qax(Z, r), q[:, 6]); q[:, 10] = qm(qax(Z, -r), q[:, 10]); q[:, 2] = qm(q[:, 2], qax(X, -r * .5))
         c = k
-    e = dict(q=nrm(cont(q)), p=p, fps=30, loop=False); e['open'] = c['curl'][:n, 0] if 'keys' in o else None; e['arm'] = arm; return e
+    e = dict(q=nrm(cont(q)), p=p, fps=30, loop=False); e['open'] = c['curl'][:n, 0] if 'keys' in o else None; e['arm'] = arm
+    if o.get('both'):
+        f = np.zeros((n, 4)); f[:, :2] = c['curl'][:n, :2]
+        for j, m in ((2, 'pL'), (3, 'pR')):
+            x = [(u, d[m]) for u, d in o['keys'] if m in d]
+            if x: f[:, j] = PchipInterpolator(*zip(*x))(np.clip(t, x[0][0], x[-1][0])) if len(x) > 1 else x[0][1]
+        e['fingers'] = f
+    return e
 
 
 def pack(src):
-    A = acting(); D = spoken(); P = {k: (bytearray(), {}) for k in ('rest', '1', '2', '3', '4', '5')}; lines = {}; rest = {}
+    A = acting(); D = spoken(); P = {k: (bytearray(), {}) for k in ('rest', '1', '2', '3', '4', '5')}; lines = {}; rest = {}; lean = {}
     def add(k, name, c, **o): b, n = rows(c); B, R = P[k]; R[name] = dict(o=len(B), n=n, d=round(o.pop('d', c['dur']), 3), **o); B.extend(b)
     for n, o in POSES.items():
         f = f"{src}/{o['from']}.npz"
         if not os.path.exists(f): print('missing', f); continue
-        c = retarget(pack_source(f))
+        c = retarget(pack_source(f)); lean[n] = None
+        if o.get('open'): W = fk(c)[1]; lean[n] = float(slope(W, ahead(W))[o['a']]); c = retarget(pack_source(f), sit=lean[n])  # there is nothing to lean against
         if 'walk' in o: c = walk(c); r = np.median(c['q'][:, 4:6], 0); r /= np.linalg.norm(r, axis=1, keepdims=True); add('rest', 'q_' + n, c, l=1, r=r.round(4).reshape(-1).tolist(), v=round(c['v'], 3)); print(n, 'walks', round(c['v'], 2), 'm/s', round(c['dur'], 2), 's'); continue
         a, b = o['a'], o.get('b', len(c['q'])); c = {**c, 'q': c['q'][a:b], 'p': c['p'][a:b] - c['p'][a] * [1, 0, 1]}; c = sway(upright(c, o), o['sway']) if o.get('sway') else close(upright(c, o), 24); c['dur'] = (len(c['q']) - 1) / 30; g = o.get('hands', .34); c['curl'] = np.tile([g, g, 0, 0], (len(c['q']), 1)); rest[n] = c; r = c['q'][0, 4:6].round(4).reshape(-1).tolist(); add('rest', 'q_' + n, c, l=1, r=r, **({'low': 1} if o.get('low') else {}))
     for n, o in MOVES.items():
         if n.startswith('v_'): continue
         p = f"{src}/{o['parts'][0][0] if 'parts' in o else o.get('from', 'm_' + n)}.npz"
         if 'keys' in o or o.get('mirror'):
-            z = rest[o['a']]; c = gesture({**o, 'mirror': retarget(pack_source(p))} if o.get('mirror') else o, z); c = join(c, z, z, 12); c['dur'] = (len(c['q']) - 1) / 30; g = POSES[o['a']].get('hands', .34); c['curl'] = np.tile([g, g, 0, 0], (len(c['q']), 1)).astype(float)
+            z = rest[o['a']]
+            if o.get('loop'):  # a pose somebody stays in for a while, breathing
+                T = (len(z['q']) - 1) / 30; c = gesture({**o, 't': T, 'keys': [*o['keys'], [T, o['keys'][0][1]]]}, z); add(o.get('pack', 'rest'), 'q_' + n, {**c, 'curl': c['fingers'], 'dur': T}, l=1, r=z['q'][0, 4:6].round(4).reshape(-1).tolist(), **({'low': 1} if POSES[o['a']].get('low') else {})); rest[n] = {**c, 'curl': c['fingers']}; continue
+            c = gesture({**o, 'mirror': retarget(pack_source(p))} if o.get('mirror') else o, z); c = join(c, z, z, 12); c['dur'] = (len(c['q']) - 1) / 30; g = POSES[o['a']].get('hands', .34); c['curl'] = np.tile([g, g, 0, 0], (len(c['q']), 1)).astype(float)
             if c['open'] is not None: c['curl'][:, 0] = g + (c['open'] - g) * c['arm']
             add('rest', 'q_' + n, c, r=z['q'][0, 4:6].round(4).reshape(-1).tolist(), to='q_' + o['a']); continue
         if not os.path.exists(p) or o['a'] not in rest or o.get('b', o['a']) not in rest: print('missing move', n); continue
@@ -190,12 +201,13 @@ def pack(src):
     for i, (pose, f, body) in A.items():
         lines[i] = f"{pose}|{round(D.get(i, 3), 2)}|{','.join(n if not at else f'{n}@{at:g}' for n, at in f)}"; p = f'{src}/v_{i}.npz'
         if not os.path.exists(p) or pose not in rest: continue
-        o = POSES[pose]; z = rest[pose]; c = calm(ground(retarget(pack_source(p), bow=bow(pose, body))), z, z); g = o.get('hands', .34)
+        o = POSES[pose]; z = rest[pose]; c = calm(ground(retarget(pack_source(p), bow=bow(pose, body), sit=lean[pose])), z, z); g = o.get('hands', .34)
         if 'v_' + i in MOVES: # the body is the recorded one; what the left hand and the eyes do is written down (moves.json)
-            m = MOVES['v_' + i]; e = gesture({**m, 't': (len(c['q']) - 1) / 30}, dict(q=np.concatenate([c['q'], c['q'][-1:]]), p=np.concatenate([c['p'], c['p'][-1:]]))); c = join({**c, **e}, z, z, 12)
+            m = MOVES['v_' + i]; e = gesture({**m, 't': (len(c['q']) - 1) / 30}, z if m.get('both') else dict(q=np.concatenate([c['q'], c['q'][-1:]]), p=np.concatenate([c['p'], c['p'][-1:]]))); c = join({**c, **e}, rest[m['from']] if 'from' in m else z, rest[m['to']] if 'to' in m else z, 12)
         c['curl'] = hands(c, body, g)
-        if 'v_' + i in MOVES: c['curl'][:, 0] = g + (c['open'][:len(c['curl'])] - g) * c['arm'][:len(c['curl'])]
-        add(CHAP(i), 'v_' + i, c, d=D.get(i, 3) + .55 if D.get(i, 3) + .55 >= 2.4 else 2.4, s=pose, r=z['q'][0, 4:6].round(4).reshape(-1).tolist(), **({'low': 1} if o.get('low') else {}))
+        if c.get('fingers') is not None: u = np.minimum(1, np.arange(len(c['q'])) / 9)[:, None]; u = u if 'to' in MOVES['v_' + i] else np.minimum(u, u[::-1]); c['curl'] = np.array([g, g, 0, 0]) * (1 - u) + c['fingers'] * u
+        elif 'v_' + i in MOVES: c['curl'][:, 0] = g + (c['open'][:len(c['curl'])] - g) * c['arm'][:len(c['curl'])]
+        add(CHAP(i), 'v_' + i, c, d=D.get(i, 3) + .55 if D.get(i, 3) + .55 >= 2.4 else 2.4, s=pose, r=z['q'][0, 4:6].round(4).reshape(-1).tolist(), **({'low': 1} if o.get('low') else {}), **({'to': 'q_' + MOVES['v_' + i]['to']} if 'to' in MOVES.get('v_' + i, {}) else {}))
     for k, (B, R) in P.items():
         if not R: continue
         open(f'{PUB}/anims/acts_{k}.bin', 'wb').write(bytes(B)); print(k, len(R), 'clips', round(len(B) / 1e3), 'KB')

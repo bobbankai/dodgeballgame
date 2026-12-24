@@ -48,12 +48,33 @@ def unbow(W, m, hm):
     n = qm(h, qm(A(0, np.radians(less(np.degrees(p), hm))), qm(A(1, part(y, 34)), A(2, part(z, 18))))); d5 = nrm(soften(cont(qm(n, qi(W[:, 5]))), 1.)); d5 = np.where(d5[:, 3:] < 0, -d5, d5); I = np.zeros((F, 4)); I[:, 3] = 1; W[:, 4] = qm(slerp(I, d5, np.full(F, .5)), W[:, 4]); W[:, 5] = qm(d5, W[:, 5]); return -np.degrees(d)
 
 
-def retarget(src, fps=30, smoothq=.8, loop=False, curl=(.3, .3), keep_xz=True, head=1., arms=1., bow=None):
+def slope(W, f):
+    """How far the trunk leans, hips to neck, in degrees: below 0 it hangs back."""
+    v = qr(W[:, 0], OFF[1]) + qr(W[:, 1], OFF[2]) + qr(W[:, 2], OFF[3]) + qr(W[:, 3], OFF[4]); return np.degrees(np.arctan2((v * f).sum(1), v[:, 1]))
+
+
+def ahead(W):
+    f = qr(W[:, 0], Z) * [1, 0, 1]; return nrm(soften(nrm(f), 6))
+
+
+def situp(W, rest, at=9, k=.4, most=15):
+    """The generator learned to sit on chairs, and hangs back as if there were one. Here people sit on the edge of a porch, with nothing behind them: the trunk is brought over the hips, `at` degrees back
+    when it rests (`rest`: how far it leaned then), and what it does backwards is made smaller (`k`, hardly ever beyond `most`). The head goes on looking where it looked; hands and feet are placed later."""
+    f = ahead(W); x = np.stack([f[:, 2], 0 * f[:, 0], -f[:, 0]], 1); T = lambda t: np.concatenate([x * np.sin(t / 2)[:, None], np.cos(t / 2)[:, None]], 1)
+    d = slope(W, f) - rest; w = np.where(d < 0, d * k, d) - at; w = np.where(w > 4 - most, w, 4 - most - 4 * (1 - np.exp((w + most - 4) / 4)))
+    for _ in range(3):
+        a = np.radians(soften((w - slope(W, f))[:, None], 1.5)[:, 0])
+        for b, u in ((0, .62), (1, .86), (2, 1.), (3, 1.), (4, .4)): W[:, b] = qm(T(a * u), W[:, b])
+
+
+def retarget(src, fps=30, smoothq=.8, loop=False, curl=(.3, .3), keep_xz=True, head=1., arms=1., bow=None, sit=None):
     G = nrm(soften(cont(src['q'] / 32767.), smoothq)); P = soften(src['p'] / 4096., smoothq); F = len(G); g = lambda n: G[:, J[n]]; p = lambda n: P[:, J[n]]
     # ---- the trunk: turns are copied, the size of a step follows the legs
     s = .99; I = np.zeros((F, 4)); I[:, 3] = 1; Q = np.zeros((F, 22, 4)); Q[..., 3] = 1; W = Q.copy(); pos = np.zeros((F, 22, 3))
-    hipc = (p('LeftLeg') + p('RightLeg')) / 2; lift = .066 * smooth(.30, .80, hipc[:, 1]); W[:, 0] = g('Hips'); hc = hipc * s; hc[:, 1] += lift; mid = (OFF[14] + OFF[18]) / 2; pos[:, 0] = hc - qr(W[:, 0], mid)
+    hipc = (p('LeftLeg') + p('RightLeg')) / 2; lift = .066 * smooth(.30, .80, hipc[:, 1]); W[:, 0] = g('Hips')
     for b, n in ((1, 'Spine1'), (2, 'Spine2'), (3, 'Chest'), (4, 'Neck1'), (5, 'Head')): W[:, b] = g(n)
+    if sit is not None: situp(W, sit)
+    hc = hipc * s; hc[:, 1] += lift; mid = (OFF[14] + OFF[18]) / 2; pos[:, 0] = hc - qr(W[:, 0], mid)
     up = unbow(W, *bow) if bow else np.zeros(F)
     for b in range(1, 6): pos[:, b] = pos[:, PAR[b]] + qr(W[:, PAR[b]], OFF[b])
     if head != 1:

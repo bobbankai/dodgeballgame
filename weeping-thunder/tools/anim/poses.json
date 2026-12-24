@@ -6,7 +6,7 @@
   "front": {"a": 16, "b": 43, "down": 4, "still": 0.6, "from": "frontB_3", "sway": 4},
   "kneel2": {"a": 4, "b": 155, "down": 4, "low": 1, "from": "kneel2_3"},
   "hurt": {"a": 28, "b": 185, "down": 8, "low": 1, "from": "hurt_3"},
-  "chair": {"a": 12, "b": 197, "down": 0, "low": 1, "from": "chair_3"},
+  "chair": {"a": 12, "b": 197, "down": 0, "low": 1, "open": 1, "from": "chair_3"},
   "girl": {"a": 10, "b": 133, "down": -2, "from": "girl_3"},
   "shy": {"a": 100, "b": 131, "down": 12, "still": 0.5, "from": "shy_3", "sway": 4},
   "slump": {"a": 22, "b": 175, "down": 16, "from": "slump_3"},
