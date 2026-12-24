@@ -1,0 +1,139 @@
+// The surface shader. Everything solid in the game goes through here: a painted two-tone light with a soft inner
+// gradient, coloured shadows, a warm band where light turns on skin, art-directed rim light, up to eight point
+// lights, contact shadows, height fog that takes its colour from the sky, and the gold that runs up Lior's arm.
+import * as THREE from 'three/webgpu';
+import { G, MAX_BLOBS, MAX_LIGHTS } from './globals';
+import { noise, triNoise } from './noise';
+import { horizon } from './sky';
+import {
+  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cross, diffuseColor, distance, dot, exp, float, length, max, min, mix, modelViewMatrix, normalLocal, normalWorld, normalize, positionLocal, positionWorld, pow, reflect,
+  saturate, screenSize, select, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, frontFacing, type N,
+} from './tsl';
+
+/** state shared by all the materials of one actor */
+export class Glow {
+  /** how far the light has climbed: 0 none, 1 shoulder, 1.5 jaw */ power = uniform(0) as N;
+  /** brightness of the cracks */ heat = uniform(1) as N; col = uniform(new THREE.Color('#ffb53a')) as N; hot = uniform(new THREE.Color('#fff3cf')) as N;
+  /** iris ring 0..1 (above 1 the pupil burns too) */ eye = uniform(0) as N;
+  /** hit flash */ flash = uniform(0) as N; flashCol = uniform(new THREE.Color('#ffffff')) as N;
+  /** 0 solid .. 1 gone, burning away along noise */ dissolve = uniform(0) as N; edge = uniform(new THREE.Color('#ffc45a')) as N;
+  /** made of light: 0 flesh .. 1 spirit */ spirit = uniform(0) as N; spiritCol = uniform(new THREE.Color('#ffd98a')) as N;
+  /** extra ambient, so a face can be kept readable */ fill = uniform(1) as N; tint = uniform(new THREE.Color(1, 1, 1)) as N; wet = uniform(0) as N; opacity = uniform(1) as N;
+  /** multiplies the scene's rim light */ rim = uniform(1) as N;
+}
+
+export interface CelOpts {
+  kind?: 'char' | 'face' | 'hair' | 'overlay' | 'world' | 'ground' | 'giant';
+  map?: THREE.Texture; emi?: THREE.Texture; color?: THREE.ColorRepresentation; glow?: Glow;
+  /** vertex colours are albedo (rgb) and occlusion (a) */ vc?: boolean;
+  gloss?: number; rim?: number; side?: THREE.Side; alphaTest?: number; transparent?: boolean;
+  /** replace or adjust the painted colour. gets {P, N, base} */ albedo?: (c: { P: N; N: N; base: N }) => N;
+  emissive?: (c: { P: N; N: N; V: N; base: N; shadow: N }) => N;
+  position?: N; normal?: (n: N) => N; ao?: N; ramp?: [number, number]; detail?: number; fog?: boolean; foliage?: boolean; mask?: N;
+}
+
+const col = (h: string) => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
+export const fogged = (c: N, P: N, amount: N = float(1)) => {
+  const v = P.sub(cameraPosition), d = length(v), dir = v.div(max(d, 0.001)), hgt = exp(max(P.y.sub(G.fog.w), 0).mul(G.fog.z).negate()), f = float(1).sub(exp(max(d.sub(G.fog.y), 0).mul(G.fog.x).mul(hgt).negate())).mul(G.fogMix).mul(amount);
+  return mix(c, horizon(dir).mul(G.fogTint), f);
+};
+
+class CelModel extends THREE.LightingModel {
+  constructor(private o: CelOpts, private out: { shadow?: N }) { super(); }
+  direct({ lightColor, reflectedLight }: any) {
+    const o = this.o, g = o.glow, kind = o.kind ?? 'char', isChar = kind !== 'world' && kind !== 'ground', data = isChar && kind !== 'giant' ? attribute('color', 'vec4') : vec4(1, 0, 0, 1);
+    const base = diffuseColor.rgb, shadow = lightColor.r, P = positionWorld, V = normalize(cameraPosition.sub(P)); let Nw: N = normalWorld; if (o.normal) Nw = o.normal(Nw);
+    if (o.foliage) Nw = normalize(mix(Nw, vec3(0, 1, 0), 0.6));
+    const ao = o.ao ?? (kind === 'giant' || (o.vc && !isChar) ? attribute('color', 'vec4').a : data.a), gloss = isChar && kind !== 'giant' ? data.g : float(o.gloss ?? 0), skin = isChar && kind !== 'hair' && kind !== 'giant' ? data.b : float(0);
+    // key light: a crisp step for people, a broader brush for the world
+    const [r0, r1] = o.ramp ?? (isChar ? [0.47, 0.545] : [0.44, 0.66]), nl = dot(Nw, G.sunDir), h = nl.mul(0.5).add(0.5).sub(ao.oneMinus().mul(0.28));
+    const step1 = smoothstep(r0, r1, h).mul(shadow), soft = smoothstep(0.1, 1, h).mul(shadow), lit = step1.mul(0.8).add(soft.mul(0.28)); this.out.shadow = step1;
+    let amb: N = mix(G.down, G.up, Nw.y.mul(0.5).add(0.5)).mul(ao.mul(0.75).add(0.25)); if (isChar) amb = amb.add(G.up.mul(0.6).add(0.05).mul(G.charFill).mul(g ? g.fill : 1));
+    let light: N = G.key.mul(lit).add(amb);
+    // skin and thin cloth glow warm where the light turns
+    const band = smoothstep(r0 - 0.13, r0 + 0.02, h).mul(smoothstep(r1 + 0.13, r1 - 0.02, h)).mul(shadow.mul(0.8).add(0.2)); light = light.add(vec3(1, 0.30, 0.16).mul(band).mul(skin).mul(G.key).mul(0.42));
+    // the part of the world where day has come back
+    const dr = distance(P.xz, G.day.xz), inside = smoothstep(G.day.w, G.day.w.sub(1.6), dr), rimDay = exp(abs(dr.sub(G.day.w)).mul(-1.6)).mul(step(0.01, G.day.w)); light = light.add(G.dayCol.mul(inside.mul(smoothstep(0.35, 0.7, h)).mul(0.9).add(rimDay.mul(2.4))));
+    // point lights
+    let pl: N = vec3(0), spec: N = float(0), specCol: N = vec3(0); const R = reflect(V.negate(), Nw);
+    for (let i = 0; i < MAX_LIGHTS; i++) {
+      const L4 = G.lp.element(i), C4 = G.lc.element(i), d = L4.xyz.sub(P), q = length(d), k = saturate(float(1).sub(q.div(L4.w).pow(2))), att = k.mul(k).div(q.mul(q).mul(0.18).add(1)), ld = d.div(max(q, 0.01)), n2 = dot(Nw, ld).sub(ao.oneMinus().mul(0.35));
+      const w = isChar ? smoothstep(-0.06, 0.16, n2).mul(0.72).add(smoothstep(-0.5, 1, n2).mul(0.36)) : smoothstep(-0.12, 0.6, n2); pl = pl.add(C4.rgb.mul(att.mul(w)).mul(vec3(1).add(vec3(0.5, 0.06, -0.04).mul(skin).mul(smoothstep(0.35, 0.0, abs(n2)))))); specCol = specCol.add(C4.rgb.mul(att).mul(pow(saturate(dot(R, ld)), 22)));
+    }
+    light = light.add(pl);
+    // feet on the ground
+    if (!isChar) { let bl: N = float(1); for (let i = 0; i < MAX_BLOBS; i++) { const b = G.blobs.element(i), dx = P.sub(b.xyz), dd = length(vec3(dx.x, dx.y.mul(1.6), dx.z)).div(b.w); bl = bl.mul(float(1).sub(smoothstep(1, 0.1, dd).mul(0.62))); } light = light.mul(bl); }
+    let c: N = base.mul(light);
+    // highlights: hair ring, wet and metal
+    const sp = pow(saturate(dot(R, G.sunDir)), 26).mul(shadow);
+    if (kind === 'hair') { const y = Nw.y.add(V.y.mul(-0.35)), ring = smoothstep(0.16, 0.02, abs(y.sub(0.50).add(noise(positionLocal.xz.mul(9)).r.sub(0.5).mul(0.22)))).mul(smoothstep(0.1, 0.6, dot(Nw, V))); c = c.add(light.mul(0.10).add(base.mul(light)).mul(ring).mul(0.5).mul(gloss)); }
+    else { const env = mix(G.down, G.up.add(G.key.mul(0.12)), smoothstep(-0.25, 0.65, R.y)), metal = smoothstep(0.75, 0.95, gloss); c = mix(c, base.mul(light.mul(0.45).add(env.mul(1.6)).add(G.key.mul(sp).mul(2.6)).add(specCol.mul(3))), metal.mul(0.8)); c = c.add(G.key.mul(smoothstep(0.35, 0.6, sp)).add(specCol).mul(gloss).mul(0.22).mul(metal.oneMinus())); }
+    // rim
+    if (isChar) {
+      const f = float(1).sub(saturate(dot(Nw, V))), dirn = smoothstep(-0.1, 0.55, dot(Nw, G.rimDir)), e = smoothstep(kind === 'face' ? 0.66 : 0.55, kind === 'face' ? 0.8 : 0.7, f).mul(dirn).mul(ao); c = c.add(G.rim.mul(e).mul(base.mul(0.6).add(0.4)).mul(o.rim ?? 1).mul(g ? g.rim : 1));
+    }
+    if (o.emissive) c = c.add(o.emissive({ P, N: Nw, V, base, shadow }));
+    // the light in him
+    if (g) {
+      const nn = noise(P.xy.mul(0.9).add(G.time.mul(0.05))).r, pulse = G.time.mul(3.1).sub(P.x.abs().mul(5)).sin().mul(0.12).add(0.95);
+      if (o.emi) {
+        const e = texture(o.emi, uv()).toVar();
+        if (kind === 'face') {
+          const iris = step(0.5, uv().x).mul(step(uv().y, 0.5)), th = float(1.55).sub(e.b.mul(0.55)), on = smoothstep(th.sub(0.06), th.add(0.04), g.power);
+          c = c.add(mix(g.col, g.hot, on.mul(0.4)).mul(e.r).mul(on).mul(iris.oneMinus()).mul(g.heat).mul(pulse).mul(3.4));
+          c = c.add(mix(col('#ff9a1c'), g.hot, saturate(g.eye.sub(0.6))).mul(e.r).mul(g.eye).mul(iris).mul(3.6)).add(g.hot.mul(e.b).mul(saturate(g.eye.sub(0.9))).mul(iris).mul(5));
+        } else {
+          const th = e.g, on = smoothstep(th.sub(0.10), th.add(0.02), g.power).mul(step(0.002, g.power)), front = exp(abs(g.power.sub(th)).mul(-14)).mul(step(0.02, g.power)).mul(step(g.power, 1.05));
+          c = c.add(mix(g.col, g.hot, front.mul(0.8).add(saturate(g.heat.sub(1.5).mul(0.4)))).mul(e.r).mul(on.mul(pulse.mul(nn.mul(0.7).add(0.6))).add(front.mul(1.5))).mul(g.heat).mul(3.0));
+        }
+      }
+      c = mix(c, g.flashCol.mul(2.2), saturate(g.flash).mul(0.85));
+      const fr = pow(float(1).sub(saturate(dot(Nw, V))), 1.6), sw = noise(P.xy.mul(0.55).add(vec2(0, G.time.mul(-0.10)))).r.mul(0.5).add(0.75);
+      c = mix(c, base.mul(0.25).add(0.12).mul(g.spiritCol).add(g.spiritCol.mul(fr.mul(2.0).add(0.16)).mul(sw)), g.spirit);
+      const dn = triNoise(P, Nw, 0.55).r.mul(0.6).add(triNoise(P, Nw, 1.7).g.mul(0.4)), cut = g.dissolve.mul(1.15).sub(0.08); c = c.add(g.edge.mul(smoothstep(cut.add(0.09), cut, dn)).mul(step(0.001, g.dissolve)).mul(6));
+    }
+    // title beats: silhouettes with one burning edge
+    const sf = float(1).sub(saturate(dot(Nw, V))), se = smoothstep(0.52, 0.78, sf).mul(smoothstep(0.0, 0.5, dot(Nw, G.rimDir))); c = mix(c, G.silCol.mul(se).mul(isChar ? 1.7 : 0).mul(kind === 'overlay' ? 0 : 1), G.sil);
+    if (o.fog !== false) c = fogged(c, P, G.sil.oneMinus());
+    (reflectedLight.directDiffuse as N).assign(c);
+  }
+  indirect() {}
+}
+
+export class CelMaterial extends THREE.NodeMaterial {
+  static get type() { return 'CelMaterial'; }
+  o: CelOpts;
+  constructor(o: CelOpts) {
+    super(); this.o = o; this.lights = true; (this as any).fog = false; this.side = o.side ?? THREE.FrontSide; this.name = 'cel-' + (o.kind ?? 'char'); const kind = o.kind ?? 'char', g = o.glow;
+    let c: N = o.map ? texture(o.map, uv()) : vec4(1); if (o.color !== undefined) { const k = new THREE.Color(o.color); c = c.mul(vec4(k.r, k.g, k.b, 1)); } if (o.vc) c = c.mul(vec4(attribute('color', 'vec4').rgb, 1));
+    let rgb: N = c.rgb; if (g) rgb = rgb.mul(g.tint);
+    if (kind === 'hair') { const tip = attribute('color', 'vec4').b, n = noise(uv().mul(vec2(1.7, 0.35))).r; rgb = mix(rgb, col('#e8b45c').mul(rgb.r.mul(2.2).add(0.65)), smoothstep(0.74, 1.02, tip.add(n.sub(0.5).mul(0.34))).mul(g ? (g as any).tips ?? 1 : 1)); }
+    if (o.albedo) rgb = o.albedo({ P: positionWorld, N: normalWorld, base: rgb });
+    if (o.detail) { const n = triNoise(positionWorld, normalWorld, 0.35).r.mul(0.6).add(triNoise(positionWorld, normalWorld, 1.9).b.mul(0.4)); rgb = rgb.mul(mix(float(1), n.mul(1.5).add(0.25), o.detail)); }
+    this.colorNode = vec4(rgb, c.a);
+    if (o.position) this.positionNode = o.position;
+    if (o.alphaTest) this.alphaTest = o.alphaTest;
+    if (kind === 'overlay' || o.transparent) { this.transparent = true; this.depthWrite = false; }
+    if (g) { const P = positionWorld, N0 = normalWorld, dn = triNoise(P, N0, 0.55).r.mul(0.6).add(triNoise(P, N0, 1.7).g.mul(0.4)); this.maskNode = g.dissolve.lessThan(0.001).or(dn.greaterThan(g.dissolve.mul(1.15).sub(0.08))); if (kind === 'overlay') this.opacityNode = g.opacity.mul(g.spirit.mul(0.5).oneMinus()); }
+    if (o.mask) this.maskNode = this.maskNode ? (this.maskNode as N).and(o.mask) : o.mask;
+    void frontFacing; void select; void min; void cross;
+  }
+  setupLightingModel() { return new CelModel(this.o, {}) as any; }
+}
+
+/** ink line: the back faces, pushed out along the normal by a constant width on screen */
+export class OutlineMaterial extends THREE.NodeMaterial {
+  static get type() { return 'OutlineMaterial'; }
+  constructor(o: { map?: THREE.Texture; glow?: Glow; width?: number; data?: boolean; color?: string; maxWorld?: number }) {
+    super(); this.side = THREE.BackSide; this.lights = false; (this as any).fog = false; this.name = 'ink';
+    const w = o.data === false ? float(1) : attribute('color', 'vec4').r, p = positionLocal, z = modelViewMatrix.mul(vec4(p, 1)).z.negate(), px = z.mul(2).div(cameraProjectionMatrix.element(1).element(1)).mul(G.pixel);
+    this.positionNode = p.add(normalize(normalLocal).mul(min(px.mul(o.width ?? 1.5), o.maxWorld ?? 0.012).mul(w).mul(G.outline)));
+    const b = o.map ? texture(o.map, uv()).rgb : col(o.color ?? '#0a0a10'), g = o.glow; let c: N = b.mul(b).mul(0.30).add(col('#04040a')).mul(G.up.add(G.key.mul(0.16)).mul(1.1).add(0.03));
+    if (g) c = mix(c, g.spiritCol.mul(1.8), g.spirit);
+    c = mix(c, vec3(0), G.sil); let mask: N = null;
+    if (g) { const P = positionWorld, dn = triNoise(P, normalWorld, 0.55).r.mul(0.6).add(triNoise(P, normalWorld, 1.7).g.mul(0.4)); mask = g.dissolve.lessThan(0.001).or(dn.greaterThan(g.dissolve.mul(1.15).add(0.02))); }
+    if (o.map && o.data !== false) { const a = texture(o.map, uv()).a.greaterThan(0.5); mask = mask ? mask.and(a) : a; }
+    this.fragmentNode = Fn(() => { if (mask) mask.not().discard(); return vec4(fogged(c, positionWorld, G.sil.oneMinus()), 1); })();
+    void screenSize;
+  }
+}

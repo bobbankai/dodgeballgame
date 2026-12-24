@@ -1,0 +1,50 @@
+// Everything the shaders share. Scenes describe a mood by writing these; cutscenes tween them.
+import * as THREE from 'three/webgpu';
+import { uniform, uniformArray, type N } from './tsl';
+
+const C = (h: string) => uniform(new THREE.Color(h));
+export const MAX_LIGHTS = 8, MAX_BLOBS = 6;
+
+export const G = {
+  time: uniform(0) as N,
+  // key light (the only one with shadows); colour is linear and may exceed 1
+  sunDir: uniform(new THREE.Vector3(0.3, 0.8, 0.45).normalize()) as N, key: C('#ffffff') as N,
+  // ambient from above / below, and the extra lift characters get so they read in the dark
+  up: C('#33415a') as N, down: C('#12141c') as N, charFill: uniform(0.12) as N,
+  // backlight that draws the edge of characters
+  rimDir: uniform(new THREE.Vector3(-0.4, 0.35, -0.85).normalize()) as N, rim: C('#9fc4ff') as N,
+  // fog: colour comes from the sky at the horizon; x density, y start, z height falloff, w base height
+  fog: uniform(new THREE.Vector4(0.012, 6, 0.0, 0)) as N, fogTint: C('#ffffff') as N, fogMix: uniform(1) as N,
+  // point lights: xyz radius / rgb softness
+  lp: uniformArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, -999, 0, 1)), 'vec4') as N,
+  lc: uniformArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4') as N,
+  // soft contact shadows under feet: xyz radius
+  blobs: uniformArray(Array.from({ length: MAX_BLOBS }, () => new THREE.Vector4(0, -999, 0, 0.01)), 'vec4') as N,
+  // wind: xz direction * strength, y = gustiness
+  wind: uniform(new THREE.Vector3(0.6, 0.4, 0.2)) as N,
+  // the ring in which colour and daylight have come back (The Last Noon, Daybreak): centre, radius
+  day: uniform(new THREE.Vector4(0, 0, 0, 0)) as N, dayCol: C('#ffe9b0') as N,
+  outline: uniform(1) as N, pixel: uniform(1 / 720) as N,
+  // black-and-white silhouette mode used by the title beats: 0 normal, 1 everything black but the light's edge
+  sil: uniform(0) as N, silCol: C('#ffcf6a') as N,
+};
+
+export class PointLight {
+  pos = new THREE.Vector3(); color = new THREE.Color(1, 1, 1); intensity = 1; radius = 6; flicker = 0; seed = Math.random() * 100; glow = 1; on = true; priority = 0; owner?: THREE.Object3D; offset = new THREE.Vector3();
+}
+/** picks the lights that matter most to the camera and writes them to the shaders */
+export class LightRig {
+  all: PointLight[] = []; active: PointLight[] = [];
+  add(o: Partial<PointLight> = {}) { const l = Object.assign(new PointLight(), o); this.all.push(l); return l; }
+  remove(l: PointLight) { const i = this.all.indexOf(l); if (i >= 0) this.all.splice(i, 1); }
+  clear() { this.all.length = 0; }
+  update(cam: THREE.Vector3, focus: THREE.Vector3, t: number) {
+    const sc = (l: PointLight) => l.priority * 1000 + (l.intensity * l.radius * l.radius) / (4 + Math.min(l.pos.distanceToSquared(focus), l.pos.distanceToSquared(cam) * 0.6));
+    for (const l of this.all) if (l.owner) l.owner.localToWorld(l.pos.copy(l.offset));
+    this.active = this.all.filter((l) => l.on && l.intensity > 0.001).sort((a, b) => sc(b) - sc(a)).slice(0, MAX_LIGHTS);
+    for (let i = 0; i < MAX_LIGHTS; i++) {
+      const l = this.active[i], p = G.lp.array[i], c = G.lc.array[i]; if (!l) { p.set(0, -999, 0, 1); c.set(0, 0, 0, 0); continue; }
+      const f = l.flicker ? 1 - l.flicker * (0.5 + 0.5 * Math.sin(t * 11.3 + l.seed) * Math.sin(t * 7.1 + l.seed * 2.3)) : 1, k = l.intensity * f; p.set(l.pos.x, l.pos.y, l.pos.z, l.radius); c.set(l.color.r * k, l.color.g * k, l.color.b * k, l.glow);
+    }
+  }
+}
