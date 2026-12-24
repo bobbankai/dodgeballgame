@@ -8,7 +8,7 @@ spot is the turn of the lamp at which it goes dark. The shader then only has to 
    b: the form itself, soft: sockets, the sides of the nose, under the lip
 All heads come from the same maker and are unrolled the same way, so one picture serves them all."""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import numpy as np; from PIL import Image; from scipy.ndimage import gaussian_filter, map_coordinates, distance_transform_edt; from scipy.interpolate import griddata
+import numpy as np; from PIL import Image; from scipy.ndimage import gaussian_filter, map_coordinates, distance_transform_edt, grey_erosion; from scipy.interpolate import griddata
 from build import base, OUT
 N = 512; c = base('HairSample_Male'); f = c.part('_Face_'); head = c.bp('head')
 # --- unrolled: which spot of the head each dot of the picture is
@@ -52,6 +52,12 @@ back = np.clip((T1b - T1) * 180 / 14, 0, 1) * edge; T1 = T1 + (T1b - T1) * back 
 T2 = T2 + (1 - np.exp(-(P[..., 0] / .021) ** 2)) * .30 * edge
 form = at(gaussian_filter(Zf, .0065 / S) - gaussian_filter(Zf, .0012 / S)); form = 1 - np.clip(form / .0030, 0, 1) * edge
 soft = lambda M, s: np.where(W > 0, gaussian_filter(M * W, s) / np.maximum(gaussian_filter(W, s), 1e-4), gaussian_filter(M, s)); T1 = soft(T1, 3.2); T2 = soft(T2, 2.6); form = soft(form, 1.6)
+# shadow comes in from an edge or from the nose, never as an island on a cheek, where it would look like a bruise: hollows no path leads out of are filled up to their rim, as water would
+cheek = (P[..., 2] > head[2]) & (W > 0) & (np.abs(P[..., 0]) < .068) & (P[..., 1] > 1.48) & (np.abs(P[..., 0]) >= .012); full = np.where(cheek, 9., T1)
+while True:
+    n = np.maximum(grey_erosion(full, footprint=[[0, 1, 0], [1, 1, 1], [0, 1, 0]]), T1); done = np.abs(n - full).max() < 1e-6; full = n
+    if done: break
+T1 = np.where(cheek, np.where(full - T1 > .004, soft(full, 2.4), T1), T1)
 im = Image.fromarray((np.clip(np.stack([T1, T2, form], -1), 0, 1) * 255 + .5).astype(np.uint8), 'RGB'); im.save(OUT + 'face.png', optimize=True); print('face.png', os.path.getsize(OUT + 'face.png'))
 if len(sys.argv) > 1:
     A = np.asarray(im).astype(float) / 255; tiles = []; sk, sh = np.array([250, 214, 190.]), np.array([196, 132, 124.]); q = lambda M: map_coordinates(M, [np.clip(V, 0, N - 1), np.clip(H, 0, N - 1)], order=1)

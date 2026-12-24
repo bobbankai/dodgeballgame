@@ -229,8 +229,8 @@ def dobei(g, a, b, y, r, h=1.42, whole=True, fall=0, tint=0xe9e2d2):
             if k[i] < .95: g.beam([x[i], y + H[i] - .05, 0], [x[i] + r.uniform(-.04, .04), y + H[i] + r.uniform(.08, .26), r.uniform(-.03, .03)], .022, .022, 'barrel', 0xb09a62, .003)
 def ivy(g, c, R, n, r, z, tint=0x8a2a20, tip=0xd8552c):
     """Japanese ivy in its autumn red, flat against a wall at height c[1]; z(y) is where the face is."""
-    a, q = r.uniform(0, TAU, n), np.sqrt(r.uniform(0, 1, n)); x = c[0] + np.cos(a) * q * R * .62; y = c[1] + np.sin(a) * q * R; s = np.sign(c[2]); P = np.stack([x, y, s * (np.array([z(v) for v in y]) + .17 + r.uniform(0, .07, n))], 1); N = nrm(np.stack([r.normal(size=n) * .35, .25 + r.normal(size=n) * .25, np.full(n, s)], 1)); k = np.clip((y - c[1]) / R * .5 + .5 + r.uniform(-.2, .2, n), 0, 1)[:, None]
-    keep = y > .05; cards(g, P[keep], N[keep], r.uniform(.34, .60, n)[keep], 'maple', (rgb(tint) * (1 - k) + rgb(tip) * k)[keep], .9, .12)
+    a, q = r.uniform(0, TAU, n), np.sqrt(r.uniform(0, 1, n)); y = c[1] + np.sin(a) * q * R; x = c[0] + np.cos(a) * q * R * (.95 - .35 * np.sin(a) * q) + .22 * np.sin(y * 2.3 + c[0] * 5); s = np.sign(c[2]); P = np.stack([x, y, s * (np.array([z(v) for v in y]) + .15 + r.uniform(0, .05, n))], 1); N = nrm(np.stack([r.normal(size=n) * .35, .25 + r.normal(size=n) * .25, np.full(n, s)], 1)); k = np.clip((y - c[1]) / R * .5 + .5 + r.uniform(-.2, .2, n), 0, 1)[:, None]
+    keep = y > .05; cards(g, P[keep], N[keep], r.uniform(.20, .38, n)[keep], 'maple', (rgb(tint) * (1 - k) + rgb(tip) * k)[keep], .9, .12)
 def ruin(g, L=9., h=3.6, seed=0, tint=0x6f747e, crown=0, red=.5):
     """A castle wall with a bite out of it. `crown` (-1 or 1): the end that still stands to its full height, with the white wall and its tiles on it."""
     r = np.random.default_rng(abs(seed)); n = max(3, int(L / 1.1)); xs = np.linspace(-L / 2, L / 2, n)
@@ -246,7 +246,7 @@ def ruin(g, L=9., h=3.6, seed=0, tint=0x6f747e, crown=0, red=.5):
         else: g.box(r.uniform(.6, .95), r.uniform(.38, .6), r.uniform(.45, .7), (at[0], -.16, at[2]), 'rock', rgb(tint) * r.uniform(.85, 1.1), .07, rot=ry(r.uniform(0, 3)) @ rz(r.uniform(-.35, .35)), wob=.04, seg=.7)
     U = r.uniform(-L / 2 + .3, L / 2 - .3, int(L * .8)); cards(g, np.array([[u, top(u) - .02, r.uniform(-.3, .3)] for u in U]), nrm(r.normal(size=(len(U), 3)) * .25 + [0, 1, 0]), r.uniform(.4, .7, len(U)), 'tuft', 0xa8904a, .9, .5, [0, 1, 0], base=True)
     for s in (1, -1):
-        if r.uniform() < red: u = r.uniform(-L * .3, L * .3); R = min(1.6, top(u) * .45); ivy(g, (u, max(.6, top(u) * r.uniform(.45, .8)), s), R, int(26 * R), r, z)
+        if r.uniform() < red: u = r.uniform(-L * .3, L * .3); R = min(1.9, max(.7, top(u) * .50)); ivy(g, (u, max(.6, top(u) * r.uniform(.50, .75)), s), R, int(44 * R ** 1.5), r, z)
 def busstop(g):
     """Four posts, a tin roof, one bench, one light."""
     for x in (-1.3, 1.3): [g.box(.11, 2.5 - (z < 0) * .25, .11, (x, 0, z), 'beam', 0x5a4030, .012) for z in (-.65, .65)]

@@ -59,11 +59,23 @@ def lashes(im, hue, grow=1.):
 
 
 def brows(im, hue, thick=24):
-    """A brow in one pull of the brush: blunt toward the nose, running out toward the temple."""
-    a = np.asarray(im.convert('RGBA')).astype(np.float32); h, w = a.shape[:2]; al = a[..., 3] / 255; S = 3; g = Image.new('L', (w * S, h * S)); d = ImageDraw.Draw(g); y = np.arange(h)[:, None]
+    """A brow in one pull of the brush: blunt toward the nose, running out toward the temple; a shade darker along its lower edge."""
+    a = np.asarray(im.convert('RGBA')).astype(np.float32); h, w = a.shape[:2]; al = a[..., 3] / 255; S = 3; g = Image.new('L', (w * S, h * S)); d = ImageDraw.Draw(g); y = np.arange(h)[:, None]; low = np.zeros((h, w), np.float32); run = np.zeros((h, w), np.float32)
     for side in (0, 1):
-        x0 = side * w // 2; m = al[:, x0:x0 + w // 2]; s = m.sum(0); xs = np.nonzero(s > .8)[0]; cy = gaussian_filter1d(((m * y).sum(0) / np.maximum(s, 1e-3))[xs], 6, mode='nearest'); t = np.linspace(0, 1, len(xs)); t = t if side else 1 - t; wd = thick * h / 256 * np.clip(smooth(-.02, .10, t) * (.72 + .45 * np.sin(np.clip(t * 1.25, 0, 1) * np.pi) ** .8) * (1 - t ** 2.2), .02, 2); D.path(d, np.stack([(xs + x0 + .5), cy], 1), S, S, wd * S, 255)
-    m = np.asarray(g.resize((w, h), Image.LANCZOS)).astype(np.float32) / 255; r = np.random.default_rng(3); hue = np.array(hue, float); C = hue * (1 + .22 * D.noise(w, h, 90, 3, r, 2))[..., None]; return Image.fromarray(np.concatenate([np.clip(C, 0, 255), np.clip(m, 0, 1)[..., None] * 255], -1).astype(np.uint8), 'RGBA')
+        x0 = side * w // 2; m = al[:, x0:x0 + w // 2]; s = m.sum(0); xs = np.nonzero(s > .8)[0]; cy = gaussian_filter1d(((m * y).sum(0) / np.maximum(s, 1e-3))[xs], 6, mode='nearest'); t = np.linspace(0, 1, len(xs)); t = t if side else 1 - t; wd = thick * h / 256 * np.clip((.86 + .14 * smooth(0, .12, t)) * (.72 + .45 * np.sin(np.clip(t * 1.25, 0, 1) * np.pi) ** .8) * (1 - t ** 2.2), .02, 2); D.path(d, np.stack([(xs + x0 + .5), cy], 1), S, S, wd * S, 255)
+        o = np.argsort(t); T, X, C, Wd = t[o], (xs + x0 + .5)[o], cy[o], wd[o]; L = np.ptp(X); f = np.sign(X[-1] - X[0])
+        for off, ln, k0 in ((-.10, .085, .13), (.20, .045, .11)):  # where the brush was set down its hairs stood apart: two fine cuts from the front
+            k = np.linspace(0, 1, 14); q = np.interp(.10, T, Wd); b = np.clip(-.02 + k * (ln + .02), 0, 1); D.path(d, np.stack([X[0] + f * L * (-.02 + k * (ln + .02)), np.interp(b, T, C) + off * q * (1 - .35 * k)], 1), S, S, np.maximum(k0 * q * (1 - k) ** .8, .2) * S, 0)
+        cx = np.interp(np.arange(x0, x0 + w // 2) + .5, X if f > 0 else X[::-1], C if f > 0 else C[::-1]); low[:, x0:x0 + w // 2] = (y - cx[None]) / (thick * h / 256); run[:, x0:x0 + w // 2] = np.interp(np.arange(x0, x0 + w // 2) + .5, X if f > 0 else X[::-1], T if f > 0 else T[::-1])[None]
+    m = np.asarray(g.resize((w, h), Image.LANCZOS)).astype(np.float32) / 255; hue = np.array(hue, float); C = hue * (1.06 + .16 * run - .30 * smooth(.02, .30, low + .06 * np.sin(run * 40)))[..., None]; return Image.fromarray(np.concatenate([np.clip(C, 0, 255), np.clip(m, 0, 1)[..., None] * 255], -1).astype(np.uint8), 'RGBA')
+
+
+def teeth(im):
+    """Teeth as they are drawn: clean, in the shadow of the lip toward the gums, a fine line where they meet, and only a hint of one beside the other."""
+    a = np.asarray(im.convert('RGBA')).astype(np.float32); h, w = a.shape[:2]; V, U = (np.mgrid[0:h, 0:w] + .5) / np.array([h, w])[:, None, None]; k = np.ones((h, w), np.float32)
+    for bite, gum in ((.1175, .015), (.3785, .480)):
+        f = (V - bite) / (gum - bite); on = (U < .40) & (f > -.10) & (f < 1.3); gap = np.min([np.abs(U - x) for x in (.0140, .0775, .1330, .1850, .2350, .2850)], 0); s = 1 - .40 * smooth(.50, .92, f) - .34 * np.exp(-(f / .050) ** 2) - .10 * smooth(.0036, .0010, gap) * smooth(.46, .08, f) * (f > 0); k = np.where(on, s, k)
+    tint = np.array([1.0, .90, .88]); C = a[..., :3] * (k[..., None] ** np.array([.80, 1.05, 1.0])) * np.where(((U < .40) & (V < .495))[..., None], tint + (1 - tint) * k[..., None], 1.); return Image.fromarray(np.concatenate([np.clip(C, 0, 255), a[..., 3:]], -1).astype(np.uint8), 'RGBA')
 
 
 # ------------------------------------------------------------------------------------------------------------------------ hair
@@ -143,10 +155,11 @@ def finish(c, name, tip=None, brow=None, ring=.30):
     if H:
         big = max(H, key=lambda p: len(p.pos)); a = np.asarray(big.image.convert('RGB')).reshape(-1, 3).astype(float); l = a @ L3; mid = a[np.abs(l - np.percentile(l, 50)) < 12].mean(0); s = mid / max(mid.max(), 1); hue = np.clip(s ** 1.6 * 92, 0, 255); white = l.mean() > 130
         for i, p in enumerate(H):
-            if id(p.image) not in done: g = gleam(*p.image.size, seed=5 + i, at=ring); q = hair(p.image, seed=11 + i, tip=tip if p.image is big.image else None); done[id(p.image)] = q; q.gleam = g
+            if id(p.image) not in done: g = gleam(*p.image.size, seed=5 + i, at=ring); q = hair(p.image, seed=11 + i, tip=tip if p.image is big.image else None, n=11 if len(p.pos) > 300 or p.image.size[0] > 512 else 38); done[id(p.image)] = q; q.gleam = g  # a single broad lock shows only a sliver of the picture: more hairs for it
             p.image = done[id(p.image)]; p.mask = p.image.gleam if p.mask is not None and min(p.mask.size) > 16 else p.mask
     else: hue, white = np.array([60, 40, 40.]), False
     each('EyeHighlight', lambda im: Image.merge('RGBA', [Image.new('L', im.size, 255)] * 3 + [im.convert('RGBA').split()[3]]))
+    each('FaceMouth', teeth)
     if name in EYES: each('EyeIris', lambda im: iris(im, EYES[name], sum(map(ord, name)))); each('EyeWhite', whites); lash = np.array([74, 52, 66.]) if white else hue; each('Eyeline', lambda im: lashes(im, lash)); each('Eyelash', lambda im: lashes(im, lash, .6)); th = brow or (15 if name in ('kaito', 'itsuki', 'itsuki_dark', 'father') else 12 if name in ('kaito_young', 'haru') else 10); each('FaceBrow', lambda im: brows(im, np.array([104, 96, 118.]) if white else np.clip(hue * .62, 0, 255), th))
     for p in c.parts:
         if ('Tops' in p.name or 'Shoes' in p.name or 'Accessory' in p.name) and not hasattr(p.image, 'ink'): p.image.ink = ink_of(p.image)

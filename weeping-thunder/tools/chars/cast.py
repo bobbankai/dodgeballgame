@@ -7,7 +7,7 @@ import vrmlib as V
 from vrmlib import REGION
 from outfit import *
 import dye as D, paint
-from dye import Sheet, tup
+from dye import Sheet, tup, smooth
 from build import base, FACE, MORPHS, OUT
 SZ = {'_Body_': (512, 512), 'HAIRB': (256, 512), 'HAIR': (512, 1024), 'Hair': (512, 1024), 'Shoes': (256, 256), 'coat': (1024, 1024), 'sleeve': (512, 512), 'lapel': (512, 64), 'collar': (512, 64), 'board': (64, 128), 'suit': (256, 256), 'hak': (512, 512), 'obi': (512, 128), 'scarf_loop': (512, 128), 'scarf_tail': (256, 512), 'wrap': (128, 256), 'bell': (64, 64), 'capx': (512, 256), 'capb': (1024, 96), 'capr': (256, 128), 'capm': (128, 128), 'skirt': (1024, 1024), 'rib': (128, 512), 'Tops': (1024, 1024), 'Bottoms': (512, 512), 'Accessory': (128, 128)}
 
@@ -251,12 +251,13 @@ def cap_top(navy):
 
 
 def cap_band(gold):
-    """Braid round the cap: two cords, and rails running between them."""
-    s = Sheet(1024, 96, 0x9a6c1e, 'plain', 67, 0x3c2408, 0xfff2c0, mw=.76, mh=.030); W, H = s.mw, s.mh; r = lambda d, kx, ky, y, h: [d.polygon([((i * .0152 + a) * kx, (y + b) * ky) for a, b in ((0, h), (.0085, h), (.0165, -h), (.008, -h))], fill=tup(0xfff0b0 if i % 1 else gold)) for i in range(-1, int(W / .0152) + 1)]
-    s.art(lambda d, kx, ky: [r(d, kx, ky, H * y, H * .10) for y in (.20, .80)], .0012, .8); s.art(lambda d, kx, ky: [d.rectangle([0, H * y * ky, W * kx, H * (y + .055) * ky], fill=tup(0xffe9a0)) for y in (.40, .555)], .0010, .8); s.art(lambda d, kx, ky: [d.rectangle([(i * .019 + .004) * kx, H * .375 * ky, (i * .019 + .0105) * kx, H * .635 * ky], fill=tup(0xc8952e)) for i in range(int(W / .019) + 1)], .0006, .6)
-    for y in (.09, .315, .685, .91): s.ink = np.maximum(s.ink, np.exp(-((s.Y - H * y) / .0008) ** 2)[:, None])
+    """Braid round the cap: two twisted cords, and a flat plait running between them."""
+    s = Sheet(1024, 96, 0x6e4a14, 'plain', 67, 0x3c2408, 0xfff2c0, mw=.76, mh=.030); W, H = s.mw, s.mh; X, Y = s.X[None], s.Y[:, None]; g, lt, dk = hexc(gold), hexc(0xfff0b4), hexc(0x7a5012)
+    def strands(y0, hw, pitch, turn, plait=False):
+        n = round(W / pitch); v = (Y - y0) / hw; on = np.clip((1 - np.abs(v)) * hw / .0007 + .5, 0, 1); ph = X * n / W + (np.abs(v) * turn if plait else np.sin(np.clip(v, -1, 1) * 1.35) * turn); q = np.abs(ph % 1 - .5) * 2; body = np.sqrt(np.clip(1 - v * v, 0, 1)); hi = np.clip(1 - np.abs(v + .30) / .34, 0, 1) * np.clip(1 - q / .62, 0, 1); C = dk + (g - dk) * (smooth(1.02, .55, q) * (.45 + .55 * body))[..., None]; C = C + (lt - C) * (hi * .9)[..., None]; s.C += (C - s.C) * on[..., None]; s.ink = np.maximum(s.ink, np.broadcast_to(on * smooth(.80, 1.0, q) * .55, s.ink.shape))
+    strands(H * .23, H * .165, .0105, .95); strands(H * .77, H * .165, .0105, -.95); strands(H * .50, H * .070, .0085, .8, True)
+    for y in (.055, .405, .595, .945): s.ink = np.maximum(s.ink, np.exp(-((s.Y - H * y) / .0007) ** 2)[:, None])
     return s.done(sheen=.5)
-
 
 def cap_peak():
     """Lacquered leather, stitched along its edge, with a bound rim."""
@@ -287,7 +288,8 @@ def conductor(c, hem=.30, cap=True, off=.024):
 
 
 def mio():
-    c = base('Victoria_Rubin', .9); recolor(c, 'EyeIris', lambda im: gradmap(im, [(0, 0x0a1440), (.5, 0x4a7ae0), (1, 0xd8f0ff)], .3)); recolor(c, 'Shoes', lambda im: gradmap(im, [(0, 0x14141c), (1, 0x5a5a70)])); conductor(c, off=.030); return c, dict(lining=0xb83a4a)
+    c = base('Victoria_Rubin', .9); drop(c, 'HAIR_03')  # two flat green slats
+    recolor(c, 'EyeIris', lambda im: gradmap(im, [(0, 0x0a1440), (.5, 0x4a7ae0), (1, 0xd8f0ff)], .3)); recolor(c, 'Shoes', lambda im: gradmap(im, [(0, 0x14141c), (1, 0x5a5a70)])); conductor(c, off=.030); return c, dict(lining=0xb83a4a)
 
 
 def father():
