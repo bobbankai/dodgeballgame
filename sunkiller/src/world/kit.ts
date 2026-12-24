@@ -206,6 +206,11 @@ export function drift(o: DriftOpts) {
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 18; mesh.name = 'drift'; void fract; return { mesh, /** 0..1 how much of it there is */ amount: k };
 }
 
+/** make a piece out of shapes built in code, so it can be put down like any other */
+export function makePiece(name: string, parts: { g: THREE.BufferGeometry; color: string; layer?: string; ao?: (x: number, y: number, z: number) => number; leaf?: boolean }[]) {
+  const S: Geo[] = [], L: Geo[] = [], box = new THREE.Box3(); for (const q of parts) { const g = q.g, P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv, n = P.count, c = srgb(q.color), l = layerOf.get(q.layer ?? 'white') ?? 0, k: Geo = { pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), tuv: new Float32Array(n * 4), col: new Float32Array(n * 4), idx: g.index ? Array.from(g.index.array as any) : Array.from({ length: n }, (_, i) => i), cloth: new Uint8Array(n) }; g.computeBoundingBox(); box.union(g.boundingBox!); for (let i = 0; i < n; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); k.pos.set([x, y, z], i * 3); k.nor.set([Nn.getX(i), Nn.getY(i), Nn.getZ(i)], i * 3); k.tuv.set([U ? U.getX(i) : 0, U ? U.getY(i) : 0, l, q.leaf ? y : 0], i * 4); k.col.set([c.r, c.g, c.b, q.ao?.(x, y, z) ?? 1], i * 4); } (q.leaf ? L : S).push(k); g.dispose(); }
+  const solid = join(S), leaf = join(L), p: Piece = { name, solid, leaf, box, tris: ((solid?.idx.length ?? 0) + (leaf?.idx.length ?? 0)) / 3 }; PIECES.set(name, p); return p;
+}
 // ── the scaffolding of a place ──
 /** how far a camera may travel from -> to before it meets a tall solid or the ground */
 export function clearPath(w: { solids: Solid[]; ground(x: number, z: number, y?: number): number }, from: THREE.Vector3, to: THREE.Vector3, r = 0.28) {
@@ -228,6 +233,10 @@ export class Place implements World {
   round(x: number, z: number, r: number, y0?: number, y1?: number) { const s: Solid = { x, z, r, y0, y1 }; this.solids.push(s); return s; }
   box(x: number, z: number, hx: number, hz: number, yaw = 0, y0?: number, y1?: number) { const s: Solid = { x, z, hx, hz, yaw, y0, y1 }; this.solids.push(s); return s; }
   /** a wall nobody can walk through, along a line of points */ fence(pts: [number, number][], half = 0.4, y0?: number, y1?: number) { for (let i = 1; i < pts.length; i++) { const [a, b] = pts[i - 1], [c, d] = pts[i], L = Math.hypot(c - a, d - b); this.box((a + c) / 2, (b + d) / 2, half, L / 2 + half * 0.5, (Math.atan2(c - a, d - b) * 180) / Math.PI, y0, y1); } }
+  /** floors in the air: bridges, stairs, landings. y0 at the -z end, y1 at the +z end (before turning) */ decks: { x: number; z: number; hx: number; hz: number; c: number; s: number; y0: number; y1: number }[] = [];
+  deck(x: number, z: number, hx: number, hz: number, y0: number, y1 = y0, yaw = 0) { const d = { x, z, hx, hz, c: Math.cos(rad(yaw)), s: Math.sin(rad(yaw)), y0, y1 }; this.decks.push(d); return d; }
+  /** the highest deck under (x, z) that is not above y */ onDeck(x: number, z: number, y = 1e9) { let b = -Infinity; for (const d of this.decks) { const dx = x - d.x, dz = z - d.z, lx = dx * d.c - dz * d.s, lz = dx * d.s + dz * d.c; if (Math.abs(lx) > d.hx || Math.abs(lz) > d.hz) continue; const h = d.y0 + ((d.y1 - d.y0) * (lz + d.hz)) / (2 * d.hz); if (h <= y + 0.6 && h > b) b = h; } return b; }
+  /** the edge of the place: moves a point back inside */ limit?(p: { x: number; z: number }): void;
   update(dt: number) { this.time += dt; for (const l of this.lamps) l.update?.(dt); for (const f of this.on) f(dt, this.time); }
   clear(from: THREE.Vector3, to: THREE.Vector3) { return clearPath(this, from, to); }
   dispose() { for (const f of this.off) f(); this.group.removeFromParent(); this.group.traverse((o: any) => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); }

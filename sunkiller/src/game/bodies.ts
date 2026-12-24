@@ -13,14 +13,14 @@ export function shove(s: Solid, x: number, z: number, r: number) {
   out.x = s.x + nx * c + nz * n; out.z = s.z - nx * n + nz * c; return true;
 }
 export const near = (s: Solid, y: number, h: number) => s.on !== false && y + h > (s.y0 ?? -1e9) && y + 0.45 < (s.y1 ?? 1e9);
-const hit = { x: 0, z: 0, wall: false, floor: 0 };
+const lim = { x: 0, z: 0 }, hit = { x: 0, z: 0, wall: false, floor: 0 };
 /** walk a body of radius r from p by (dx, dz): it slides along walls, climbs steps up to `step`, and never leaves the floor. The result is reused */
 export function walk(w: World, p: THREE.Vector3, dx: number, dz: number, r: number, h = 1.7, step = 0.55, drop = 1e9) {
   hit.wall = false; let x = p.x, z = p.z; const len = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(len / 0.3)), y0 = w.ground(p.x, p.z, p.y); let y = Number.isFinite(y0) ? Math.min(p.y, y0 + 0.6) : p.y;
   for (let i = 0; i < n; i++) {
     const ok = (a: number, b: number) => { const g = w.ground(a, b, y); return Number.isFinite(g) && g > -1e5 && g - y < step && y - g < drop ? g : null; }; let a = x + dx / n, b = z + dz / n;
     for (let k = 0; k < 3; k++) { let any = false; for (const s of w.solids) if (near(s, y, h) && shove(s, a, b, r)) { a = out.x; b = out.z; any = hit.wall = true; } if (!any) break; }
-    let g = ok(a, b); if (g === null) { hit.wall = true; g = ok(a, z); if (g !== null) b = z; else { g = ok(x, b); if (g !== null) a = x; else break; } } x = a; z = b; y = g;
+    if (w.limit) { lim.x = a; lim.z = b; w.limit(lim); if (lim.x !== a || lim.z !== b) hit.wall = true; a = lim.x; b = lim.z; } let g = ok(a, b); if (g === null) { hit.wall = true; g = ok(a, z); if (g !== null) b = z; else { g = ok(x, b); if (g !== null) a = x; else break; } } x = a; z = b; y = g;
   }
   hit.x = x; hit.z = z; hit.floor = y; return hit;
 }

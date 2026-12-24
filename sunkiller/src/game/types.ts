@@ -55,7 +55,7 @@ export interface Lamp { id: string; p: THREE.Vector3; /** where the flame is */ 
 export interface World {
   name: string; group: THREE.Group; /** the usual light of the place, and any others by name */ mood: Mood; moods: Record<string, Mood>; spots: Record<string, Spot>; solids: Solid[]; lamps: Lamp[];
   /** height of the floor under (x, z). `y` picks the right storey where floors overlap. -Infinity where there is nothing to stand on */ ground(x: number, z: number, y?: number): number; surface(x: number, z: number): Surface;
-  update(dt: number): void; /** the camera should not go below / inside this: returns how far along from->to it may travel (0..1) */ clear?(from: THREE.Vector3, to: THREE.Vector3): number; dispose(): void; ambience?: string;
+  update(dt: number): void; /** the camera should not go below / inside this: returns how far along from->to it may travel (0..1) */ clear?(from: THREE.Vector3, to: THREE.Vector3): number; dispose(): void; ambience?: string; /** the edge of the place: moves a point back inside */ limit?(p: { x: number; z: number }): void;
 }
 
 // ── those who are in them ──
