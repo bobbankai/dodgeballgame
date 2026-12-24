@@ -149,8 +149,10 @@ fights, memory and tools work, and the rules that keep them working) and `docs/D
   whoever speaks in sight), `seen.cjs` (do effects and warnings show on every ground: "all seen"), `dots.cjs` (single burning dots: "0 dots") and `blots.cjs`
   (what is there in one picture and gone in the next). In `?test` mode set `g.dry = true`
   while stepping `g.frame(dt)`; `gl=1` (WebGL) is about four times faster in software, WebGPU is for the last look.
+- The opening film (`public/film`, `tools/opening`, `src/ui/film.ts`) is photographed in the game: film it again when figures or places change their looks. Light belongs to a shot (`light: {...}`, `Film` in `camera.ts`), manga panels are `st.panel()`,
+  the last cut of a boss is `finish()` in `arts.ts`, blades that lock are in `moments.ts` (`tools/check/moment.cjs`).
 - Scenes are filmed and acted: `src/story/stage.ts` has the camera words (`cu`, `ots`, `two`, `hand`, `along`, ...), every line has a body, a face and lips of its own (`tools/anim/acting.txt`, `poses.json`, `moves.json`).
-  Judge them as a storyboard, wide and upright: `tools/check/board.cjs ch=4 beat=6 only=d82`; `cuts.cjs` lists shots that stand too long, `meet.cjs` shows how bosses step in (`src/story/entrances.ts`), `acts.cjs` and `grip.cjs`
+  Judge them as a storyboard, wide and upright: `tools/check/board.cjs ch=4 beat=6 only=d82`; `cuts.cjs` lists shots that stand too long, `meet.cjs` shows how bosses step in (`src/story/entrances.ts`) and fall (`what=cut page=1`), `acts.cjs` and `grip.cjs`
   measure bodies and hands, `scout.cjs` looks for pictures in a place. The rules are under "Filmed" and "Acted" in `docs/ENGINE.md`.
 - The five great Forms (special moves that play a short film, `src/game/arts.ts`, `src/fx/art.ts`, `tools/anim/arts.py`): photograph one with
   `tools/check/film.cjs art=dragon`, wide and upright (`w=390 h=844`). Whatever a film touches is put back in `clear()`.

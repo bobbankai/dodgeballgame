@@ -24,6 +24,9 @@ light), effects, bloom, focus, local exposure, `finish` (tone, grade), then `smo
   leather, glow, and paper lit from inside. Cloth and paper show their *lining* from behind, so a sheet wound the wrong
   way round looks grey. An `ao` attribute on a piece given to `Shape.add` darkens its folds. The ink shell is drawn only where it
   lies behind what it surrounds (`behind`): where cloth folds over, it would come out in front and stain the coat black.
+- **Lines** (`toon.ts`, `tools/chars/paint.py`): the outline has a weight that is painted into every corner (`widths`: thick under a chin or a hem, thin where the light comes from, running out to nothing at the tip of a lock), and it takes the colour of what it goes round. Lines *inside* a shape
+  (folds, seams, strands of hair, the lines of a hand) lie in the alpha of the cloth and body sheets (`ink_of`, `Sheet.figured` for woven patterns) and thin out with distance instead of flickering. A face has a map of its own (`facemap.py`): for every spot how far a lamp may go round before it lies in shadow,
+  so that the shadow of nose and brow comes in as one clean shape. The white of an eye is white and its shade cool (`whites`); a warm one looks sallow in the rain.
 - **Light** (`lit.ts`): one model for everything. Lamps are baked per vertex; the nearest few are live. Flashes pass a knee, so
   a bolt never bleaches snow or cloth.
 - **Lightning** (`Bolt` in `fx.ts`): the line is broken by halving, always in proportion to the piece it breaks, and forks grow out of its joints. It thins to a
@@ -206,6 +209,10 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
 - **A scene opens on its own first picture.** The curtain stays down over a new place until a shot has been made there (`cam.lost`), so load whoever plays in it first and make the picture then.
 - What is sharp follows the eyes (`focus`), and `rack` turns the ring when the other one speaks. There is film light in scenes only (`U.key`, `U.back`, set in `camera.ts`): from the side the sun
   is on, or `light: -1 | 1`. A very bright moment wants a darker mood, not less film light: `g.setMood({ ...MOODS.x, sunPow: .2 })`.
+- **Light is made for a picture, not for a place.** `light` in any shot may be a whole set-up (`Film` in `camera.ts`): `side` the lamp comes from, `key` how strong, `back` the rim behind, `up` from below, `veil` the haze over what is far, `shade` how dark the side away from the lamp, `mist`, `col`. Night and grief want little key and much back. Whoever is filmed gets the finishing of a
+  film with it (`veil`, `shade`, `mist` in `pipeline.ts`: five variants of the last pass, all made behind the curtain).
+- **Manga panels**: `await st.panel(0, 2, { tint })` freezes the picture into the left half of the page, the next shot plays in the other; `st.unpanel()` lets them fly. Two or three, at the height of a scene, never in a quiet one. `st.recall('rain')` lays photographs of the past over the picture, `st.still('glad')` a single one (`STILLS` in `album.ts`, photographed by `tools/album.cjs` like the album).
+- `st.behind(k, { at })` looks past somebody at what they see; `st.palm` shows what lies in an open hand. `slide` in a shot moves the picture on the page, for panels.
 - Umbrellas: `st.lean(who, u)` keeps one upright whatever the hand does, its canopy framing the head. One between the lens and a face steps aside until the next cut (`shades` in `game.ts`). Those that circle Shigure lie aslant in films: high behind her, and in front they sink and stand upright (`Shigure.sync`).
 - The glow of a lamp fades within a metre or so of the lens, or a lantern beside the camera whitens the picture.
 - **How a boss steps in** is in `story/entrances.ts`: a few seconds of film between the last word and the first blow, with their own move, their sign and their name. The boss of the fight plays in it (`st.guest`),
@@ -259,6 +266,11 @@ Every line has a performance (`tools/anim/acting.txt`: resting pose, feelings an
 - A finisher picks an open direction with ground at the same height (`past` in `player.ts`). Where the eye must stand
   closer than planned, `cam.wide()` widens the lens instead of cropping. The bars and buttons fade (`.hush`) so that only
   the ghost's last words are on the picture.
+- **Blows have weight** (`Track.beat` in `animator.ts`): a cut is prepared slowly, struck fast, and rests before he lets go of it, unless the player is already asking for the next one (`eager`). The time of the hit itself does not move, so nothing changes in how a fight plays. The blade is drawn longer while it cuts (`smear`).
+- **Blades that lock** (`clash` in `game/moments.ts`): in the last third of Itsuki, and of what wears his face, a deflected or answered blow can end in a lock. Every tap pushes, he pushes back; won, it breaks his guard, lost, it costs eight health and never the fight.
+- **The last cut of a fight** (`lastCut`): if a blade ends it from near by, the world holds its breath for .8 s, seen from low down past whoever falls. Control is back after 1.2 s.
+- **The last cut of a boss** (`finish` in `game/arts.ts`) is a film of eleven seconds: across the field, blade against blade, eyes, the stroke, silence, and what they have to say. From the second boss on it can be skipped; "Special moves: Short" plays only its end. The last one of all carries five pictures of the story (`carried`).
+  `tools/check/moment.cjs` and `meet.cjs what=cut page=1` photograph all of these.
 - A boss is named once: `hud.meet(kanji, title)` shows the card, then the name comes to rest over the health bar.
 
 ### The great Forms (special moves)
@@ -309,7 +321,8 @@ Python needs numpy, scipy, Pillow, trimesh, embreex, shapely, mapbox_earcut and 
 | Places | `python tools/env/levels.py l1 [l2 ...]` |
 | Clips | `python tools/anim/clips.py`; only the great Forms: `python tools/anim/arts.py`; one new clip, the rest untouched: `clips.py add <name>` |
 | Acting | see below |
-| Album | `node tools/album.cjs [only=rain,bell]` with the game being served |
+| Album | `node tools/album.cjs [only=rain,bell]` with the game being served; the stills that scenes lay over the picture are made with it |
+| Opening | see below |
 | Cast | `tools/chars/all.sh [kaito ...]`: `cast.py` for each, then `solid.py`, which finds what of a body has no holes (it always has to come last) |
 | Voices | see below |
 | Lettering | `python tools/fonts.py` after new kanji or accents |
@@ -326,6 +339,10 @@ graphics card, about 20 s a line on four cores), `judge` listens to every take (
 **Performances** (`tools/anim/perform.py`): `jobs` writes what NVIDIA Kimodo has to make from the words in `acting.txt` (`kimodo.py`, two minutes a line on four cores), `pack` brings it onto the cast's bones, stretches it to
 the length of the voice and ties both ends to the resting pose. A recorded dancer or anybody else from the CMU database comes in through `cmu.py`; `parts` in `moves.json` cuts several recordings into one motion. The encoder of the words
 needs 9 GB of memory: never beside the voices.
+
+**The opening** (`tools/opening`): a film of 43.5 seconds, shot in the game itself. `shots.js` is the cut: every shot with its place in the song (160 beats a minute, nine pictures a beat, 24 a second), who stands where, what the eye does and what is written over it. `film.cjs` sets each one up in the running game and photographs
+it picture by picture (`part=1/3` side by side; about 25 minutes in all; `every=9` for a first look), `cut.sh` makes the film of it. The song is the cue `opening` in `tools/audio/score.py`. In the game `ui/film.ts` shows it between the storm and the first night, and from the title: it is fetched while the title is read, runs without sound of its own, and
+the song follows it (`reel` in `audio.ts`). Nothing waits for it for more than a few seconds. There is one for wide screens and one for upright ones. **It has to be filmed again when figures or places change their looks.**
 
 **Solids** (`tools/env/geo.py`): a `lathe` profile runs from the top down to be seen from outside, from the bottom up to be
 seen from within (a well, a bowl). Turned the wrong way it looks like a black hollow, not like an error. `box` is closed;
@@ -357,12 +374,14 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/slow.cjs url= mbit=1` | The start of the story from a built copy on a phone's bad connection, with real taps: what is on the screen second by second (`save=2,0` continues there, `early=1` presses Enter too soon) |
 | `tools/check/view.cjs out=v/a scenes=street,stage` | Photographs places as a phone shows them, with brightness numbers |
 | `tools/check/line.cjs out=v/a ch=3 beat=6 ids=c60` | Photographs chosen story lines. `around=mio` shows a face from sixteen sides, to pick an angle |
-| `tools/check/board.cjs out=v/b ch=4 beat=6 from=md9 to=md11 every=.8` | A storyboard: a picture every so many seconds between two lines (or `only=d82,d83`), `w=300 h=650` for an upright phone. The way to judge acting and cuts |
+| `tools/check/board.cjs out=v/b ch=4 beat=6 from=md9 to=md11 every=.8` | A storyboard: a picture every so many seconds between two lines (or `only=d82,d83`), `w=300 h=650` for an upright phone, `page=1` with everything that lies over the picture. The way to judge acting and cuts |
 | `tools/check/cuts.cjs ch=1` | The cutting room: every shot longer than 5.5 s, what is said over it, how far the eye travels, and the length of the middle shot. Draws nothing, so it takes 20 seconds |
 | `tools/check/scout.cjs out=v/a.jpg place=l2 at=f3 shots='[...]'` | One place, many cameras, one sheet: finding a picture before a scene is written |
-| `tools/check/meet.cjs out=v/m boss=mio` | How a boss steps into the ring (`what=meet`), gets worse (`turn`, `turn2`) and gives way (`last`) |
+| `tools/check/meet.cjs out=v/m boss=mio` | How a boss steps into the ring (`what=meet`), gets worse (`turn`, `turn2`) and gives way (`last`); `what=cut page=1` is the film of his last cut |
+| `tools/check/moment.cjs o.jpg what=clash` | Blades that lock, or the last cut of a fight (`what=last foe=oni`), forced and photographed |
+| `tools/check/reel.cjs <mp4> <dir>` | The opening film in the running game: shown, skipped, late, broken, missing |
 | `tools/check/acts.cjs`, `grip.cjs` | Every performance and every hold on the sword, measured |
-| `tools/check/face.cjs` | One face through all its feelings, or through a line |
+| `tools/check/face.cjs` | One face through all its feelings, or through a line; `light=1` lit as in a scene, `look=.5` the whole figure |
 | `tools/check/heads.cjs out=v/h ch=4` | Every spoken line of a chapter: a head cut off by the frame, a face covered by anything at all (the frame is drawn with and without the head and compared), feet that hover or sink. `w=1024 h=768` for a tablet. Run it after touching a scene |
 | `tools/check/hidden.cjs out=v/h ch=2` | The same measurement in fights: how much of the hero can be seen, twice a second |
 | `tools/check/side.cjs out=v/s who=husk what=fall` | Films a body from the side: thrown and getting up (`fall`), guard broken (`break`), or any clip by name |

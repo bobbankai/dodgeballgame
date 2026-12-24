@@ -126,6 +126,11 @@ def shades(c):
     for p in H: n = len(p.pos); p.ao = (p.ao * (.52 + .48 * smooth(.80, .97, q[s:s + n]))).astype(np.float32); s += n
 
 
+def whites(im):
+    """The white of an eye is white, and what the lashes throw on it is cool. On a peach one every look turns sallow as soon as the light is blue."""
+    a = np.asarray(im.convert('RGB')).astype(float); l = a @ L3; lo, hi = np.percentile(l, 4), np.percentile(l, 96); t = np.clip((l - lo) / max(hi - lo, 1), 0, 1); o = np.stack([np.interp(t, [0, .45, .85, 1], k) for k in ([176, 206, 243, 254], [168, 201, 241, 252], [199, 223, 248, 253])], -1); r = Image.fromarray(o.astype(np.uint8)).convert('RGBA'); r.putalpha(im.convert('RGBA').split()[3]); return r
+
+
 # ------------------------------------------------------------------------------------------------------------------------ everybody
 def finish(c, name, tip=None, brow=None, ring=.30):
     done = {}
@@ -142,7 +147,7 @@ def finish(c, name, tip=None, brow=None, ring=.30):
             p.image = done[id(p.image)]; p.mask = p.image.gleam if p.mask is not None and min(p.mask.size) > 16 else p.mask
     else: hue, white = np.array([60, 40, 40.]), False
     each('EyeHighlight', lambda im: Image.merge('RGBA', [Image.new('L', im.size, 255)] * 3 + [im.convert('RGBA').split()[3]]))
-    if name in EYES: each('EyeIris', lambda im: iris(im, EYES[name], sum(map(ord, name)))); lash = np.array([74, 52, 66.]) if white else hue; each('Eyeline', lambda im: lashes(im, lash)); each('Eyelash', lambda im: lashes(im, lash, .6)); th = brow or (15 if name in ('kaito', 'itsuki', 'itsuki_dark', 'father') else 12 if name in ('kaito_young', 'haru') else 10); each('FaceBrow', lambda im: brows(im, np.array([104, 96, 118.]) if white else np.clip(hue * .62, 0, 255), th))
+    if name in EYES: each('EyeIris', lambda im: iris(im, EYES[name], sum(map(ord, name)))); each('EyeWhite', whites); lash = np.array([74, 52, 66.]) if white else hue; each('Eyeline', lambda im: lashes(im, lash)); each('Eyelash', lambda im: lashes(im, lash, .6)); th = brow or (15 if name in ('kaito', 'itsuki', 'itsuki_dark', 'father') else 12 if name in ('kaito_young', 'haru') else 10); each('FaceBrow', lambda im: brows(im, np.array([104, 96, 118.]) if white else np.clip(hue * .62, 0, 255), th))
     for p in c.parts:
         if ('Tops' in p.name or 'Shoes' in p.name or 'Accessory' in p.name) and not hasattr(p.image, 'ink'): p.image.ink = ink_of(p.image)
     widths(c); shades(c)
