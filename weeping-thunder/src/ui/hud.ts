@@ -65,6 +65,12 @@ export class Hud {
   /** Let the words left in the air fade before a scene begins. */
   hush() { for (const w of this.wd) w.t = Math.max(w.t, w.life - .35); }
   words(t: string, p: THREE.Vector3, big = false) { if (big) this.q.fname.classList.add('off'); const e = el('div', 'wd' + (big ? ' big' : ''), esc(t), this.q.words); e.style.opacity = '0'; this.wd.push({ e, p, t: 0, life: big ? 3.6 : 3, big, vx: (Math.random() - .5) * .16, dy: 0 }); while (this.wd.length > 5) this.wd.shift()!.e.remove(); }
+  /** Blade against blade: two strokes of ink push at each other, and every tap counts, wherever it falls. `v`: how far he has pushed, 0 to 1; `null` puts it away. */
+  clash(v: number | null, tint = 0xff5a48) {
+    let e = this.q.clash; if (v === null) { if (e) e.className = 'off'; return; } const i = this.g.input;
+    if (!e) { e = this.q.clash = el('div', '#clash', '<div><p></p><div class="ink"><i class="bg"></i><i class="a"><u></u></i><i class="b"><u></u></i></div><s></s></div>', this.root); e.className = 'off'; e.addEventListener('pointerdown', q => { q.preventDefault(); if (q.pointerType === 'mouse') i.press('light'); else { i.press('light'); navigator.vibrate?.(6); } i.release('light'); const p = e.querySelector('p')!; p.classList.remove('hit'); void p.offsetWidth; p.classList.add('hit'); }); }
+    if (e.className !== 'on') { e.className = 'on'; e.style.setProperty('--tint', '#' + tint.toString(16).padStart(6, '0')); e.querySelector('p')!.innerHTML = this.touchOn ? 'Tap! Tap!' : i.pad ? this.key('light') + ' again and again!' : this.key('light') + ' again and again!'; } e.style.setProperty('--v', v.toFixed(3));
+  }
   listen(on: boolean) { if (on) this.hint('listen', 'One cut is left in both of you. {light}', 20); else this.hint(null); }
   private evT: Record<string, number> = {}; private event(n: string) { const now = performance.now(); if (now - (this.evT[n] || -1e9) < 14000) return; this.evT[n] = now; if (n === 'halo') this.hint('halo', 'Her umbrellas turn light cuts aside. Break them with {heavy} or a Form', 5); else if (n === 'perfect') this.hint('perfect', 'Perfect dodge. The rain slows: strike now', 3, true); else if (n === 'deflect') this.hint('deflect', 'Deflected. That wears down their guard and calls the thunder', 4, true); }
   // ------------------------------------------------------------------ hints

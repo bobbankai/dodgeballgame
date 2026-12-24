@@ -187,6 +187,26 @@ def ending():
         if z in (4, 5): s.dr(d, T, 7, BG); s.dr(d, T + 28, 1, FILL if z == 4 else {SN: '....X.....', K_: 'X.......'}); s.n(d, T, CR, 104, 1); s.pad(o, T, pr, 60, up=24); s.mel(hn, T, m, 78, -12); s.mel(p, T, m, 80, 12); s.arp(gt2, T, pr, [2, 0, 3, 2, 4, 3, 2, 0], 60, .5, dur=1)
         T += 32
     return s
+def opening():
+    """The song of the opening film: 160 beats a minute, so a beat is nine pictures of twenty-four a second and a bar is a second and a half. It starts Hina's tune, is torn away from it, and only at the very end lets it finish."""
+    s = Sc(160, 29, seed=31); d = s.ch(16, 116, 64, 26, True); b = s.ch('pick', 106, 64, 10); g1 = s.ch('dist', 70, 18, 22); g2 = s.ch('dist', 70, 110, 22); ld = s.ch('od', 84, 72, 45); st = s.ch('str', 98, 50, 58); vn = s.ch('violin', 100, 78, 55); cq = s.ch('choir', 92, 60, 72); br = s.ch('brass', 90, 80, 52); mb = s.ch('mbox', 104, 70, 88); p = s.ch('piano', 96, 54, 60); t = s.ch('taiko', 120, 58, 48); ti = s.ch('timp', 108, 64, 50); sk = s.ch('shaku', 112, 66, 58); be = s.ch('bells', 84, 64, 80); T8 = [(i * .5, .42, 0) for i in range(8)]
+    def gt(T, pr, pat, v, up=0): [s.n(gg, T + i * 4 + q, chord(x)[2] + 12 + iv + up, v + (8 if q == 0 else 0), dd) for i, x in enumerate(pr) for q, dd in pat for gg in (g1, g2) for iv in (0, 7, 12)]
+    def ost(T, pr, v, up=0):
+        for i, x in enumerate(pr):
+            k = chord(x)[1]; q = [k[0] + 12, k[2] + 12, k[0] + 24, k[2] + 12, k[1] + 24, k[0] + 24, k[2] + 12, k[1] + 12]
+            for j in range(16): s.n(st, T + i * 4 + j * .25, q[j % 8] + up, v + (12 if j % 4 == 0 else 0), .22)
+    V = [(0, .9), (1, .4), (1.5, .4), (2, .4), (2.5, .9), (3.5, .4)]; W = [(0, .4), (.5, .2), (.75, .2), (1, .4), (1.5, .4), (2, .4), (2.5, .2), (2.75, .2), (3, .4), (3.5, .4)]
+    # her song, in the rain
+    s.mel(mb, 0, 'A4:1.5 C5:.5 D5:1 C5:1 | A4:1 G4:.5 F4:.5 G4:2 | A4:1.5 C5:.5 D5:1 F5:1 | E5:.5 D5:.5 C5:1', 92, 12); s.arp(p, 0, ['BbM7', 'C', 'Dm7'], [0, None, 2, None, 3, None, 2, None], 52, .5, dur=2.4); s.pad(cq, 4, ['C', 'Dm7'], 40, up=12); s.sw(cq, 4, 14, 30, 96); s.n(b, 12, nk('A1'), 60, 3.4)
+    s.dr(d, 12, 1, {SN: '......oooxxxXXXX', TM: '..........x.x...', K_: '............X.X.'}); s.n(ti, 14, nk('A2'), 70, .5); [s.n(ti, 14 + i / 8, nk('A2'), 60 + 4 * i, .12) for i in range(15)]
+    # the sky breaks
+    A = ['Dm', 'Bb', 'C', 'A']; T = 16; s.n(d, T, CR, 127, 1); s.n(d, T, 57, 120, 1); s.n(d, T + 8, CR, 120, 1); gt(T, A, W, 92); s.bassl(b, T, A, T8, 104); s.dr(d, T, 3, DRIVE); s.dr(d, T + 12, 1, FILL); s.dr(t, T, 4, {38: TAI}); ost(T, A, 74); s.mel(ld, T, 'D5:.75 F5:.75 A5:1.5 G5:.5 F5:.5 | F5:.75 D5:.75 Bb4:2.5 | E5:.75 G5:.75 C6:1.5 Bb5:.5 G5:.5 | A5:2 C#6:2', 104); s.mel(vn, T, 'D5:.75 F5:.75 A5:1.5 G5:.5 F5:.5 | F5:.75 D5:.75 Bb4:2.5 | E5:.75 G5:.75 C6:1.5 Bb5:.5 G5:.5 | A5:2 C#6:2', 92, 12); s.pad(cq, T, A, 78); s.mel(br, T, 'D4:4 | Bb3:4 | C4:4 | C#4:2 E4:2', 96); s.n(be, T, nk('D5'), 96, 4); s.n(ti, T, nk('D2'), 118, 2)
+    # five who mourn
+    T = 32; s.n(d, T, CR, 120, 1); s.dr(d, T, 7, ROCK); s.dr(d, T + 28, 1, FILL); s.bassl(b, T, KP, T8, 100); gt(T, KP, V, 76); s.mel(sk, T, KAI, 108); s.mel(vn, T + 16, KAI.split('|', 4)[4], 82, 12); s.arp(p, T, KP, [0, 3, 4, 5, 4, 3, 2, 3], 74, .5, dur=.45); s.pad(st, T, KP, 58); s.dr(t, T + 16, 4, {38: TAI}); [s.n(be, T + i * 4, nk('D6'), 58, 1.5) for i in range(8)]; s.mel(cq, T + 16, KAI.split('|', 4)[4], 74)
+    # everything at once
+    T = 64; s.n(d, T, CR, 127, 1); s.n(d, T, 57, 120, 1); s.dr(d, T, 7, DRIVE); s.n(d, T + 16, CR, 124, 1); s.dr(d, T + 28, 1, {**FILL, SN: 'x.x.xxxxXXXXXXXX'}); s.bassl(b, T, KBP, T8, 106); gt(T, KBP, W, 90); ost(T, KBP, 72); s.mel(vn, T, KB, 106, 12); s.mel(ld, T, KB, 96); s.mel(br, T, KB, 94, -12); s.mel(cq, T, KB, 90); s.dr(t, T, 8, {38: TAI}); s.arp(p, T, KBP, [0, 2, 4, 3, 5, 4, 3, 2], 78, .25, dur=.35); [s.n(ti, T + i * 4, chord(x)[2], 112, 1) for i, x in enumerate(KBP)]; s.mel(sk, T + 16, 'A5:4 | A5:2 F5:2 | Bb5:2 G5:2 | A5:1 G5:1 E5:2', 84)
+    # and her song is let finish
+    T = 96; E = ['BbM7', 'F/A', 'Gm7', 'F']; s.n(d, T, CR, 122, 1); s.n(d, T, K_, 120, 1); s.n(ti, T, nk('Bb1'), 110, 3); s.pad(st, T, E, 66); s.sw(st, T, T + 20, 112, 34); s.pad(cq, T, E, 56); s.sw(cq, T, T + 20, 104, 20); s.arp(p, T, E, [0, 2, 3, 4, 5, 4, 3, 2], 60, .5, dur=2.2); s.mel(vn, T, 'D5:1.5 E5:.5 F5:1 D5:1 | C5:1 A4:1 F4:1 A4:1', 78, 12); s.mel(mb, T, 'D5:1.5 E5:.5 F5:1 D5:1 | C5:1 A4:1 F4:1 A4:1 | G4:1.5 A4:.5 Bb4:1 G4:1 | F4:4', 96, 12); s.n(b, T, nk('Bb1'), 90, 3.9); s.n(b, T + 4, nk('A1'), 76, 3.9); s.n(b, T + 8, nk('G1'), 66, 3.9); s.n(b, T + 12, nk('F1'), 58, 6); s.n(mb, T + 16, nk('F6'), 66, 3); s.n(be, T + 16, nk('F5'), 40, 3); return s
 def title():
     s = explore(0, 60, 'piano', 'harp', 'slow', 18, HMIN, HP, 'celesta', sparse=True); return s
 def dance():
@@ -195,8 +215,8 @@ def soft(m, pr, tr, bpm, lead, arp, seed): s = Sc(bpm, 16, tr=tr, seed=seed); l 
 TA = 'E5:1 F5:.5 E5:.5 D5:1 Bb4:1 | A4:2 Bb4:1 D5:1 | E5:1.5 A5:.5 F5:1 E5:1 | D5:.5 Bb4:.5 A4:3 | E5:1 F5:.5 E5:.5 D5:1 Bb4:1 | D5:1.5 E5:.5 F5:1 A5:1 | Bb5:1 A5:.5 F5:.5 E5:1 D5:1 | E5:4'; TP = ['Am', 'BbM7', 'Dm', 'Am', 'Am', 'Dm', 'BbM7', 'E']; MA = 'B4:1.5 E5:.5 F#5:1 G5:1 | F#5:1 D5:1 B4:2 | C5:1.5 E5:.5 G5:1 F#5:1 | D5:2 B4:2 | A4:1 C5:1 E5:1 A5:1 | G5:1 F#5:1 D5:1 F#5:1 | E5:1.5 D5:.5 C5:1 B4:1 | B4:2 D#5:2'; MP = ['Em', 'D', 'CM7', 'G', 'Am7', 'D', 'CM7', 'B7']; IA = 'E5:1.5 D#5:.5 C#5:1 B4:1 | D#5:1.5 C#5:.5 B4:1 F#4:1 | G#4:1 B4:1 D#5:1 B4:1 | C#5:3 G#4:1 | E5:1.5 F#5:.5 G#5:1 E5:1 | D#5:1 F#5:1 B5:1 F#5:1 | G#5:1.5 F#5:.5 E5:1 D#5:1 | C#5:4'; IP = ['AM7', 'B', 'G#m7', 'C#m', 'AM7', 'B', 'G#7', 'C#m']
 CUES = {'title': title, 'explore': lambda: explore(0, 66, 'shaku', 'koto', 'slow', 1), 'explore2': lambda: explore(2, 78, 'flute', 'koto', 'str', 2, spark='celesta'), 'explore3': lambda: explore(-3, 60, 'piano', 'celesta', 'slow', 3, sparse=True), 'train': lambda: explore(-1, 88, 'accordion', 'piano', 'slow', 4, MA, MP), 'explore4': kaito_quiet, 'explore5': lambda: explore(-4, 62, 'choir', 'mbox', 'trem', 20, HMIN, ['Dm', 'Bb', 'Gm', 'A', 'Dm', 'C', 'Bb', 'A'], 'bells', sparse=True),
     'battle': lambda: battle(0, 160, 'shaku', 'koto', 'choir', 21), 'battle2': lambda: battle(2, 164, 'violin', 'sham', 'str', 22), 'battle3': lambda: battle(-3, 166, 'saw', 'piano', 'choir', 23), 'battle4': lambda: battle(-5, 168, 'od', 'koto', 'choir', 24), 'battle5': lambda: battle(-2, 170, 'violin', 'organ', 'choir', 25),
-    'shigure': shigure, 'tsubaki': tsubaki, 'mio': mio, 'itsuki': itsuki, 'kokurai': kokurai, 'storm': storm, 'memory': memory, 'hush': hush, 'last': last, 'clearsky': clearsky, 'morning': lambda: explore(0, 80, 'flute', 'guitar', 'str', 26, HMAJ, HE, 'celesta'), 'ending': ending, 'dance': dance, 'tsubaki_soft': lambda: soft(TA, TP, 0, 84, 'shaku', 'koto', 27), 'mio_soft': lambda: soft(MA, MP, 0, 80, 'accordion', 'piano', 28), 'itsuki_soft': lambda: soft(IA, IP, 0, 72, 'piano', 'harp', 29)}
-ONCE = {'ending', 'dance'}
+    'shigure': shigure, 'tsubaki': tsubaki, 'mio': mio, 'itsuki': itsuki, 'kokurai': kokurai, 'storm': storm, 'memory': memory, 'hush': hush, 'last': last, 'clearsky': clearsky, 'opening': opening, 'morning': lambda: explore(0, 80, 'flute', 'guitar', 'str', 26, HMAJ, HE, 'celesta'), 'ending': ending, 'dance': dance, 'tsubaki_soft': lambda: soft(TA, TP, 0, 84, 'shaku', 'koto', 27), 'mio_soft': lambda: soft(MA, MP, 0, 80, 'accordion', 'piano', 28), 'itsuki_soft': lambda: soft(IA, IP, 0, 72, 'piano', 'harp', 29)}
+ONCE = {'ending', 'dance', 'opening'}
 def render(s, sf, tail):
     y = tsf.Synth(samplerate=SR, gain=-6); f = y.sfload(sf)
     for c, (p, vol, pan, rev, dr) in s.ins.items(): y.program_select(c, f, 128 if dr else 0, p, dr); y.control_change(c, 7, vol); y.control_change(c, 10, pan); y.control_change(c, 11, 110)
@@ -220,7 +240,7 @@ def hall(x, t=2.4, mix=.24, seed=0):
 def master(x, tgt):
     w = 4096; m = np.convolve((x ** 2).mean(1), np.ones(w) / w, 'same'); r = np.sqrt(m) + 1e-6; g = np.minimum(1, (np.percentile(r, 80) / r) ** .4); x = x * g[:, None]; l = np.sqrt((x ** 2).mean()); x = x * (10 ** (tgt / 20) / l); return np.tanh(x * 1.1) / 1.1
 def build(name, sf):
-    s = CUES[name](); hot = name.startswith('battle') or name in ('shigure', 'tsubaki', 'mio', 'itsuki', 'kokurai', 'storm'); x = render(s, sf, 5.); x = hall(x, 2.0 if hot else 3.4, .2 if hot else .36, len(name)); n = int(s.bars * s.B * 60 / s.bpm * SR); loop = name not in ONCE
+    s = CUES[name](); hot = name.startswith('battle') or name in ('opening', 'shigure', 'tsubaki', 'mio', 'itsuki', 'kokurai', 'storm'); x = render(s, sf, 5.); x = hall(x, 2.0 if hot else 3.4, .2 if hot else .36, len(name)); n = int(s.bars * s.B * 60 / s.bpm * SR); loop = name not in ONCE
     if loop: b = x[:n].copy(); r = x[n:]; b[:len(r)] += r; x = b
     x = master(x, -15.5 if hot else -20.5); pre = int(.25 * SR)
     if loop: x = np.concatenate([x[-pre:], x, x[:pre]])
