@@ -89,16 +89,32 @@ class Sheet:
     def twill(s, a=.035, kind='twill'):
         i, j = np.meshgrid(np.arange(s.w), np.arange(s.h)); p = ((i + j) % 5 < 2) if kind == 'twill' else ((i // 2 + j // 2) % 2 == 0); s.C *= (1 + a * (p.astype(np.float32) - .45))[..., None]; return s
 
+    def figured(s, kind, size=.034, k=.12, glint=.26, y0=None, y1=None):
+        """A pattern woven into the cloth in its own colour; it shows as light slides over it. rain: slanting drops; waves: ring behind ring; steam: lines that swell and close; wool: herringbone; silk: a lattice with a bud in every eye; dust: rows of fine dots."""
+        n = max(2, int(round(s.mw / size))); n += n % 2; c = s.mw / n; u, v = np.meshgrid(s.X / c, s.Y / c); px = s.mw / s.w / c; edge = lambda d, w: np.clip((w - d) / px + .5, 0, 1); f = lambda x: x - np.floor(x)
+        if kind == 'rain': r = np.floor(v / 1.15); y = f(v / 1.15); x = f(u + .5 * (r % 2)) - .5 + .13 * (y - .5); t = np.clip((y - .14) / .62, 0, 1); P = edge(np.abs(x), .016 + .070 * t ** 1.6) * (y > .14) * (np.hypot(x, (y - .72) * 1.15) < .5) * edge(y, .80)
+        elif kind == 'waves':
+            P = np.zeros_like(u); done = np.zeros_like(u, bool)
+            for q in (2, 1, 0): r = np.floor(v / .28) + q; cx = np.round(u - .5 * (r % 2)) + .5 * (r % 2); d = np.hypot(u - cx, v - r * .28 - .16); hit = (d < .5) & (v - r * .28 - .16 < .02) & ~done if q else (d < .5) & ~done; P = np.where(hit, np.maximum.reduce([edge(np.abs(d - R), .030) for R in (.46, .32, .18)]), P); done |= hit
+        elif kind == 'steam': i = np.round(u); P = np.maximum.reduce([edge(np.abs(u - j - np.where(j % 2, 1, -1) * .23 * np.sin(v / 2.2 * TAU)), .034) for j in (i - 1, i, i + 1)])
+        elif kind == 'wool': P = edge(np.abs(f((v + np.abs(f(u) - .5) * 1.4) * 3.) - .5), .26)
+        elif kind == 'silk': a, b = f(u + v) - .5, f(u - v) - .5; P = np.maximum(edge(np.minimum(np.abs(a), np.abs(b)), .030), edge(np.hypot(f(u + v + .5) - .5, f(u - v + .5) - .5) * (1 + .22 * np.cos(4 * np.arctan2(f(u - v + .5) - .5, f(u + v + .5) - .5))), .17)); P = np.maximum(edge(.5 - np.maximum(np.abs(a), np.abs(b)), .030), edge(np.hypot(a, b) * (1 + .24 * np.cos(4 * np.arctan2(b, a))), .19))
+        else: r = np.floor(v * 1.6); P = edge(np.hypot(f(u * 1.6 + .5 * (r % 2)) - .5, f(v * 1.6) - .5), .15)
+        P = P.astype(np.float32)
+        if y0 is not None: P *= smooth(y0, y0 + .05, s.Y)[:, None]
+        if y1 is not None: P *= smooth(y1, y1 - .05, s.Y)[:, None]
+        s.C *= (1 + k * (P - .25))[..., None]; s.sheen = np.maximum(s.sheen, P * glint); return s
+
     def tear(s, amount=.06, seed=0, edge=None, thread=.35):
         """A ragged hem with a few loose threads."""
         r = np.random.default_rng(seed + 77); x = np.arange(s.w); n1 = noise(s.w, 2, 9, 1, r, 4)[0] * .5 + .5; sp = np.clip(noise(s.w, 2, 26, 1, r, 2)[0], 0, 1) ** 2; nk = np.clip(noise(s.w, 2, 90, 1, r, 1)[0], 0, 1) ** 2 * .22; cut = s.h * (1 - amount * n1 - amount * 1.6 * sp - amount * nk) - 1; y = np.arange(s.h)[:, None]; s.A = np.where(y > cut, 0, s.A); e = np.clip(1 - (cut - y) / (s.h * .014), 0, 1) * (y <= cut); s.C += ((hexc(edge) if edge is not None else s.light) - s.C) * (e * thread)[..., None]; s.H += gaussian_filter(e, 1.2) * .001; return s
 
     def done(s, paint=1., sheen=None):
         px = s.mw / s.w; py = s.mh / s.h; sg = (.011 / py, .011 / px); hb = gaussian_filter(s.H, sg, mode=('nearest', 'wrap')); d = (s.H - hb) / .0042; gy, gx = np.gradient(s.H, py, px); t = np.clip(d * .62 - gx * .55 - gy * .30, -1, 1) * paint
-        C = s.C; lum = C.mean(-1, keepdims=True) / max(s.base.mean(), 1); dk = s.dark * lum; lt = np.clip(s.light * lum, 0, 255); T = t[..., None]; out = np.where(T > 0, C + (lt - C) * T * .85, C + (dk - C) * np.clip(-T * 1.25, 0, 1))
+        cel = smooth(.16, .25, np.abs(t)) * .46 + smooth(.50, .60, np.abs(t)) * .40; t = np.sign(t) * (cel * .72 + np.abs(t) * .34); C = s.C; lum = C.mean(-1, keepdims=True) / max(s.base.mean(), 1); dk = s.dark * lum; lt = np.clip(s.light * lum, 0, 255); T = t[..., None]; out = np.where(T > 0, C + (lt - C) * T * .85, C + (dk - C) * np.clip(-T * 1.25, 0, 1))
         for a, m in s.over: q = np.clip(1 + t * .34, .55, 1.25)[..., None]; out += (a * q - out) * m[..., None]
-        k = (np.clip(s.ink, 0, 1) * .62 * paint)[..., None]; out += (out * np.array([.42, .38, .54]) - out) * k
-        im = Image.fromarray(np.concatenate([np.clip(out, 0, 255), s.A[..., None]], -1).astype(np.uint8), 'RGBA'); hs = gaussian_filter(s.H, .8); gy, gx = np.gradient(hs, py, px); im.relief = Image.fromarray((np.clip(np.stack([-gx * .5 + .5, -gy * .5 + .5, s.sheen if sheen is None else np.maximum(s.sheen, sheen)], -1), 0, 1) * 255).astype(np.uint8), 'RGB'); return im
+        k = (np.clip(s.ink, 0, 1) * .34 * paint)[..., None]; out += (out * np.array([.42, .38, .54]) - out) * k
+        im = Image.fromarray(np.concatenate([np.clip(out, 0, 255), s.A[..., None]], -1).astype(np.uint8), 'RGBA'); im.ink = np.clip(s.ink * paint, 0, 1) * (1 - np.clip(sum((m for _, m in s.over), np.zeros((s.h, s.w), np.float32)), 0, 1) * .75); hs = gaussian_filter(s.H, .8); gy, gx = np.gradient(hs, py, px); im.relief = Image.fromarray((np.clip(np.stack([-gx * .5 + .5, -gy * .5 + .5, s.sheen if sheen is None else np.maximum(s.sheen, sheen)], -1), 0, 1) * 255).astype(np.uint8), 'RGB'); return im
 
 
 # -------------------------------------------------------------------- things to draw (metres; pass through kx, ky)

@@ -214,6 +214,9 @@ def relief_of(im, k=1.):
     a = np.asarray(im.convert('RGB').resize((min(im.width, 1024), min(im.height, 1024)), Image.LANCZOS)).astype(np.float32).mean(-1); h = gaussian_filter(a, .8) - gaussian_filter(a, a.shape[0] / 60); h = np.tanh(h / (np.percentile(np.abs(h), 97) + 1e-3)) * 1.6; gy, gx = np.gradient(h); return Image.fromarray((np.clip(np.stack([.5 - gx * k * .5, .5 - gy * k * .5, np.full_like(gx, .1)], -1), 0, 1) * 255).astype(np.uint8), 'RGB')
 
 
+INK = .45  # how far the middle of an inner line lowers the fourth number
+
+
 def pack(parts, size, sizes, pad=6):
     """Shelf-pack every distinct part image; remap UVs. sizes: {name substring: (w,h)}."""
     items = {}
@@ -231,7 +234,8 @@ def pack(parts, size, sizes, pad=6):
             if yy + h <= size and (best is None or yy < best[1]): best = (xx, yy)
         assert best, f'atlas full at {it[4]}'
         x, y = best; skyline[x:x + w] = y + h; it[3] = (x, y)
-        im = bleed(it[0]).resize((w - 2 * pad, h - 2 * pad), Image.LANCZOS); a = np.asarray(im)
+        im = bleed(it[0]).resize((w - 2 * pad, h - 2 * pad), Image.LANCZOS); a = np.asarray(im); ink = getattr(it[0], 'ink', None)
+        if ink is not None: from scipy.ndimage import gaussian_filter; q = np.asarray(Image.fromarray(gaussian_filter(ink.astype(np.float32), .75 * ink.shape[1] / w), 'F').resize((w - 2 * pad, h - 2 * pad), Image.BILINEAR)); a = a.copy(); a[..., 3] = (a[..., 3] * (1 - INK * np.clip(q, 0, 1))).astype(np.uint8)  # lines drawn inside the figure (see paint.py)
         a = np.pad(a, ((pad, pad), (pad, pad), (0, 0)), 'edge'); atlas.paste(Image.fromarray(a, 'RGBA'), (x, y))
         if it[2] is not None:
             m = np.asarray(it[2].convert('RGB').resize((w - 2 * pad, h - 2 * pad), Image.LANCZOS)); m = np.pad(m, ((pad, pad), (pad, pad), (0, 0)), 'edge')

@@ -6,12 +6,12 @@ from PIL import Image, ImageDraw, ImageFilter
 import vrmlib as V
 from vrmlib import REGION
 from outfit import *
-import dye as D
+import dye as D, paint
 from dye import Sheet, tup
 from build import base, FACE, MORPHS, OUT
-SZ = {'_Body_': (512, 512), 'HAIRB': (256, 512), 'HAIR': (512, 1024), 'Hair': (512, 1024), 'Shoes': (256, 256), 'coat': (1024, 1024), 'sleeve': (512, 512), 'lapel': (512, 64), 'collar': (512, 64), 'board': (64, 128), 'suit': (256, 256), 'hak': (512, 512), 'obi': (512, 128), 'scarf_loop': (512, 128), 'scarf_tail': (256, 512), 'wrap': (128, 256), 'bell': (64, 64), 'skirt': (1024, 1024), 'rib': (128, 512), 'Tops': (1024, 1024), 'Bottoms': (512, 512), 'Accessory': (128, 128)}
+SZ = {'_Body_': (512, 512), 'HAIRB': (256, 512), 'HAIR': (512, 1024), 'Hair': (512, 1024), 'Shoes': (256, 256), 'coat': (1024, 1024), 'sleeve': (512, 512), 'lapel': (512, 64), 'collar': (512, 64), 'board': (64, 128), 'suit': (256, 256), 'hak': (512, 512), 'obi': (512, 128), 'scarf_loop': (512, 128), 'scarf_tail': (256, 512), 'wrap': (128, 256), 'bell': (64, 64), 'capx': (512, 256), 'capb': (1024, 96), 'capr': (256, 128), 'capm': (128, 128), 'skirt': (1024, 1024), 'rib': (128, 512), 'Tops': (1024, 1024), 'Bottoms': (512, 512), 'Accessory': (128, 128)}
 
-SIZES = dict(hina={'Tops': (512, 512)}, mio={'HairBack': (256, 512), 'HAIR_03': (256, 512), 'HAIR_02': (512, 512)})
+SIZES = dict(father={'collar': (1024, 128)}, hina={'Tops': (512, 512)}, mio={'collar': (1024, 128), 'HairBack': (256, 512), 'HAIR_03': (256, 512), 'HAIR_02': (512, 512)})
 
 
 def drop(c, *subs): c.parts = [p for p in c.parts if not any(s in p.name for s in subs)]
@@ -34,9 +34,10 @@ def cloth(w, h, base, dark=None, light=None, seed=0, kind=None, k=1., weave=.03,
     kind = kind or {(1024, 1024): 'coat', (512, 512): 'hak', (512, 128): 'obi', (512, 64): 'lapel', (256, 512): 'strip', (128, 512): 'strip', (256, 256): 'suit', (128, 256): 'wrap'}.get((w, h), 'plain'); return Sheet(w, h, base, kind, seed, dark, light).drape(k).twill(weave).done(sheen=sheen)
 
 
-def haori(base, dark, light, hem, bolt, cloud, mark, seed, n=10, tear=.06, trim=None, edge=None, crack=0., h=(.62, 1.06), size=(.10, .34), sheen=.12):
+def haori(base, dark, light, hem, bolt, cloud, mark, seed, n=10, tear=.06, trim=None, edge=None, crack=0., h=(.62, 1.06), size=(.10, .34), sheen=.12, woven='rain', pattern=(.036, .15, .30)):
     """The school's coat: storm cloud along the hem, lightning standing out of it, the mark between the shoulders."""
     s = Sheet(1024, 1024, base, 'coat', seed, dark, light, mw=1.35, mh=1.05).drape(); W, H = s.mw, s.mh; r = np.random.default_rng(seed + 5); s.grad(H * h[0], H * h[1], hem, .92, .05, 1.25).twill(.03)
+    if woven: s.figured(woven, *pattern)
     if cloud: s.art(lambda d, kx, ky: [D.swirl_cloud(d, kx, ky, (i + .5 + r.uniform(-.2, .2)) / 7 * W, H * (.90 - .07 * (i % 2) + r.uniform(-.02, .02)), r.uniform(.046, .070), tup(cloud), .0105, r, 1 if i % 2 else -1) for i in range(7)], .0006, sheen)
     s.art(lambda d, kx, ky: [D.lightning(d, kx, ky, (i + .5 + r.uniform(-.32, .32)) / n * W, H * r.uniform(.98, 1.04), H * r.uniform(*size), -np.pi / 2 + r.uniform(-.22, .22), r.uniform(.010, .017), tup(bolt), r) for i in range(n)], .0010, .35)
     if mark: s.art(lambda d, kx, ky: D.crest(d, kx * 1.95, ky, W / 2 / 1.95, H * .232, .088, tup(mark)), .0012, .4)
@@ -46,9 +47,9 @@ def haori(base, dark, light, hem, bolt, cloud, mark, seed, n=10, tear=.06, trim=
     return s.tear(tear, seed, edge if not trim else None).done() if tear else s.done()
 
 
-def sode(base, dark, light, hem, bolt, seed, n=6, tear=.05, cuff=None, edge=None, crack=0., mark=None):
+def sode(base, dark, light, hem, bolt, seed, n=6, tear=.05, cuff=None, edge=None, crack=0., mark=None, woven='rain', pattern=(.036, .15, .30)):
     """A sleeve of the same coat: u round the arm, v down it."""
-    s = Sheet(512, 512, base, 'sleeve', seed, dark, light).drape(); W, H = s.mw, s.mh; r = np.random.default_rng(seed + 5); s.grad(H * .52, H * 1.05, hem, .9, .03, 1.2).twill(.03); s.art(lambda d, kx, ky: [D.lightning(d, kx, ky, (i + .5 + r.uniform(-.3, .3)) / n * W, H * 1.02, H * r.uniform(.22, .50), -np.pi / 2 + r.uniform(-.25, .25), .010, tup(bolt), r) for i in range(n)], .0009, .35)
+    s = Sheet(512, 512, base, 'sleeve', seed, dark, light).drape(); W, H = s.mw, s.mh; r = np.random.default_rng(seed + 5); s.grad(H * .52, H * 1.05, hem, .9, .03, 1.2).twill(.03).figured(woven, *pattern); s.art(lambda d, kx, ky: [D.lightning(d, kx, ky, (i + .5 + r.uniform(-.3, .3)) / n * W, H * 1.02, H * r.uniform(.22, .50), -np.pi / 2 + r.uniform(-.25, .25), .010, tup(bolt), r) for i in range(n)], .0009, .35)
     if crack: s.art(lambda d, kx, ky: [D.lightning(d, kx, ky, r.uniform(0, W), H * r.uniform(.05, .6), r.uniform(.05, .12), r.uniform(0, TAU), .005, tup(bolt), r) for _ in range(int(crack))], .0004, .4)
     s.seam(x=W / 2)
     if cuff: s.band(H * .925, H * .985, cuff, edge, .5)
@@ -58,6 +59,7 @@ def sode(base, dark, light, hem, bolt, seed, n=6, tear=.05, cuff=None, edge=None
 def flames(w, h, kind, base, dark, light, seed, cols, n, top=.38):
     s = Sheet(w, h, base, kind, seed, dark, light, **(dict(mw=1.35, mh=1.14) if kind == 'coat' else {})).drape().twill(.03); W, H = s.mw, s.mh; r = np.random.default_rng(seed)
     for q, c in enumerate(cols): f = 1 - q * .24; s.art(lambda d, kx, ky: [D.flame(d, kx, ky, (i + .5 + r.uniform(-.2, .2)) / n * W, H * 1.03, W / n * (1.45 - .22 * q), H * top * f * r.uniform(.62, 1.1), tup(c), r, r.uniform(-.2, .2)) for i in range(n)], .0007, .2)
+    s.figured('dust', .020, -.13, .20, None, H * .62)
     if kind == 'coat': s.art(lambda d, kx, ky: D.crest(d, kx * 1.95, ky, W / 2 / 1.95, H * .215, .086, tup(cols[0])), .0012, .4); s.seam(x=W / 2).seam(x=W * .25).seam(x=W * .75)
     return s.done()
 
@@ -67,9 +69,9 @@ def bands(w, h, base, line, n=7, seed=0, dark=None, kind=None, sheen=None, slant
     kind = kind or ('wrap' if (w, h) == (128, 256) else 'obi' if (w, h) == (512, 128) else 'plain'); s = Sheet(w, h, base, kind, seed, dark); r = s.r; Y = s.Y[:, None] / s.mh + slant * np.sin(s.X[None] / s.mw * TAU + seed) + .012 * np.sin(s.X[None] / s.mw * TAU * 3 + 1); f = (Y * n) % 1; s.H += (f - .5) * .0042 + D.noise(w, h, 7, n * 2, r, 2) * .0012; s.ink = np.clip(1 - np.minimum(f, 1 - f) * s.mh / n / .0022, 0, 1) * .8; s.C += (hexc(line) - s.C) * (np.clip(1 - np.abs(f - .5) / .10, 0, 1) * .55)[..., None]; s.C *= (1 + .10 * D.noise(w, h, 3, n, r, 2))[..., None]; return s.twill(.04).done(sheen=sheen)
 
 
-def sash(base, cord, line, seed=3, mark=None):
+def sash(base, cord, line, seed=3, mark=None, woven='silk'):
     """A woven belt with a twisted cord tied over it."""
-    s = Sheet(512, 128, base, 'obi', seed).drape().twill(.05, 'basket'); W, H = s.mw, s.mh
+    s = Sheet(512, 128, base, 'obi', seed).drape().twill(.05, 'basket').figured(woven, .024, -.16, .34); W, H = s.mw, s.mh
     def f(d, kx, ky):
         for y in (.10, .16, .84, .90): d.line([(0, H * y * ky), (W * kx, H * y * ky)], fill=tup(line), width=max(1, int(.0022 * ky)))
         for i in range(int(W / .036) + 1): x = i * .036; [d.polygon([((x + a) * kx, (H * (q + b)) * ky) for a, b in ((0, .0), (.012, .085), (.024, .0), (.012, -.085))], outline=tup(line), fill=None) for q in (.30, .70)]
@@ -107,7 +109,9 @@ def swordsman(c, coat, sleeve, lapel, suit, hak, obi, wrap, shoes, scarf=None, s
     T.undersuit('suit', suit, ('hips', 'spine', 'chest', 'upperChest', 'leftShoulder', 'rightShoulder', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm', 'neck'), lim=lambda q: q[:, 1] < T.neck[1] + .034 * k); T.neckband('suit_rib', suit)
     T.hakama('hak', hak, hem=.36, puff=.062, ao=.92); T.limb_wrap('wrap_leg', wrap, None, .085, .39, off=.008); T.limb_wrap('wrap_arm', wrap, None, .35, .97, off=.007, arm=True)
     T.ring_band('obi', obi, T.hip[1] + .015 * k, T.hip[1] + .115 * k, off=obi_off)
-    T.coat('coat', coat, hem=hem, off=.03, flare=.15, open=(.34, .62), cut='open', **coatkw); T.hide(); T.lapel('lapel', lapel, width=.036, lift=.005); T.sleeves('sleeve', sleeve, x0=-.02, x1=.70, drop=(.08, .20), off=.020, width=(.012, .040))
+    T.coat('coat', coat, hem=hem, off=.03, flare=.15, open=(.34, .62), cut='open', **coatkw); T.hide(); band = T.lapel('lapel', lapel, width=.036, lift=.005)
+    if scarf is not None: R, C = T.last['G'].shape[:2]; a = (R - 2) / (2 * R + len(range(1, C - 1, 2)) - 1); u = band.uv[band.tris, 0].mean(1); band.tris = band.tris[(u < a) | (u > 1 - a)]  # beneath a scarf the band round the neck only pokes through
+    T.sleeves('sleeve', sleeve, x0=-.02, x1=.70, drop=(.08, .20), off=.020, width=(.012, .040))
     if sash: T.strips('rib', sash, 'hips', [(.10 * k, T.hip[1] + .06 * k, T.cz + .13 * k), (.125 * k, T.hip[1] + .05 * k, T.cz + .10 * k)], [(.12, -1, .22), (.25, -1, .1)], .42, .055, taper=.25)
     if scarf is not None: T.scarf('scarf', scarf, scarf_t if scarf_t is not None else scarf)
     recolor(c, 'Shoes', lambda im: gradmap(im, shoes))
@@ -133,7 +137,7 @@ def flat(h, w=64, hh=64): return Image.new('RGBA', (w, hh), tuple(int(x) for x i
 
 def itsuki(dark=False):
     c = base('Sakurada_Fumiriya'); recolor(c, 'HAIR', lambda im: gradmap(im, [(0, 0x5a6278), (.45, 0xb9c4d6), (1, 0xffffff)] if not dark else [(0, 0x17121c), (.5, 0x8d8a9c), (1, 0xe8e6f2)], .05)); recolor(c, 'EyeIris', lambda im: gradmap(im, [(0, 0x2a1004), (.5, 0xc4761a), (1, 0xffe08a)] if not dark else [(0, 0x2a0008), (.5, 0xc41a2a), (1, 0xff9a8a)], .2)); recolor(c, 'FaceBrow', lambda im: gradmap(im, [(0, 0x4a5064), (1, 0x6a7088)]))
-    if not dark: N = (0xe4e8f1, 0x8791ba, 0xffffff); A = haori(*N, 0xd8c48c, 0xd89a26, 0xc9b98a, 0xc98f24, 14, n=7, tear=0, trim=0x262b44, edge=0xe2b04a, h=(.72, 1.2), size=(.08, .22)); B = sode(*N, 0xd8c48c, 0xd89a26, 18, n=4, tear=0, cuff=0x262b44, edge=0xe2b04a)
+    if not dark: N = (0xe4e8f1, 0x8791ba, 0xffffff); A = haori(*N, 0xd8c48c, 0xd89a26, 0xc9b98a, 0xc98f24, 14, n=7, tear=0, trim=0x262b44, edge=0xe2b04a, h=(.72, 1.2), size=(.08, .22), woven='steam', pattern=(.044, -.13, .34)); B = sode(*N, 0xd8c48c, 0xd89a26, 18, n=4, tear=0, cuff=0x262b44, edge=0xe2b04a, woven='steam', pattern=(.044, -.13, .34))
     else: N = (0x1d1626, 0x08050c, 0x4a3860); A = haori(*N, 0x7c1030, 0xff5a62, 0x5a1830, 0xd02a44, 14, n=11, tear=.13, crack=16); B = sode(*N, 0x7c1030, 0xff5a62, 18, n=6, tear=.12, crack=6)
     swordsman(c, A, B, cloth(512, 64, 0x2a2f46 if not dark else 0x7a1230, seed=2), cloth(256, 256, 0x1e2030, light=0x40455e), hakama_cloth(0x2c3350, 0x10142a, 0x5a68a0, 0x4a5684, 6) if not dark else hakama_cloth(0x17121f, 0x060408, 0x3a2c50, 0x4a1a30, 6), sash(0x23283e, 0xd8a640 if not dark else 0xd82444, 0x5a6490 if not dark else 0x5a2038), bands(128, 256, 0x343850, 0x1a1c2c, 9, 2), [(0, 0x14141c), (1, 0x4a4a5c)], sash=ribbon(0x23283e, 9, stripe=0xd8a640 if not dark else 0xd82444), bell=False, coatkw=dict(hemvar=.01 if not dark else .05))
     return c, dict(lining=0xc89038 if not dark else 0x8a1230)
@@ -167,7 +171,7 @@ def hina():
 
 def rain_cloth(w, h, top, bottom, seed, blossom, kind='coat', n=170):
     """A robe the colour of a wet evening: rain ruled down it, rings on dark water, hydrangeas heavy at the hem."""
-    s = Sheet(w, h, top, kind, seed, None, 0x6a7cc0, **(dict(mw=1.35, mh=1.35) if kind == 'coat' else dict(mw=.9, mh=.42))).drape(); W, H = s.mw, s.mh; r = np.random.default_rng(seed); q = kind == 'coat'; s.grad(H * .22, H * .95, bottom, 1., .04, 1.2).twill(.03)
+    s = Sheet(w, h, top, kind, seed, None, 0x6a7cc0, **(dict(mw=1.35, mh=1.35) if kind == 'coat' else dict(mw=.9, mh=.42))).drape(); W, H = s.mw, s.mh; r = np.random.default_rng(seed); q = kind == 'coat'; s.grad(H * .22, H * .95, bottom, 1., .04, 1.2).twill(.03).figured('waves', .075, .13, .24)
     def rain(d, kx, ky):
         for _ in range(n): x, y, L = r.uniform(0, W), r.uniform(-.1, H), r.uniform(.03, .11); D.path(d, [(x, y), (x - L * .10, y + L)], kx, ky, [.0008, .0026], tup(0xd6ecff, int(r.uniform(90, 210))))
     def rings(d, kx, ky):
@@ -181,7 +185,7 @@ def rain_cloth(w, h, top, bottom, seed, blossom, kind='coat', n=170):
 
 def leaf_cloth(w, h, a, b, seed, kind='coat'):
     """A dancer's robe: a gold river through falling maple."""
-    s = Sheet(w, h, a, kind, seed, 0xa88a9c, 0xffffff, **(dict(mw=1.35, mh=1.35) if kind == 'coat' else dict(mw=.9, mh=.42))).drape(); W, H = s.mw, s.mh; r = np.random.default_rng(seed); q = kind == 'coat'; s.grad(H * .30, H * .92, b, 1., .05, 1.3).twill(.03)
+    s = Sheet(w, h, a, kind, seed, 0xa88a9c, 0xffffff, **(dict(mw=1.35, mh=1.35) if kind == 'coat' else dict(mw=.9, mh=.42))).drape(); W, H = s.mw, s.mh; r = np.random.default_rng(seed); q = kind == 'coat'; s.grad(H * .30, H * .92, b, 1., .05, 1.3).twill(.03).figured('silk', .050, -.09, .26)
     def river(d, kx, ky):
         for i in range(9): t = np.linspace(0, 1, 90); y = H * (.60 + .025 * i) + .055 * np.sin(t * TAU + 1) + .016 * np.sin(t * TAU * 3 + i * .5); D.path(d, np.stack([t * W, y], 1), kx, ky, .0034 * (1 + .8 * np.sin(t * TAU * 2 + i)), tup(0xffd878, 230))
     s.art(river, .0007, .6)
@@ -202,7 +206,7 @@ def robe(c, img, simg, lap, obi, under=0xf6f4fa, hem=.05, flare=.10, sdrop=(.10,
 
 def shigure():
     c = base('Sendagaya_Shino'); recolor(c, 'HAIR', lambda im: gradmap(im, [(0, 0x05070f), (.6, 0x16223c), (1, 0x5c86b0)], .1)); recolor(c, 'HairBack', lambda im: gradmap(im, [(0, 0x05070f), (1, 0x16223c)])); recolor(c, '_Body_', lambda im: gradmap(im, [(0, 0x6a7490), (.5, 0xb8c4d6), (1, 0xe6eef6)], .12)); recolor(c, '_Face_', lambda im: gradmap(im, [(0, 0x5a6484), (.4, 0xb0bed2), (1, 0xe8f0f8)], .25)); recolor(c, 'EyeIris', lambda im: gradmap(im, [(0, 0x1a4a6a), (.5, 0x8ad8f0), (1, 0xffffff)]))
-    B = [0x93a8f2, 0xc0a8f4, 0x74c0f0, 0xe2e4ff]; T = robe(c, rain_cloth(1024, 1024, 0x1f2852, 0x4f86ba, 41, B), rain_cloth(512, 512, 0x1f2852, 0x4f86ba, 43, B, 'sleeve', 70), cloth(512, 64, 0xe0e6f8, dark=0x8a94c4), sash(0x8290d0, 0xf2f4ff, 0xc8d4ff, 4), bow=ribbon(0x8290d0, 3, stripe=0xf2f4ff, tear=.07), back=.9)
+    B = [0x93a8f2, 0xc0a8f4, 0x74c0f0, 0xe2e4ff]; T = robe(c, rain_cloth(1024, 1024, 0x1f2852, 0x4f86ba, 41, B), rain_cloth(512, 512, 0x1f2852, 0x4f86ba, 43, B, 'sleeve', 70), cloth(512, 64, 0xe0e6f8, dark=0x8a94c4), sash(0x8290d0, 0xf2f4ff, 0xc8d4ff, 4, woven='waves'), bow=ribbon(0x8290d0, 3, stripe=0xf2f4ff, tear=.07), back=.9)
     return c, dict(lining=0x8a94d8)
 
 
@@ -214,7 +218,7 @@ def tsubaki():
 
 def uniform(navy, gold, sleeve=False):
     """A railwayman's coat: two rows of brass, piped edges, a strap at the back."""
-    s = Sheet(512, 512, navy, 'sleeve', 63, 0x090d24, 0x4a62b0).drape(.8) if sleeve else Sheet(1024, 1024, navy, 'coat', 61, 0x090d24, 0x4a62b0, mw=1.35, mh=1.14).drape(.8); s.twill(.05); W, H = s.mw, s.mh; G2 = 0xfff2c0
+    s = Sheet(512, 512, navy, 'sleeve', 63, 0x090d24, 0x4a62b0).drape(.8) if sleeve else Sheet(1024, 1024, navy, 'coat', 61, 0x090d24, 0x4a62b0, mw=1.35, mh=1.14).drape(.8); s.figured('wool', .030, .13, .05); W, H = s.mw, s.mh; G2 = 0xfff2c0
     def button(d, kx, ky, x, y, R=.0125, ax=1.25): d.ellipse([(x - R * ax) * kx, (y - R) * ky, (x + R * ax) * kx, (y + R) * ky], fill=tup(0x6a4a18)); d.ellipse([(x - R * .88 * ax) * kx, (y - R * .92) * ky, (x + R * .88 * ax) * kx, (y + R * .84) * ky], fill=tup(gold)); d.ellipse([(x - R * .55 * ax) * kx, (y - R * .62) * ky, (x + R * .05 * ax) * kx, (y - R * .05) * ky], fill=tup(G2))
     if sleeve: s.band(H * .815, H * .845, gold, 0x7a5a20, .7); s.band(H * .875, H * .890, gold, 0x7a5a20, .7); s.seam(x=W / 2); s.art(lambda d, kx, ky: [button(d, kx, ky, W * .62, H * y, .008, 1.) for y in (.76, .70, .64)], .003, .9); return s.done()
     s.seam(x=W / 2).seam(x=W * .26).seam(x=W * .74).seam(y=H * .16).seam(x=.10); s.stitch(H * .172, 0x5a72b8); s.stitch(0, 0x5a72b8, x=.106); s.band(H * .958, H * .976, gold, 0x7a5a20, .7)
@@ -238,16 +242,47 @@ def shoulder_board(navy, gold, w=128, h=256):
     d.ellipse([w * .32, h * .14, w * .68, h * .32], fill=tup(0x6a4a18)); d.ellipse([w * .35, h * .15, w * .65, h * .30], fill=tup(gold)); d.ellipse([w * .40, h * .165, w * .54, h * .23], fill=tup(0xfff2c0)); return im
 
 
+def cap_top(navy):
+    """The crown of the cap: eight panels of wool, a button, a corded edge."""
+    s = Sheet(512, 256, navy, 'plain', 66, 0x090d24, 0x4a62b0, mw=.80, mh=.40); s.figured('wool', .020, .12, .05); s.C *= (1 + .10 * D.noise(512, 256, 8, 2, s.r, 2))[..., None]
+    for i in range(8): s.seam(x=s.mw * (i + .5) / 8, d=.0012)
+    for y, d in ((.030, .002), (.36, .0016), (.60, .0016)): s.seam(y=s.mh * y, d=d)
+    s.stitch(s.mh * .33, 0x5a72b8); s.stitch(s.mh * .63, 0x5a72b8); return s.done()
+
+
+def cap_band(gold):
+    """Braid round the cap: two cords, and rails running between them."""
+    s = Sheet(1024, 96, 0x9a6c1e, 'plain', 67, 0x3c2408, 0xfff2c0, mw=.76, mh=.030); W, H = s.mw, s.mh; r = lambda d, kx, ky, y, h: [d.polygon([((i * .0152 + a) * kx, (y + b) * ky) for a, b in ((0, h), (.0085, h), (.0165, -h), (.008, -h))], fill=tup(0xfff0b0 if i % 1 else gold)) for i in range(-1, int(W / .0152) + 1)]
+    s.art(lambda d, kx, ky: [r(d, kx, ky, H * y, H * .10) for y in (.20, .80)], .0012, .8); s.art(lambda d, kx, ky: [d.rectangle([0, H * y * ky, W * kx, H * (y + .055) * ky], fill=tup(0xffe9a0)) for y in (.40, .555)], .0010, .8); s.art(lambda d, kx, ky: [d.rectangle([(i * .019 + .004) * kx, H * .375 * ky, (i * .019 + .0105) * kx, H * .635 * ky], fill=tup(0xc8952e)) for i in range(int(W / .019) + 1)], .0006, .6)
+    for y in (.09, .315, .685, .91): s.ink = np.maximum(s.ink, np.exp(-((s.Y - H * y) / .0008) ** 2)[:, None])
+    return s.done(sheen=.5)
+
+
+def cap_peak():
+    """Lacquered leather, stitched along its edge, with a bound rim."""
+    s = Sheet(256, 128, 0x12151f, 'plain', 68, 0x05060a, 0x5a6a92, mw=.30, mh=.060); H = s.mh; s.C *= (1 + .25 * D.noise(256, 128, 5, 3, s.r, 3))[..., None]; s.C += (hexc(0x3c4a70) - s.C) * (np.exp(-((s.Y / H - .42 - .10 * np.cos((s.X / s.mw - .5) * 3)[:, None].mean()) / .10) ** 2) * .55)[:, None, None]; s.stitch(H * .80, 0xd8b45a, .0035); s.band(H * .90, H * 1.0, 0x2a3250, None, .6); s.ink = np.maximum(s.ink, np.exp(-((s.Y - H * .885) / .0012) ** 2)[:, None]); return s.done(sheen=.7)
+
+
+def medal(gold):
+    """The line's badge: a wheel with a falling drop at its hub."""
+    s = Sheet(128, 128, gold, 'plain', 69, 0x6a4412, 0xfff2c0, mw=.0424, mh=.0424); c = s.mw / 2
+    def f(d, kx, ky):
+        E = lambda r, col: d.ellipse([(c - r) * kx, (c - r) * ky, (c + r) * kx, (c + r) * ky], fill=col); E(.0165, tup(0x7a5216)); E(.0150, tup(0xf4cf6e)); E(.0118, tup(0x7a5216))
+        for i in range(8): a = i * TAU / 8 + TAU / 16; D.path(d, [(c + np.cos(a) * .004, c + np.sin(a) * .004), (c + np.cos(a) * .0135, c + np.sin(a) * .0135)], kx, ky, .0022, tup(0xf4cf6e))
+        E(.0078, tup(0x7a5216)); d.polygon([(x * kx, y * ky) for x, y in D.drop_shape(c, c, .0066)], fill=tup(0xfff6d0))
+    s.art(f, .0010, .9); return s.done(sheen=.7)
+
+
 def conductor(c, hem=.30, cap=True, off=.024):
     k0 = None; navy, gold = 0x1b2650, 0xe0b048; im, s = uniform(navy, gold), uniform(navy, gold, True)
     drop(c, 'Tops', 'Bottoms', 'Accessory'); T = Tailor(c); k = T.k; c.springs = [q for q in c.springs if q['kind'] == 'hair']; T.undersuit('suit', cloth(256, 256, 0xf0ece4), ('hips', 'spine', 'chest', 'upperChest', 'leftShoulder', 'rightShoulder', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm'), lim=lambda q: q[:, 1] < T.neck[1] + .01 * k)
-    T.hakama('hak', hakama_cloth(0x1a1f38, 0x080a18, 0x3c4674, 0x222848, 6), hem=.30, puff=.02, off=.012, ao=.85); T.coat('coat', im, hem=hem, off=off, flare=.15, open=(.018, .42), fold=.010, joints=4, stiff=.5, cut='shut', rise=.022); T.hide(); T.lapel('lapel', piped(navy, gold), width=.026, lift=.003, upto=None); T.stand('collar', piped(navy, gold, tabs=True)); T.sleeves('sleeve', s, x0=-.02, x1=.93, drop=(.05, .055), off=.016, width=(.004, .014), chain=False); T.ring_band('obi', bands(512, 128, 0x3a2414, gold, 1, 3), T.hip[1] + .055 * k, T.hip[1] + .095 * k, off=.036, region='leather')
+    T.hakama('hak', hakama_cloth(0x1a1f38, 0x080a18, 0x3c4674, 0x222848, 6), hem=.30, puff=.02, off=.012, ao=.85); T.coat('coat', im, hem=hem, off=off, flare=.15, open=(.018, .42), fold=.010, joints=4, stiff=.5, cut='shut', rise=.022); T.hide(); T.lapel('lapel', piped(navy, gold), width=.026, lift=.003, upto=None); T.stand('collar', piped(navy, gold, tabs=True, w=1024, h=128)); T.sleeves('sleeve', s, x0=-.02, x1=.93, drop=(.05, .055), off=.016, width=(.004, .014), chain=False); T.ring_band('obi', bands(512, 128, 0x3a2414, gold, 1, 3), T.hip[1] + .055 * k, T.hip[1] + .095 * k, off=.036, region='leather')
     T.boards('board', shoulder_board(navy, gold))
     if cap:
         top = max(p.pos[:, 1].max() for p in c.parts if p.region == REGION['hair'] and 'coat' not in p.name); hd = c.bp('head'); y = hd[1] + .166 * k
-        Vc, Tc, _ = lathe([(0, .085), (.10, .083), (.142, .066), (.146, .052), (.118, .030), (.114, .0), (.112, -.014), (.09, -.012)], 28); T.solid('bell_cap', place(Vc, (hd[0], y, hd[2] + .012 * k), rot=[('x', -.12)], scale=k * 1.10), Tc, flat(navy), 'head', 'cloth')
-        Vb, Tb, _ = lathe([(.1145, .028), (.121, .024), (.121, .004), (.1145, .0)], 28); T.solid('bell_capb', place(Vb, (hd[0], y, hd[2] + .012 * k), rot=[('x', -.12)], scale=k * 1.10), Tb, flat(gold), 'head', 'metal'); P, Tr = visor(); T.solid('bell_brim', place(P, (hd[0], y + .002 * k, hd[2] + .012 * k), rot=[('x', -.12)], scale=k * 1.10), Tr, flat(0x10131e), 'head', 'leather')
-        Ve, Te, _ = lathe([(0, .012), (.016, .008), (.02, 0), (.016, -.004), (0, -.004)], 10); T.solid('bell_emb', place(Ve, (hd[0], y + .045 * k, hd[2] + .152 * k), rot=[('x', 1.2)], scale=k), Te, flat(0xffe08a), 'head', 'metal')
+        Vc, Tc, Uc = lathe([(0, .0875), (.012, .0865), (.013, .0845), (.10, .0815), (.138, .069), (.1455, .061), (.1475, .0575), (.146, .052), (.118, .030), (.114, .0), (.112, -.014), (.09, -.012)], 40); T.solid('capx', place(Vc, (hd[0], y, hd[2] + .012 * k), rot=[('x', -.12)], scale=k * 1.10), Tc, cap_top(navy), 'head', 'cloth', uv=Uc)
+        Vb, Tb, Ub = lathe([(.1145, .030), (.1205, .0285), (.1215, .026), (.1205, .0145), (.1215, .003), (.1205, .0005), (.1145, -.001)], 40); T.solid('capb', place(Vb, (hd[0], y, hd[2] + .012 * k), rot=[('x', -.12)], scale=k * 1.10), Tb, cap_band(gold), 'head', 'metal', uv=Ub); P, Tr = visor(cols=25); g = np.stack(np.meshgrid(np.linspace(0, 1, 25), (0, .5, 1)), -1).reshape(-1, 2); T.solid('capr', place(P, (hd[0], y + .002 * k, hd[2] + .012 * k), rot=[('x', -.12)], scale=k * 1.10), Tr, cap_peak(), 'head', 'leather', uv=np.concatenate([g, g * [1, .02]]))
+        Ve, Te, _ = lathe([(0, .0075), (.010, .0072), (.0165, .0060), (.0172, .0074), (.0200, .0070), (.0212, .0040), (.0205, -.004), (0, -.004)], 26); T.solid('capm', place(Ve, (hd[0], y + .045 * k, hd[2] + .152 * k), rot=[('x', 1.2)], scale=k), Te, medal(gold), 'head', 'metal', uv=np.stack([.5 + Ve[:, 0] / .0424, .5 + Ve[:, 2] / .0424], 1))
     T.cut_body(lambda q, d: ~(np.isin(d, ('leftUpperLeg', 'rightUpperLeg', 'hips', 'leftLowerArm', 'rightLowerArm')) | (np.isin(d, ('leftLowerLeg', 'rightLowerLeg')) & (q[:, 1] > .34 * T.hip[1])))); return T
 
 
@@ -439,7 +474,8 @@ def oni():
 
 
 CAST = dict(kaito=kaito, itsuki=itsuki, itsuki_dark=lambda: itsuki(True), kagari=kagari, hina=hina, shigure=shigure, tsubaki=tsubaki, mio=mio, father=father, haru=haru, kaito_young=kaito_young, kokurai=kokurai, shizuku=lambda: husk('eye', 2), shizuku_b=lambda: husk('tear', 5, 1.2, 0x5a4a3a, 0x241a14, 0xffc070), shizuku_c=lambda: husk('spiral', 8, 1.25, 0x4a3a5a, 0x1c1428, 0xd0a0ff), yoroi=yoroi, kage=kage, oni=oni)
+LAST = dict(kaito=dict(tip=0x3a62b8, ring=.38), itsuki=dict(ring=.38), itsuki_dark=dict(ring=.38), father=dict(ring=.38), haru=dict(ring=.38), kagari=dict(tip=0xe8602c), shigure=dict(tip=0x6aa8d8), mio=dict(tip=0xf0b0c8), kaito_young=dict(tip=0x34549c, ring=.38))  # what the ends of the hair turn to
 if __name__ == '__main__':
     for n in (sys.argv[1:] or CAST):
-        try: c, ex = CAST[n](); V.write_char(c, OUT + n + '.glb', FACE, {**SIZES.get(n, {}), **{k: v for k, v in SZ.items() if k not in SIZES.get(n, {})}}, body_atlas=2048, morph_keep=MORPHS, extras=ex)
+        try: c, ex = CAST[n](); paint.finish(c, n, **LAST.get(n, {})); V.write_char(c, OUT + n + '.glb', FACE, {**SIZES.get(n, {}), **{k: v for k, v in SZ.items() if k not in SIZES.get(n, {})}}, body_atlas=2048, morph_keep=MORPHS, extras=ex)
         except Exception as e: import traceback; print('FAILED', n, ''.join(traceback.format_exc().splitlines(True)[-3:]))
