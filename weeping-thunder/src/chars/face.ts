@@ -41,6 +41,7 @@ export class Face {
   get speaking() { return !!(this.sp || this.env); }
   private avert(t: number) { this.awayT = t; const s = Math.random() < .5 ? -1 : 1; this.awayTo = [s * rnd(.05, .13), rnd(.03, .09)]; }
   blink(slow = 1) { if (this.bk < 0) { this.bk = 0; this.bslow = slow; } }
+  /** Does not blink for so long. */ stare(t: number) { this.bk = -1; this.bt = t; }
   update(dt: number) {
     const m = this.m, D = m.morphTargetDictionary, I = m.morphTargetInfluences, x = this.x, v = this.v, to = this.to, w = this.wa, cu = this.cu; this.time += dt; const T = this.time, L = this.life, S = this.seed;
     // --- the line: which feeling it has come to, and what the lips do
