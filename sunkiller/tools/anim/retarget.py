@@ -69,4 +69,4 @@ def main():
                 st = np.abs(q - q[:1]).max() < 0.004; clip['st'].append(int(st)); blob += np.round((q[:1] if st else q) * 32767).astype('<i2').tobytes()
             blob += b'\0' * (-len(blob) % 4); head['clips'][name.replace('_Loop', '')] = clip
     open(out + '/lib.bin', 'wb').write(blob); json.dump(head, open(out + '/lib.json', 'w'), separators=(',', ':')); print(len(head['clips']), 'clips', len(blob) // 1024, 'KB', 'frames', sum(c['n'] for c in head['clips'].values()))
-main()
+if __name__ == '__main__': main()
