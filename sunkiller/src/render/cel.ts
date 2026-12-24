@@ -20,6 +20,7 @@ export class Glow {
   /** made of light: 0 flesh .. 1 spirit */ spirit = uniform(0) as N; spiritCol = uniform(new THREE.Color('#ffd98a')) as N;
   /** extra ambient, so a face can be kept readable */ fill = uniform(1) as N; tint = uniform(new THREE.Color(1, 1, 1)) as N; wet = uniform(0) as N; opacity = uniform(1) as N;
   /** multiplies the scene's rim light */ rim = uniform(1) as N;
+  /** hair marked at the tip: how much, and what colour it turns (burnt straw; a grey streak) */ tips = uniform(1) as N; tipCol = uniform(new THREE.Color('#e8b45c')) as N;
 }
 
 export interface CelOpts {
@@ -111,7 +112,7 @@ export class CelMaterial extends THREE.NodeMaterial {
     super(); this.o = o; this.lights = true; (this as any).fog = false; this.side = o.side ?? THREE.FrontSide; this.name = 'cel-' + (o.kind ?? 'char'); const kind = o.kind ?? 'char', g = o.glow;
     let c: N = o.map ? texture(o.map, uv()) : vec4(1); if (o.color !== undefined) { const k = new THREE.Color(o.color); c = c.mul(vec4(k.r, k.g, k.b, 1)); } if (o.vc) c = c.mul(vec4(attribute('color', 'vec4').rgb, 1));
     let rgb: N = c.rgb; if (g) rgb = rgb.mul(g.tint);
-    if (kind === 'hair') { const tip = attribute('color', 'vec4').b, n = noise(uv().mul(vec2(1.7, 0.35))).r; rgb = mix(rgb, col('#e8b45c').mul(rgb.r.mul(2.2).add(0.65)), smoothstep(0.74, 1.02, tip.add(n.sub(0.5).mul(0.34))).mul(g ? (g as any).tips ?? 1 : 1)); }
+    if (kind === 'hair') { const tip = attribute('color', 'vec4').b, n = noise(uv().mul(vec2(1.7, 0.35))).r; rgb = mix(rgb, (g ? g.tipCol : col('#e8b45c')).mul(rgb.r.mul(2.2).add(0.65)), smoothstep(0.74, 1.02, tip.add(n.sub(0.5).mul(0.34))).mul(g ? g.tips : 1)); }
     if (o.albedo) rgb = o.albedo({ P: positionWorld, N: normalWorld, base: rgb });
     if (o.detail) { const n = triNoise(positionWorld, normalWorld, 0.35).r.mul(0.6).add(triNoise(positionWorld, normalWorld, 1.9).b.mul(0.4)); rgb = rgb.mul(mix(float(1), n.mul(1.5).add(0.25), o.detail)); }
     this.colorNode = vec4(rgb, c.a);
