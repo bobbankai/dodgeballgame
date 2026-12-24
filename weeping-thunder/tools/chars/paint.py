@@ -83,6 +83,7 @@ def hair(im, seed=1, tip=None, n=11):
     for _ in range(int(22 * w / 512)): stroke(r.uniform(0, 1), r.uniform(.02, .4), r.uniform(.5, 1.0), r.uniform(1.6, 3.4), dk * .8, r.uniform(.25, .6))
     for c in cut: stroke(c, r.uniform(-.04, .30), r.uniform(.72, 1.06), r.uniform(2.6, 3.8), None, 0, 1.)
     for _ in range(int(7 * w / 512)): stroke(r.uniform(0, 1), r.uniform(.25, .55), r.uniform(.7, 1.02), r.uniform(1.8, 2.6), None, 0, .95)
+    ink *= smooth(.02, .10, V)  # a line begins a little below the parting: lines that ran into it from both sides would draw crosses there
     o = Image.fromarray(np.concatenate([np.clip(C, 0, 255), a[..., 3:]], -1).astype(np.uint8), 'RGBA'); o.ink = ink; return o
 
 

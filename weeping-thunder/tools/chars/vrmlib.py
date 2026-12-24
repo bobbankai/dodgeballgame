@@ -217,6 +217,12 @@ def relief_of(im, k=1.):
 INK = .45  # how far the middle of an inner line lowers the fourth number
 
 
+def inside(uv, tris):
+    """Hair looks the same wherever one takes it from its picture: every lock that hangs over the right edge is moved to the left until it is inside, instead of being smeared along the edge."""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    n = len(uv); k, lab = connected_components(coo_matrix((np.ones(len(tris) * 2), (np.r_[tris[:, 0], tris[:, 1]], np.r_[tris[:, 1], tris[:, 2]])), (n, n)), False); hi, lo = np.full(k, -9.), np.full(k, 9.); np.maximum.at(hi, lab, uv[:, 0]); np.minimum.at(lo, lab, uv[:, 0]); uv = uv.copy(); uv[:, 0] -= np.maximum(0, np.minimum(hi - 1, lo))[lab]; return uv
+
+
 def pack(parts, size, sizes, pad=6):
     """Shelf-pack every distinct part image; remap UVs. sizes: {name substring: (w,h)}."""
     items = {}
@@ -244,6 +250,7 @@ def pack(parts, size, sizes, pad=6):
     for p in parts:
         it = items[id(p.image)]; (w, h), (x, y) = it[1], it[3]
         uv = p.uv - np.floor(p.uv.min(0)) if (p.uv.min() < -.01 or p.uv.max() > 1.01) else p.uv
+        if p.region == 5 and uv[:, 0].max() > 1.01: uv = inside(uv, p.tris)  # locks that lie past the edge of the picture
         uv = np.clip(uv, 0, 1)
         p.auv = np.stack([(x + pad + uv[:, 0] * (w - 2 * pad)) / size, (y + pad + uv[:, 1] * (h - 2 * pad)) / size], 1)
     return atlas, mask, relief
