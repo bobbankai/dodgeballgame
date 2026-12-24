@@ -71,7 +71,7 @@ export function makeSky() {
   m.fragmentNode = Fn(() => {
     const d = normalize(positionWorld.sub(cameraPosition)).toVar(), col = full(d, A).toVar();
     If(burn.greaterThan(0.0005), () => { const e = burnAt(d).toVar(); If(e.x.greaterThan(0.001), () => { col.assign(mix(col, full(d, B), e.x)); }); col.addAssign(burnCol.mul(e.y).mul(5)); });
-    return vec4(col.mul(G.sil.oneMinus()), 1);
+    return vec4(mix(col, G.silBg, G.silW), 0); // alpha 0 marks sky for the light shafts
   })();
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), m); mesh.name = 'sky'; mesh.frustumCulled = false; mesh.renderOrder = 100; mesh.scale.setScalar(900); // opaque, drawn last: only empty pixels pay for it
   mesh.onBeforeRender = (_r: any, _s: any, cam: any) => { mesh.position.setFromMatrixPosition(cam.matrixWorld); mesh.scale.setScalar(cam.far * 0.9); mesh.updateMatrixWorld(true); };

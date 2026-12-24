@@ -30,6 +30,7 @@ export interface CelOpts {
   /** replace or adjust the painted colour. gets {P, N, base} */ albedo?: (c: { P: N; N: N; base: N }) => N;
   emissive?: (c: { P: N; N: N; V: N; base: N; shadow: N }) => N;
   position?: N; normal?: (n: N) => N; ao?: N; ramp?: [number, number]; detail?: number; fog?: boolean; foliage?: boolean; mask?: N;
+  /** metres towards the camera (loose cloth over other cloth) */ bias?: number;
 }
 
 const col = (h: string) => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
@@ -93,12 +94,15 @@ class CelModel extends THREE.LightingModel {
       const dn = triNoise(P, Nw, 0.55).r.mul(0.6).add(triNoise(P, Nw, 1.7).g.mul(0.4)), cut = g.dissolve.mul(1.15).sub(0.08); c = c.add(g.edge.mul(smoothstep(cut.add(0.09), cut, dn)).mul(step(0.001, g.dissolve)).mul(6));
     }
     // title beats: silhouettes with one burning edge
-    const sf = float(1).sub(saturate(dot(Nw, V))), se = smoothstep(0.52, 0.78, sf).mul(smoothstep(0.0, 0.5, dot(Nw, G.rimDir))); c = mix(c, G.silCol.mul(se).mul(isChar ? 1.7 : 0).mul(kind === 'overlay' ? 0 : 1), G.sil);
-    if (o.fog !== false) c = fogged(c, P, G.sil.oneMinus());
+    const sf = float(1).sub(saturate(dot(Nw, V))), se = smoothstep(0.52, 0.78, sf).mul(smoothstep(0.0, 0.5, dot(Nw, G.rimDir))); const fig = isChar && kind !== 'giant'; if (fig) { const near = pl.r.add(pl.g).add(pl.b).mul(0.16), e2 = smoothstep(0.80, 0.92, sf).mul(0.10); c = mix(c, kind === 'overlay' ? vec3(0) : G.silCol.mul(se.mul(1.7).add(e2).add(near.mul(base.r.add(base.g).add(base.b).mul(0.5).add(0.25)))), G.sil); } else c = mix(c, G.silBg, G.silW);
+    if (o.fog !== false) c = fogged(c, P, (fig ? G.sil : G.silW).oneMinus());
     (reflectedLight.directDiffuse as N).assign(c);
   }
   indirect() {}
 }
+
+/** loose cloth is simulated in world space: nudge it at the camera so it never sinks into the layer under it */
+const toward = (p: N, m: number) => p.add(normalize(cameraPosition.sub(p)).mul(m));
 
 export class CelMaterial extends THREE.NodeMaterial {
   static get type() { return 'CelMaterial'; }
@@ -111,7 +115,7 @@ export class CelMaterial extends THREE.NodeMaterial {
     if (o.albedo) rgb = o.albedo({ P: positionWorld, N: normalWorld, base: rgb });
     if (o.detail) { const n = triNoise(positionWorld, normalWorld, 0.35).r.mul(0.6).add(triNoise(positionWorld, normalWorld, 1.9).b.mul(0.4)); rgb = rgb.mul(mix(float(1), n.mul(1.5).add(0.25), o.detail)); }
     this.colorNode = vec4(rgb, c.a);
-    if (o.position) this.positionNode = o.position;
+    if (o.position) this.positionNode = o.position; else if (o.bias) this.positionNode = toward(positionLocal, o.bias);
     if (o.alphaTest) this.alphaTest = o.alphaTest;
     if (kind === 'overlay' || o.transparent) { this.transparent = true; this.depthWrite = false; }
     if (g) { const P = positionWorld, N0 = normalWorld, dn = triNoise(P, N0, 0.55).r.mul(0.6).add(triNoise(P, N0, 1.7).g.mul(0.4)); this.maskNode = g.dissolve.lessThan(0.001).or(dn.greaterThan(g.dissolve.mul(1.15).sub(0.08))); if (kind === 'overlay') this.opacityNode = g.opacity.mul(g.spirit.mul(0.5).oneMinus()); }
@@ -124,16 +128,16 @@ export class CelMaterial extends THREE.NodeMaterial {
 /** ink line: the back faces, pushed out along the normal by a constant width on screen */
 export class OutlineMaterial extends THREE.NodeMaterial {
   static get type() { return 'OutlineMaterial'; }
-  constructor(o: { map?: THREE.Texture; glow?: Glow; width?: number; data?: boolean; color?: string; maxWorld?: number }) {
+  constructor(o: { map?: THREE.Texture; glow?: Glow; width?: number; data?: boolean; color?: string; maxWorld?: number; bias?: number }) {
     super(); this.side = THREE.BackSide; this.lights = false; (this as any).fog = false; this.name = 'ink';
     const w = o.data === false ? float(1) : attribute('color', 'vec4').r, p = positionLocal, z = modelViewMatrix.mul(vec4(p, 1)).z.negate(), px = z.mul(2).div(cameraProjectionMatrix.element(1).element(1)).mul(G.pixel);
-    this.positionNode = p.add(normalize(normalLocal).mul(min(px.mul(o.width ?? 1.5), o.maxWorld ?? 0.012).mul(w).mul(G.outline)));
+    this.positionNode = p.add(normalize(normalLocal).mul(min(px.mul(o.width ?? 1.5), o.maxWorld ?? 0.012).mul(w).mul(G.outline))); if (o.bias) this.positionNode = toward(this.positionNode as N, o.bias);
     const b = o.map ? texture(o.map, uv()).rgb : col(o.color ?? '#0a0a10'), g = o.glow; let c: N = b.mul(b).mul(0.30).add(col('#04040a')).mul(G.up.add(G.key.mul(0.16)).mul(1.1).add(0.03));
     if (g) c = mix(c, g.spiritCol.mul(1.8), g.spirit);
     c = mix(c, vec3(0), G.sil); let mask: N = null;
     if (g) { const P = positionWorld, dn = triNoise(P, normalWorld, 0.55).r.mul(0.6).add(triNoise(P, normalWorld, 1.7).g.mul(0.4)); mask = g.dissolve.lessThan(0.001).or(dn.greaterThan(g.dissolve.mul(1.15).add(0.02))); }
     if (o.map && o.data !== false) { const a = texture(o.map, uv()).a.greaterThan(0.5); mask = mask ? mask.and(a) : a; }
-    this.fragmentNode = Fn(() => { if (mask) mask.not().discard(); return vec4(fogged(c, positionWorld, G.sil.oneMinus()), 1); })();
+    this.fragmentNode = Fn(() => { if (mask) mask.not().discard(); return vec4(fogged(c, positionWorld, max(G.sil, G.silW).oneMinus()), 1); })();
     void screenSize;
   }
 }

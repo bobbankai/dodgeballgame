@@ -56,9 +56,10 @@ export class Stage {
     const D = { exposure: 1, bloom: 0.55, god: 0.6, sat: 1.06, contrast: 1.04, split: 0.14, vignette: 0.34, vol: 1 } as const; for (const k of Object.keys(D) as (keyof typeof D)[]) look[k].value = m[k] ?? D[k];
     look.shadowTint.value.set(m.shadowTint ?? '#7f8fb8'); look.highTint.value.set(m.highTint ?? '#fff2dc'); look.gain.value.set(...(m.gain ?? [1, 1, 1])); look.lift.value.set(...(m.lift ?? [0, 0, 0])); G.wind.value.set(...(m.wind ?? [0.6, 0.4, 0.2])); G.fog.value.set(...m.fog); G.fogTint.value.set(m.fogTint ?? '#ffffff');
   }
+  /** a colour (linear rgb) and how much of it replaces the mood's backlight: a fire, a door opening */ rimTint = new THREE.Vector4(1, 0.55, 0.18, 0);
   /** colours that shots may scale are written every frame */
   private apply() {
-    const m = this.cur; G.key.value.set(m.key).multiplyScalar(m.keyI * this.keyMul); G.up.value.set(m.up).multiplyScalar(m.amb * this.ambMul); G.down.value.set(m.down).multiplyScalar(m.amb * this.ambMul); G.charFill.value = m.fill * this.fillMul; G.rim.value.set(m.rim).multiplyScalar(m.rimI * this.rimMul);
+    const m = this.cur; G.key.value.set(m.key).multiplyScalar(m.keyI * this.keyMul); G.up.value.set(m.up).multiplyScalar(m.amb * this.ambMul); G.down.value.set(m.down).multiplyScalar(m.amb * this.ambMul); G.charFill.value = m.fill * this.fillMul; G.rim.value.set(m.rim); if (this.rimTint.w > 0) G.rim.value.lerp(c1.setRGB(this.rimTint.x, this.rimTint.y, this.rimTint.z), Math.min(1, this.rimTint.w)); G.rim.value.multiplyScalar(m.rimI * this.rimMul);
     const k = this.keyOverride ?? m.keyAt ?? m.sky.sun, r = this.rimOverride ?? m.rimAt; dirOf(k[0], Math.max(k[1], 4), G.sunDir.value); dirOf(r[0], r[1], G.rimDir.value);
   }
   /** move time and lighting forward without drawing (so any moment can be reached and captured exactly) */

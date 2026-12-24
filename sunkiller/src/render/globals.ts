@@ -27,6 +27,8 @@ export const G = {
   outline: uniform(1) as N, pixel: uniform(1 / 720) as N,
   // black-and-white silhouette mode used by the title beats: 0 normal, 1 everything black but the light's edge
   sil: uniform(0) as N, silCol: C('#ffcf6a') as N,
+  // the same for everything that is not a person: how blank, and what colour the paper is
+  silW: uniform(0) as N, silBg: C('#000000') as N,
 };
 
 export class PointLight {
@@ -48,3 +50,6 @@ export class LightRig {
     }
   }
 }
+
+/** silhouettes: `who` blacks out people (their lit edge stays), `world` turns the rest into plain paper */
+export function silhouette(who: number, world = who, paper = '#000000', edge = '#ffcf6a') { G.sil.value = who; G.silW.value = world; G.silBg.value.set(paper).multiplyScalar(paper === '#000000' ? 1 : 3); G.silCol.value.set(edge); }

@@ -12,7 +12,7 @@ export const look = {
   exposure: f(1), bloom: f(0.55), bloomTint: C('#ffffff'), vol: f(1), god: f(0.6), godCol: C('#ffffff'),
   lift: V3(0, 0, 0), gamma: V3(1, 1, 1), gain: V3(1, 1, 1), sat: f(1.06), contrast: f(1.04), shadowTint: C('#7f8fb8'), highTint: C('#fff2dc'), split: f(0.14),
   vignette: f(0.34), grain: f(0.022), ca: f(0.0004), radial: f(0), centre: V2(), zoom: f(0),
-  letterbox: f(0), fade: f(0), fadeCol: C('#000000'), flash: f(0), flashCol: C('#fff6e0'),
+  /** 0 none, 1 = cropped to 2.39:1 (never more than a quarter of the picture) */ letterbox: f(0), fade: f(0), fadeCol: C('#000000'), flash: f(0), flashCol: C('#fff6e0'),
   /** impact frames: 1 = light is paper, 2 = inverted; `ink` / `paper` are display colours */ impact: f(0), ink: C('#000000'), paper: C('#ffffff'), thresh: f(0.4),
   /** speed lines: + white, - black */ lines: f(0), linesR: f(0.32),
   /** the cut: angle (rad), offset along it, brightness and thickness of the seam */ cutA: f(0), cutOff: f(0), cutGlow: f(0), cutW: f(0.004), cutCol: C('#ffd27a'), cutX: f(2),
@@ -31,9 +31,9 @@ const rt = (o: any = {}) => { const t = new THREE.RenderTarget(4, 4, { type: THR
 const LV = 6;
 
 export class Post {
-  scene: THREE.RenderTarget; half = rt(); vol = rt(); shaft = rt(); dof = rt(); down = Array.from({ length: LV }, () => rt()); up = Array.from({ length: LV - 1 }, () => rt());
+  scene: THREE.RenderTarget; half = rt(); vol = rt(); shaft = rt(); dof = rt(); dof0 = rt(); down = Array.from({ length: LV }, () => rt()); up = Array.from({ length: LV - 1 }, () => rt());
   private cam = { near: f(0.1), far: f(1000), right: V3(), up: V3(), fwd: V3(), pos: V3(), sun: V2(), sunVis: f(0) };
-  private pHalf: Pass; private pDown: Pass[]; private pUp: Pass[]; private pVol: Pass; private pShaft: Pass; private pDof: Pass; private pOut: Pass; private w = 0; private h = 0;
+  private pHalf: Pass; private pDown: Pass[]; private pUp: Pass[]; private pVol: Pass; private pShaft: Pass; private pDof: Pass; private pDofB: Pass; private pOut: Pass; private w = 0; private h = 0;
   useDof = true; useVol = true; bloomLevels = LV;
   constructor(samples: number) {
     this.scene = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthBuffer: true, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }); this.scene.depthTexture = new THREE.DepthTexture(4, 4); this.scene.depthTexture.type = THREE.FloatType;
@@ -54,7 +54,7 @@ export class Post {
     })(), 'vol');
     this.pShaft = new Pass(Fn(() => {
       const q = uv(), dl = c.sun.sub(q), j = interleavedGradientNoise(screenCoordinate.xy), s = vec3(0).toVar(); const N_ = 22, st = dl.mul(0.92 / N_);
-      Loop(N_, ({ i }: any) => { const p = q.add(st.mul(float(i).add(j))), inb = step(0, p.x).mul(step(p.x, 1)).mul(step(0, p.y)).mul(step(p.y, 1)), sky = step(0.99999, texture(tD, p).r), k = texture(this.half.texture, p).rgb.min(8); s.addAssign(k.mul(sky).mul(inb).mul(float(1).sub(float(i).div(N_)).mul(0.9).add(0.1))); });
+      Loop(N_, ({ i }: any) => { const p = q.add(st.mul(float(i).add(j))), inb = step(0, p.x).mul(step(p.x, 1)).mul(step(0, p.y)).mul(step(p.y, 1)), sky = saturate(texture(tS, p).a).oneMinus(), k = texture(this.half.texture, p).rgb.min(8); s.addAssign(k.mul(sky).mul(inb).mul(float(1).sub(float(i).div(N_)).mul(0.9).add(0.1))); });
       return vec4(s.mul(2 / N_).mul(c.sunVis), 1);
     })(), 'shaft');
     // round bokeh on a golden-angle disc; sharp things in front do not smear
@@ -63,11 +63,14 @@ export class Post {
       Loop(28, ({ i }: any) => { const r = sqrt(float(i).add(0.5).div(28)), th = float(i).mul(2.39996).add(a0.mul(0.15)), o = vec2(cos(th), sin(th)).mul(r).mul(R), s = texture(this.half.texture, q.add(o.mul(hp))).toVar(), rc = abs(s.a).mul(R), fg = step(s.a, -0.02), lim = mix(min(rc, abs(m.a).mul(R).mul(2).add(0.5)), rc, fg), k = smoothstep(r.mul(R).sub(1.5), r.mul(R).add(0.5), lim), b = k.mul(luminance(s.rgb).mul(0.35).min(2.5).add(1)); acc.addAssign(s.rgb.mul(b)); w.addAssign(b); near.addAssign(k.mul(fg)); });
       return vec4(acc.div(w), saturate(max(abs(m.a).mul(3.2), near.div(28).mul(3.4))));
     })(), 'dof');
+    // the gaps between the samples, filled
+    this.pDofB = new Pass(Fn(() => { const q = uv(), p = px(this.dof0.texture), T = (x: number, y: number) => texture(this.dof0.texture, q.add(vec2(x, y).mul(p))); return T(0, 0).mul(4).add(T(1.3, 0.4).add(T(-0.4, 1.3)).add(T(-1.3, -0.4)).add(T(0.4, -1.3)).mul(2.4)).add(T(1.6, 2.2).add(T(-2.2, 1.6)).add(T(-1.6, -2.2)).add(T(2.2, -1.6)).mul(1.4)).div(19.2); })(), 'dof-fill');
     this.pOut = new Pass(this.composite(tS), 'composite');
   }
   private composite(tS: THREE.Texture) {
     const bloom = this.up[0].texture, vol = this.vol.texture, shaft = this.shaft.texture, dof = this.dof.texture, S = look, t = G.time;
     const grab = (q: N) => { const s = texture(tS, q).rgb, d = texture(dof, q); return select(S.aperture.greaterThan(0.001), mix(s, d.rgb, smoothstep(0.05, 0.75, d.a)), s); };
+    const soft4 = (t: THREE.Texture, q: N) => { const p = vec2(1).div(vec2(texture(t).size(0))), T = (x: number, y: number) => texture(t, q.add(vec2(x, y).mul(p))).rgb; return T(-0.9, -0.4).add(T(0.4, -0.9)).add(T(0.9, 0.4)).add(T(-0.4, 0.9)).mul(0.25); };
     return Fn(() => {
       const asp = G.pixel.mul(this.uW), q0 = uv(), q = q0.toVar(), p0 = q0.sub(0.5).mul(vec2(asp, 1));
       // the cut slides the two halves of the picture along the blade
@@ -76,8 +79,9 @@ export class Post {
       const dl = q.sub(S.centre), r2 = dot(dl, dl), col = vec3(0).toVar();
       If(S.radial.greaterThan(0.0005), () => { const j = interleavedGradientNoise(screenCoordinate.xy), s = vec3(0).toVar(); Loop(12, ({ i }: any) => { const k = float(1).sub(S.radial.mul(float(i).add(j).div(12))), a = S.centre.add(dl.mul(k)), o = dl.mul(S.ca.mul(4)).mul(k); s.addAssign(vec3(grab(a.add(o)).r, grab(a).g, grab(a.sub(o)).b)); }); col.assign(s.div(12)); })
         .Else(() => { const o = dl.mul(r2.mul(4).add(0.3)).mul(S.ca.mul(6)); col.assign(vec3(grab(q.add(o)).r, grab(q).g, grab(q.sub(o)).b)); });
-      const vv = texture(vol, q).rgb.mul(S.vol).add(texture(shaft, q).rgb.mul(S.god).mul(S.godCol)); col.addAssign(vv.mul(G.sil.oneMinus()));
-      const bl = texture(bloom, q).rgb; col.addAssign(bl.mul(S.bloom).mul(S.bloomTint)); col.addAssign(max(bl.sub(1.2), 0).mul(S.bloom).mul(0.35));
+      const vv = texture(vol, q).rgb.mul(S.vol).add(soft4(shaft, q).mul(S.god).mul(S.godCol)); col.addAssign(vv.mul(max(G.sil, G.silW).oneMinus()));
+      const bl = texture(bloom, q).rgb.mul(step(S.impact, 0.5)); // printed frames are ink: nothing glows
+      col.addAssign(bl.mul(S.bloom).mul(S.bloomTint)); col.addAssign(max(bl.sub(1.2), 0).mul(S.bloom).mul(0.35));
       // exposure and grade
       let c: N = col.mul(S.exposure).mul(S.gain).add(S.lift.mul(0.05)); c = pow(max(c, 0), S.gamma); const l0 = luminance(c); c = mix(vec3(l0), c, S.sat); c = max(c.sub(0.18).mul(S.contrast).add(0.18), 0);
       const toe = smoothstep(0.42, 0, l0); c = mix(c, c.mul(S.shadowTint.mul(1.7)).add(S.shadowTint.mul(0.004)), toe.mul(S.split)); c = mix(c, c.mul(S.highTint), smoothstep(0.4, 1.1, l0).mul(S.split.mul(2)));
@@ -95,14 +99,14 @@ export class Post {
       // lens and film
       const vg = smoothstep(0.35, 1.08, length(q0.sub(0.5).mul(vec2(mix(float(1), asp, 0.35), 1)).mul(1.55))); e = e.mul(float(1).sub(vg.mul(S.vignette))); e = mix(e, mix(e, vec3(0.42, 0.02, 0.03), 0.55), vg.mul(S.hurt));
       const gn = fract(sin(dot(floor(screenCoordinate.xy.div(1.0)).add(mod(floor(t.mul(24)), 61).mul(7.3)), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5); e = e.add(gn.mul(S.grain).mul(float(1).sub(luminance(e).mul(0.6))));
-      e = mix(e, S.flashCol, saturate(S.flash)); e = mix(e, S.fadeCol, saturate(S.fade)); e = e.mul(step(S.letterbox.mul(0.5), q0.y)).mul(step(q0.y, float(1).sub(S.letterbox.mul(0.5))));
+      e = mix(e, S.flashCol, saturate(S.flash)); e = mix(e, S.fadeCol, saturate(S.fade)); const bar = clamp(float(1).sub(asp.div(2.39)), 0, 0.24).mul(S.letterbox).mul(0.5); e = e.mul(step(bar, q0.y)).mul(step(q0.y, float(1).sub(bar)));
       return vec4(saturate(e.add(gn.mul(0.004))), 1);
     })();
   }
   private uW = f(1280);
   setSize(w: number, h: number) {
     if (w === this.w && h === this.h) return; this.w = w; this.h = h; this.uW.value = w; G.pixel.value = 1 / h; const q = (t: THREE.RenderTarget, d: number) => t.setSize(Math.max(2, Math.ceil(w / d)), Math.max(2, Math.ceil(h / d)));
-    this.scene.setSize(w, h); q(this.half, 2); q(this.vol, 4); q(this.shaft, 4); q(this.dof, 2); this.down.forEach((t, i) => q(t, 4 << i)); this.up.forEach((t, i) => q(t, 4 << i));
+    this.scene.setSize(w, h); q(this.half, 2); q(this.vol, 4); q(this.shaft, 4); q(this.dof, 2); q(this.dof0, 2); this.down.forEach((t, i) => q(t, 4 << i)); this.up.forEach((t, i) => q(t, 4 << i));
   }
   private m = new THREE.Matrix4(); private v = new THREE.Vector3();
   render(r: THREE.WebGPURenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, out: THREE.RenderTarget | null = null) {
@@ -111,7 +115,7 @@ export class Post {
     r.setRenderTarget(this.scene); r.render(scene, cam);
     this.pHalf.run(r, this.half); for (let i = 0; i < LV; i++) this.pDown[i].run(r, this.down[i]); for (let i = LV - 2; i >= 0; i--) this.pUp[i].run(r, this.up[i]);
     this.pVol.run(r, this.vol); if (look.god.value > 0.001) this.pShaft.run(r, this.shaft);
-    if (look.aperture.value > 0.001) this.pDof.run(r, this.dof);
+    if (look.aperture.value > 0.001) { this.pDof.run(r, this.dof0); this.pDofB.run(r, this.dof); }
     this.pOut.run(r, out); r.setRenderTarget(null);
   }
 }

@@ -1,5 +1,8 @@
-import type { Move } from './pose';
+// Dev only: every hand-keyed move, by name, for the animation bench.
+import type { Move } from '../src/anim/pose';
+import { DAYBREAK_MOVES } from '../src/cine/daybreak';
 export const MOVES: Record<string, Move> = {
+  ...DAYBREAK_MOVES,
   // calibration
   tHands: { alive: 0, drag: 0, keys: [
     { t: 0, L: ['c', 0.17, 0, 0.42, 'u/f', 'open'], R: ['c', 0.17, 0, 0.42, 'u/f', 'open'], fl: [0.12, 0, 5], fr: [0.12, 0, 5] },

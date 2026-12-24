@@ -40,7 +40,7 @@ export class Actor {
   feel(e: Emotion, amt = 1, time = 0.35) { this.face?.set(e, amt, time); }
   /** settle hair and cloth after a teleport or a cut */
   settle() { this.hair?.reset(); for (const c of this.cloths) c.reset(); this.ld.set(0, 0, 0); this.fo.L = this.fo.R = this.fo.hip = 0; }
-  addCloth(c: Cloth, mat: THREE.Material, ink?: number) { const m = new THREE.Mesh(c.geo, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.cloths.push(c); this.clothMeshes.push(m); if (ink) { const k = new THREE.Mesh(c.geo, new OutlineMaterial({ glow: this.glow, width: ink, color: '#1a1208' })); k.frustumCulled = false; m.add(k); } return m; }
+  addCloth(c: Cloth, mat: THREE.Material, ink?: number, bias = 0) { const m = new THREE.Mesh(c.geo, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.cloths.push(c); this.clothMeshes.push(m); if (ink) { const k = new THREE.Mesh(c.geo, new OutlineMaterial({ glow: this.glow, width: ink, color: '#1a1208', bias })); k.frustumCulled = false; m.add(k); } return m; }
   show(on: boolean) { this.root.visible = on; for (const m of this.clothMeshes) m.visible = on; }
   addTo(s: THREE.Object3D) { s.add(this.root); for (const m of this.clothMeshes) s.add(m); return this; }
   remove() { this.root.removeFromParent(); for (const m of this.clothMeshes) m.removeFromParent(); }
