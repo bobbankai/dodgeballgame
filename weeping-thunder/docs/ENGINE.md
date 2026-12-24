@@ -405,6 +405,7 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/scout.cjs out=v/a.jpg place=l2 at=f3 shots='[...]'` | One place, many cameras, one sheet: finding a picture before a scene is written |
 | `tools/check/meet.cjs out=v/m boss=mio` | How a boss steps into the ring (`what=meet`), gets worse (`turn`, `turn2`) and gives way (`last`); `what=cut page=1` is the film of his last cut |
 | `tools/check/moment.cjs o.jpg what=clash` | Blades that lock, or the last cut of a fight (`what=last foe=oni`), forced and photographed |
+| `tools/cover.cjs out=v/cov.jpg frames=6` | The picture people see when somebody sends them the link (`tools/host/cover.jpg`): the title without its menu, a row of moments to choose from. Run it alone, and again when the figures or the street change |
 | `tools/check/reel.cjs <mp4> <dir>` | The opening film in the running game: shown, skipped, late, broken, missing |
 | `tools/check/acts.cjs`, `grip.cjs` | Every performance and every hold on the sword, measured |
 | `tools/check/face.cjs` | One face through all its feelings, or through a line; `light=1` lit as in a scene, `look=.5` the whole figure |
