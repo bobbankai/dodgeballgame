@@ -133,7 +133,7 @@ def lived_in(g, w, d, F, H):
     for i, x in enumerate((-2.62, -2.40)):
         with g.at(x, H + .10, d / 2 - .03): drying(g, 5 - i, .95 - .16 * i)
     pot(g, [(.092, .40), (.112, .42), (.118, .40), (.106, .24), (.112, .06), (.098, 0), (0, 0)], (w / 2 - .32, F, d / 2 - 1.10), tint=0x3c5a6a, n=18); pot(g, [(0, .30), (.094, .40)][::1], (w / 2 - .32, F, d / 2 - 1.10), tint=0x14181c, n=14); closed_umbrella(g, w / 2 - .36, d / 2 - 1.11, .10, .4, 0xb23428, .80, F + .04); closed_umbrella(g, w / 2 - .28, d / 2 - 1.07, -.09, 1.2, 0x2f4a80, .74, F + .04)
-    geta(g, -.17, .24, d / 2 + .40, .06, 1.16, 0x23242c); geta(g, .17, .24, d / 2 + .37, -.10, .76, 0xc22c26)
+    geta(g, -.15, .124, d / 2 + .40, .06, 1.16, 0x23242c); geta(g, .17, .124, d / 2 + .37, -.10, .76, 0xc22c26)
     # how tall they were: knife cuts in the post between them, blue thread for him, red for her. Hers stop first
     fill, line, dot = pen(g, flat(d / 2 - .12 + .0762), 'planks'); [(line([(-.046, F + y), (-.006, F + y + .003)], .0085, 0xf0cc9c, .5), dot(-.056, F + y + .001, .0055, .0055, 0x4a86e0, n=8)) for y in (.70, .79, .87, .96, 1.05, 1.13, 1.22, 1.30)]; [(line([(.006, F + y), (.046, F + y + .003)], .0085, 0xf0cc9c, .5), dot(.056, F + y + .001, .0055, .0055, 0xe03a2c, n=8)) for y in (.56, .65, .74, .82, .90)]
     back()

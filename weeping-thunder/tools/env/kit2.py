@@ -268,6 +268,6 @@ def home(g, w=9.2, d=6.4, lit=1.):
     with g.at(0, 0, -.0): roof(g, w, d, H + .42, 1.9, .7, .85, .22, .08, 0x4a5262, .27)
     with g.mode('over'): g.box(w - .2, .06, d - 1.4, (0, F + H - .35, -.65), 'planks', 0x8a6848, .01, seg=2)
     for x in (-1, 1): t = [[x * (w / 2 - .03), H + .4, zf], [x * (w / 2 - .03), H + .4, -zf], [x * (w / 2 - .03), H + .4 + 1.75, 0]]; g.mesh(np.array(t), [[0, 1, 2]] if x > 0 else [[1, 0, 2]], np.array(t)[:, [2, 1]] / 2.6, 'plaster', 0xd9c9a4, two=True)
-    g.box(1.5, .24, .5, (0, 0, zf + .34), 'rock', STONE, .05)
+    g.box(1.9, .324, .52, (0, -.2, zf + .35), 'rock', STONE, .05)  # as high as somebody's feet reach who sits on the edge of the veranda (ch1, memoryDolls)
     lived_in(g, w, d, F, H)
     if lit: g.tube([[0, F + H - .36, -.7], [0, F + 1.98, -.7]], .006, 5, 'metal', 0x1c1a1e, 1); g.lathe([(0, .05), (.05, .04), (.26, -.08), (.27, -.10), (0, -.07)], (0, F + 1.95, -.7), 20, 'ceramic', 0xe8e0cc); g.lathe([(0, -.17), (.035, -.16), (.06, -.13), (.066, -.10), (.05, -.07)][::-1], (0, F + 1.95, -.7), 12, 'plaster', 0xffe0a8, glow=1.); lamp(g, 0, F + 1.74, -.7, 0xffc880, 6.5, 9); lamp(g, 0, 1.5, zf + .6, 0xffb868, 2.4, 7)
