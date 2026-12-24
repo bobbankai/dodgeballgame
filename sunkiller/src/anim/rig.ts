@@ -30,6 +30,16 @@ export const qblend = (o: A, oi: number, a: A, ai: number, b: A, bi: number, t: 
   const x = ax * u + bx * v, y = ay * u + by * v, z = az * u + bz * v, w = aw * u + bw * v, k = 1 / (Math.hypot(x, y, z, w) || 1); o[oi] = x * k; o[oi + 1] = y * k; o[oi + 2] = z * k; o[oi + 3] = w * k;
 };
 
+/** rotation vector of a * inverse(b), the short way round */
+export const qdiff = (o: A, oi: number, a: A, ai: number, b: A, bi: number) => {
+  const bx = -b[bi], by = -b[bi + 1], bz = -b[bi + 2], bw = b[bi + 3], ax = a[ai], ay = a[ai + 1], az = a[ai + 2], aw = a[ai + 3]; let x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz; if (w < 0) { x = -x; y = -y; z = -z; w = -w; }
+  const s = Math.hypot(x, y, z), k = s < 1e-7 ? 2 : (2 * Math.atan2(s, w)) / s; o[oi] = x * k; o[oi + 1] = y * k; o[oi + 2] = z * k;
+};
+/** q = exp(v) * q */
+export const qturn = (q: A, qi: number, vx: number, vy: number, vz: number) => {
+  const t = Math.hypot(vx, vy, vz); if (t < 1e-7) return; const s = Math.sin(t / 2) / t, ax = vx * s, ay = vy * s, az = vz * s, aw = Math.cos(t / 2), bx = q[qi], by = q[qi + 1], bz = q[qi + 2], bw = q[qi + 3]; q[qi] = aw * bx + ax * bw + ay * bz - az * by; q[qi + 1] = aw * by - ax * bz + ay * bw + az * bx; q[qi + 2] = aw * bz + ax * by - ay * bx + az * bw; q[qi + 3] = aw * bw - ax * bx - ay * by - az * bz;
+};
+
 export class Pose { q: A = new Float32Array(NB * 4); p = new THREE.Vector3(); constructor() { this.reset(); } reset() { this.q.fill(0); for (let i = 3; i < this.q.length; i += 4) this.q[i] = 1; this.p.set(0, 0, 0); return this; } copy(o: Pose) { this.q.set(o.q); this.p.copy(o.p); return this; } }
 
 /** a character's proportions */
@@ -80,6 +90,20 @@ export class Fk {
     }
     this.setWorld(pose, b, qa); this.bone(pose, c); if (end) this.setWorld(pose, c, end);
   }
+  private n0 = new THREE.Vector3(); private n1 = new THREE.Vector3(); private d0 = new THREE.Vector3(); private d1 = new THREE.Vector3(); private e0 = new THREE.Vector3(); private w0 = new THREE.Vector3(); private h1 = new THREE.Vector3(); private u0 = new THREE.Vector3();
+  /** move the end of a limb without rebuilding the limb: the joint keeps bending the way it already bends and every bone keeps its own
+   *  twist, so when the target is where the end already is nothing changes at all. `pole` (0..1 by `pw`) can pull the joint round */
+  adjust(pose: Pose, a: number, b: number, c: number, target: THREE.Vector3, rest: THREE.Vector3, end?: THREE.Quaternion, pole?: THREE.Vector3, pw = 0, maxStretch = 0.9985) {
+    const o = this.body.off, l1 = Math.hypot(o[b * 3], o[b * 3 + 1], o[b * 3 + 2]), l2 = Math.hypot(o[c * 3], o[c * 3 + 1], o[c * 3 + 2]), S = this.pos(a, this.S), E = this.pos(b, this.e0), W = this.pos(c, this.w0), D0 = this.d0.subVectors(W, S), D1 = this.d1.subVectors(target, S); let L = D1.length(); const L0 = D0.length(); if (L < 1e-5 || L0 < 1e-5) return; D0.normalize(); D1.divideScalar(L); const top = (l1 + l2) * maxStretch, soft = Math.min(top - 1e-4, Math.max(L0, top * 0.955)); if (L > soft) L = soft + (top - soft) * (1 - Math.exp(-(L - soft) / (top - soft))); /* never snaps straight */ L = Math.max(L, Math.abs(l1 - l2) + 0.02);
+    // which way the joint points now: measured where it is bent, from the bone itself where it is almost straight
+    const N0 = this.n0.subVectors(E, S); N0.addScaledVector(D0, -N0.dot(D0)); this.rot(a, qa); this.r0.copy(rest).applyQuaternion(qa); this.r0.addScaledVector(D0, -this.r0.dot(D0)); N0.addScaledVector(this.r0, 0.03); if (N0.lengthSq() < 1e-10) N0.copy(this.r0); N0.normalize();
+    qb.setFromUnitVectors(D0, D1); const N1 = this.n1.copy(N0).applyQuaternion(qb); if (pole && pw > 0) { this.h0.copy(pole).addScaledVector(D1, -pole.dot(D1)); if (this.h0.lengthSq() > 1e-8) { this.h0.normalize(); N1.lerp(this.h0, pw); } } N1.addScaledVector(D1, -N1.dot(D1)).normalize();
+    const ca = Math.min(1, Math.max(-1, (l1 * l1 + L * L - l2 * l2) / (2 * l1 * L))), sa = Math.sqrt(1 - ca * ca), H0 = this.h0.crossVectors(D0, N0).normalize(), H1 = this.h1.crossVectors(D1, N1).normalize(), E1 = this.E.copy(S).addScaledVector(D1, l1 * ca).addScaledVector(N1, l1 * sa), U0 = this.u0.subVectors(E, S).normalize(), U1 = this.U.subVectors(E1, S).normalize();
+    basisRot(U0, H0, U1, H1, qb); this.rot(b, this.q2); this.rot(a, qa).premultiply(qb); this.setWorld(pose, a, qa); U0.subVectors(W, E).normalize(); U1.copy(S).addScaledVector(D1, L).sub(E1).normalize(); basisRot(U0, H0, U1, H1, qb); this.setWorld(pose, b, this.q2.premultiply(qb)); this.bone(pose, c); if (end) this.setWorld(pose, c, end);
+  }
+  private q2 = new THREE.Quaternion();
+  moveLeg(pose: Pose, s: Side, target: THREE.Vector3, end?: THREE.Quaternion) { this.adjust(pose, B['upperLeg' + s], B['lowerLeg' + s], B['foot' + s], target, Fk.legRest, end); }
+  moveArm(pose: Pose, s: Side, target: THREE.Vector3, end?: THREE.Quaternion, pole?: THREE.Vector3, pw = 0) { this.adjust(pose, B['upperArm' + s], B['lowerArm' + s], B['hand' + s], target, Fk.armRest, end, pole, pw); }
   private static armRest = new THREE.Vector3(0, 0, -1); private static legRest = new THREE.Vector3(0, 0, 1);
   arm(pose: Pose, s: Side, target: THREE.Vector3, pole: THREE.Vector3, end?: THREE.Quaternion) { this.reach(pose, B['upperArm' + s], B['lowerArm' + s], B['hand' + s], target, pole, Fk.armRest, end); }
   leg(pose: Pose, s: Side, target: THREE.Vector3, pole: THREE.Vector3, end?: THREE.Quaternion) { this.reach(pose, B['upperLeg' + s], B['lowerLeg' + s], B['foot' + s], target, pole, Fk.legRest, end, 0, 0.998); }

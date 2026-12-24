@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>save bench</title><body><script type="module">
+import { Saves } from '../src/game/save.ts';
+const s = window.__s = new Saves(), me = window.__me = { at: [0, 0, 0, 0], hp: 100, light: 0, lamps: [], done: [], on: false }; s.live = () => (me.on ? { at: me.at, hp: me.hp, light: me.light, lamps: me.lamps, done: me.done } : null);
+let l = performance.now(); setInterval(() => { const n = performance.now(); if (me.on) s.tick((n - l) / 1000); l = n; }, 50); window.__ready = true;
+</script></body>

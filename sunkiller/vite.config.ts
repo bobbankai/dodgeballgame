@@ -5,7 +5,7 @@ export default defineConfig(({ command }) => ({
   // relative paths, so the built game runs from any address, folder or zip
   base: './',
   publicDir: 'public',
-  server: { port: 5199, strictPort: true, fs: { allow: ['..', '/tmp/claude-0'] } },
+  server: { port: 5199, strictPort: true, hmr: false /* several tools photograph pages while files change */, fs: { allow: ['..', '/tmp/claude-0'] } },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

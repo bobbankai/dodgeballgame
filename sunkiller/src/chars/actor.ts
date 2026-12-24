@@ -8,6 +8,7 @@ import { bakeMove, handRot, type Move } from '../anim/pose';
 import { LIB, type Clip } from '../anim/clip';
 import { Cloth, Springs } from '../anim/dynamics';
 import { Face, type Emotion } from '../anim/face';
+import { Feet } from '../anim/feet';
 import type { Glb } from '../core/assets';
 import { clamp, damp, rad } from '../core/math';
 
@@ -19,9 +20,9 @@ const cache = new WeakMap<Move, Map<string, Clip>>();
 export class Actor {
   root = new THREE.Group(); model: THREE.Group; name: string; body: Body; fk: Fk; anim: Animator; loco = new Loco(); bones: THREE.Object3D[]; face?: Face; hair?: Springs; cloths: Cloth[] = []; clothMeshes: THREE.Mesh[] = []; glow: Glow; ink: THREE.Mesh[] = []; skins: THREE.Mesh[] = []; time = 0;
   /** where to look (world), how much, and how strongly the body joins in */ look: { at: THREE.Vector3 | null; w: number; chest: number; speed: number } = { at: null, w: 1, chest: 0.18, speed: 7 }; private lw = 0; private ld = new THREE.Vector3(0, 0, 1);
-  hands: Partial<Record<Side, HandGoal>> = {}; lean = { pitch: 0, roll: 0, twist: 0 }; crouch = 0; ground?: (x: number, z: number) => number; footW = 0; private fo = { L: 0, R: 0, hip: 0 }; breath = 1; freeze = false; props: Record<string, THREE.Object3D> = {}; sizeKey: string;
+  hands: Partial<Record<Side, HandGoal>> = {}; lean = { pitch: 0, roll: 0, twist: 0 }; crouch = 0; ground?: (x: number, z: number, y?: number) => number; feet: Feet; breath = 1; freeze = false; props: Record<string, THREE.Object3D> = {}; sizeKey: string;
   constructor(public glb: Glb, o: ActorOpts) {
-    this.name = this.root.name = o.name; this.glow = o.glow ?? new Glow(); this.model = glb.scene; this.root.add(this.model); if (o.scale) this.root.scale.setScalar(o.scale); this.model.updateMatrixWorld(true); const find = (n: string) => this.model.getObjectByName(n); this.bones = BONES.map((b) => find(b)!); this.root.scale.setScalar(1); this.root.updateMatrixWorld(true); this.body = Body.from(find); if (o.scale) this.root.scale.setScalar(o.scale); this.fk = new Fk(this.body); this.anim = new Animator(this.body); if (o.walk !== false) this.anim.loco = this.loco; this.sizeKey = this.body.hipH.toFixed(3);
+    this.name = this.root.name = o.name; this.glow = o.glow ?? new Glow(); this.model = glb.scene; this.root.add(this.model); if (o.scale) this.root.scale.setScalar(o.scale); this.model.updateMatrixWorld(true); const find = (n: string) => this.model.getObjectByName(n); this.bones = BONES.map((b) => find(b)!); this.root.scale.setScalar(1); this.root.updateMatrixWorld(true); this.body = Body.from(find); if (o.scale) this.root.scale.setScalar(o.scale); this.fk = new Fk(this.body); this.feet = new Feet(this.body); this.anim = new Animator(this.body); this.loco.body = this.body; if (o.walk !== false) this.anim.loco = this.loco; this.sizeKey = this.body.hipH.toFixed(3);
     const T = glb.textures, add: any[] = []; this.model.traverse((x: any) => {
       if (!x.isMesh) return; x.frustumCulled = false; x.castShadow = x.receiveShadow = o.shadow !== false; const n = x.name, g = this.glow; this.skins.push(x);
       if (n.startsWith('body')) { x.material = new CelMaterial({ kind: 'char', map: T.body, emi: T.body_emi, glow: g, alphaTest: 0.5, ...o.mats?.body }); add.push(x); } else if (n === 'face') { x.material = new CelMaterial({ kind: 'face', map: T.face, emi: T.face_emi, glow: g, ...o.mats?.face }); add.push(x); }
@@ -39,7 +40,7 @@ export class Actor {
   play(m: Move | Clip | string, o?: PlayOpts) { return this.anim.play(this.clip(m), o); }
   feel(e: Emotion, amt = 1, time = 0.35) { this.face?.set(e, amt, time); }
   /** settle hair and cloth after a teleport or a cut */
-  settle() { this.hair?.reset(); for (const c of this.cloths) c.reset(); this.ld.set(0, 0, 0); this.fo.L = this.fo.R = this.fo.hip = 0; }
+  settle() { this.hair?.reset(); for (const c of this.cloths) c.reset(); this.ld.set(0, 0, 0); this.feet.reset(); }
   addCloth(c: Cloth, mat: THREE.Material, ink?: number, bias = 0) { const m = new THREE.Mesh(c.geo, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.cloths.push(c); this.clothMeshes.push(m); if (ink) { const k = new THREE.Mesh(c.geo, new OutlineMaterial({ glow: this.glow, width: ink, color: '#1a1208', bias })); k.frustumCulled = false; m.add(k); } return m; }
   show(on: boolean) { this.root.visible = on; for (const m of this.clothMeshes) m.visible = on; }
   addTo(s: THREE.Object3D) { s.add(this.root); for (const m of this.clothMeshes) s.add(m); return this; }
@@ -58,17 +59,12 @@ export class Actor {
       const turn = (i: number, k: number) => { fk.rot(i, q1); V3.copy(F).applyQuaternion(fk.rot('head', q2)); q0.setFromUnitVectors(V3, this.ld); q2.identity().slerp(q0, k * this.lw); q2.multiply(q1); fk.setWorld(P, i, q2); fk.run(P, i, 6); }; if (lk.chest) turn(B.upperChest, lk.chest); turn(B.neck, 0.45); turn(B.head, 0.92); fk.run(P, B.shoulderL);
       fk.rot('head', q1); V3.copy(V0).applyQuaternion(q1.invert()); gx = (clamp(Math.atan2(V3.x, V3.z), -0.6, 0.6) * 57.3) * this.lw; gy = (-Math.asin(clamp(V3.y, -1, 1)) * 57.3) * this.lw;
     }
-    // feet on uneven ground
-    if (this.ground && this.footW > 0.01) this.plant(dt);
+    // feet stay where they are put, and fit the ground
+    this.root.updateMatrixWorld(); this.feet.update(dt, P, fk, this.root.matrixWorld, this.ground);
     // hands that hold something
-    for (const s of ['L', 'R'] as Side[]) { const h = this.hands[s]; if (!h || h.w < 0.005) continue; V0.copy(h.pos); if (h.rot) q1.copy(h.rot); if (h.world) { m0.copy(this.root.matrixWorld).invert(); V0.applyMatrix4(m0); if (h.rot) q1.premultiply(this.root.getWorldQuaternion(q2).invert()); } fk.pos('hand' + s, V1); fk.rot('hand' + s, q2); const g = s === 'L' ? 1 : -1; V1.lerp(V0, h.w); if (h.rot) q2.slerp(q1, h.w); V2.copy(h.pole ?? V2.set(0.45 * g, -1, -0.6)); fk.rot('upperChest', q0); V2.applyQuaternion(q0); fk.arm(P, s, V1.clone(), V2.clone(), q2.clone()); }
+    for (const s of ['L', 'R'] as Side[]) { const h = this.hands[s]; if (!h || h.w < 0.005) continue; V0.copy(h.pos); if (h.rot) q1.copy(h.rot); if (h.world) { m0.copy(this.root.matrixWorld).invert(); V0.applyMatrix4(m0); if (h.rot) q1.premultiply(this.root.getWorldQuaternion(q2).invert()); } fk.pos('hand' + s, V1); fk.rot('hand' + s, q2); const g = s === 'L' ? 1 : -1; V1.lerp(V0, h.w); if (h.rot) q2.slerp(q1, h.w); V2.copy(h.pole ?? V2.set(0.45 * g, -1, -0.6)); fk.rot('upperChest', q0); V2.applyQuaternion(q0); fk.moveArm(P, s, V1, q2, V2, h.w * (h.pole ? 1 : 0.55)); fk.run(P, B['thumb1' + s], B['little3' + s] + 1); }
     for (let i = 0; i < NB; i++) this.bones[i].quaternion.fromArray(q as any, i * 4); this.bones[0].position.copy(P.p); if (this.bones[0].parent && (this.bones[0].parent as any).isBone) this.bones[0].position.sub(this.bones[0].parent.position); this.root.updateMatrixWorld(true);
     if (!this.freeze) { this.hair?.update(dt, t); for (const c of this.cloths) c.update(dt, t); } if (this.face) { this.face.gaze.set(gx, gy); this.face.update(dt, t); }
-  }
-  private plant(dt: number) {
-    const P = this.anim.pose, fk = this.fk, g = this.ground!, y0 = this.root.position.y, want: Record<string, number> = {}; let lo = 0; for (const s of ['L', 'R'] as Side[]) { fk.pos('foot' + s, V0); V1.copy(V0).applyMatrix4(this.root.matrixWorld); const o = clamp(g(V1.x, V1.z) - y0, -0.45, 0.45), up = clamp(1 - (V0.y - this.body.ankle) / 0.35); want[s] = o * up; lo = Math.min(lo, want[s]); }
-    this.fo.hip = damp(this.fo.hip, lo * this.footW, 12, dt); P.p.y += this.fo.hip; fk.run(P);
-    for (const s of ['L', 'R'] as Side[]) { this.fo[s] = damp(this.fo[s], want[s] * this.footW, 16, dt); if (Math.abs(this.fo[s] - this.fo.hip) < 0.002) continue; fk.pos('foot' + s, V0); fk.rot('foot' + s, q1); V0.y += this.fo[s] - this.fo.hip; fk.rot('lowerLeg' + s, q2); V1.set(0, 0.05, 1).applyQuaternion(fk.rot('upperLeg' + s, q2)); fk.leg(P, s, V0.clone(), V1.clone(), q1.clone()); fk.run(P, B['toes' + s], B['toes' + s] + 1); }
   }
   /** a hand held somewhere, written like a pose key: position in character space and 'fingers/palm' */
   hold(s: Side, pos: THREE.Vector3 | null, orient?: string, w = 1) { if (!pos) { delete this.hands[s]; return; } this.hands[s] = { pos, rot: orient ? handRot(orient, s, new THREE.Quaternion()) : undefined, w }; }

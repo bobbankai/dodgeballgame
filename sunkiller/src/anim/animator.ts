@@ -1,7 +1,8 @@
 // Plays clips on a body: cross-fades, masked upper-body layers, additive flinches and speed-driven walking.
-import { B, NB, BONES, Pose, qblend, qmul, qrel, type Body } from './rig';
+import { B, NB, BONES, Fk, Pose, qblend, qdiff, qmul, qrel, qturn, type Body } from './rig';
 import { LIB, sampleClip, type Clip } from './clip';
-import { clamp, damp } from '../core/math';
+import { floorOf } from './feet';
+import { clamp, wrapPi } from '../core/math';
 
 export type MaskName = 'full' | 'upper' | 'arms' | 'armL' | 'armR' | 'head' | 'handL' | 'handR' | 'trunk';
 const mk = (f: (b: string) => number) => Float32Array.from(BONES.map(f)); const isArm = (b: string, s: string) => b.endsWith(s) && !/Leg|foot|toes/.test(b);
@@ -16,39 +17,89 @@ export class Track {
   get done() { return !this.loop && this.t >= this.clip.dur; }
   stop(fade = 0.2) { this.stopping = true; this.target = 0; this.rate = fade > 0 ? 1 / fade : 1e9; }
 }
-const sm = (x: number) => x * x * (3 - 2 * x), ref = new Pose(), T4 = new Float32Array(4), ID = Float32Array.of(0, 0, 0, 1);
+const sm = (x: number) => x * x * (3 - 2 * x), ref = new Pose(), T4 = new Float32Array(4), ID = Float32Array.of(0, 0, 0, 1), V3a = new Float32Array(3), V3b = new Float32Array(3);
 
-/** idle, walk, jog and sprint kept in step with each other and with the ground */
+interface Gait { c: Clip; /** hip heights per second */ v: number; stride: number; /** where in the clip the left foot touches down */ off: number }
+const LEGS = [B.upperLegL, B.upperLegR, B.lowerLegL, B.lowerLegR, B.footL, B.footR], TWIST: [number, number][] = [[B.spine, 0.3], [B.chest, 0.35], [B.upperChest, 0.35]];
+const yawBy = (P: Pose, i: number, a: number) => { const s = Math.sin(a / 2), c = Math.cos(a / 2), q = P.q, k = i * 4, x = q[k], y = q[k + 1], z = q[k + 2], w = q[k + 3]; q[k] = c * x + s * z; q[k + 1] = c * y + s * w; q[k + 2] = c * z - s * x; q[k + 3] = c * w - s * y; };
+/** how different two poses' legs are */
+export const legGap = (A: Pose, Z: Pose) => { let d = 0; for (const i of LEGS) { const k = i * 4; d += 1 - Math.abs(A.q[k] * Z.q[k] + A.q[k + 1] * Z.q[k + 1] + A.q[k + 2] * Z.q[k + 2] + A.q[k + 3] * Z.q[k + 3]); } return d; };
+
+/** Standing, walking and running: captured gaits, all in step with each other and matched to the ground speed. The hips turn toward
+ *  the way the body travels while the chest keeps facing forward, and past a right angle the feet walk backward. */
 export class Loco {
-  speed = 0; phase = 0; idleT = 0; idle = 'Idle'; walk = 'Walk'; jog = 'Jog_Fwd'; run = 'Sprint'; v = [0, 1.45, 3.5, 6.3]; stride = [1, 1.45, 2.9, 4.3]; private a = new Pose(); private b = new Pose(); step?: (side: 'L' | 'R', speed: number) => void; private last = 0;
-  sample(dt: number, out: Pose, hipH: number) {
-    const s = this.speed, k = s < this.v[1] ? 0 : s < this.v[2] ? 1 : 2, u = clamp((s - this.v[k]) / (this.v[k + 1] - this.v[k])), names = [this.idle, this.walk, this.jog, this.run], str = (k === 0 ? this.stride[1] : this.stride[k] + (this.stride[k + 1] - this.stride[k]) * u) * (hipH / 1.0);
-    this.phase = (this.phase + (dt * s) / str) % 1; this.idleT += dt; if (s > 0.4) { const h = Math.floor(this.phase * 2 + 0.25); if (h !== this.last) { this.last = h; this.step?.(h % 2 ? 'L' : 'R', s); } }
-    const at = (n: string, p: Pose) => { const c = LIB[n]; sampleClip(c, n === this.idle ? this.idleT : this.phase * c.dur, p, hipH, true); }; at(names[k], this.a); at(names[k + 1], this.b); for (let i = 0; i < NB * 4; i += 4) qblend(out.q, i, this.a.q, i, this.b.q, i, u); out.p.copy(this.a.p).lerp(this.b.p, u); out.p.x *= 0.4; out.p.z = 0;
+  body!: Body; /** ground speed, m/s */ speed = 0; /** travel relative to facing, radians, + to the left */ dir = 0; phase = 0; idleT = 0; idle = 'Idle'; fwd = ['WalkM', 'JogSoft', 'JogM', 'RunM', 'DashM']; back = ['BackM', 'BackJog']; rev = false; yaw = 0; /** sideways sway */ sway = 0.75; step?: (side: 'L' | 'R', speed: number) => void; /** set when the source changed: carry the difference over this long */ jump = 0;
+  private a = new Pose(); private b = new Pose(); private last = 0; private key = ''; private sets = new Map<string, Gait>(); private still = true;
+  private gait(n: string): Gait { let g = this.sets.get(n); if (!g) { const c = LIB[n]; if (!c) throw new Error('no gait ' + n); const v = Math.abs(c.v ?? 1.2), fk = new Fk(this.body), dir = (c.v ?? 1) < 0 ? -1 : 1; let hi = -9, off = 0; for (let i = 0; i < 48; i++) { sampleClip(c, (i / 48) * c.dur, this.a, this.body.hipH, true); fk.run(this.a); const z = (fk.P[B.footL * 3 + 2] - fk.P[2]) * dir; if (z > hi) { hi = z; off = i / 48; } } this.sets.set(n, (g = { c, v, stride: v * c.dur, off })); } return g; }
+  private get set() { return this.rev ? this.back : this.fwd; }
+  private find(s: number) { const L = this.set; let k = 0; while (k < L.length - 1 && s > this.gait(L[k + 1]).v) k++; return k; }
+  private one(n: string, phase: number, p: Pose, H: number) { const g = this.gait(n); sampleClip(g.c, ((phase + g.off) % 1) * g.c.dur, p, H, true); p.p.y -= this.low(g.c); }
+  private low(c: Clip) { const H = this.body.hipH; return floorOf(c, this.body, (t, q) => sampleClip(c, t, q, H, false)); }
+  private get(s: number, phase: number, idleT: number, out: Pose, H: number) {
+    const L = this.set, g0 = this.gait(L[0]); let w: number; const stand = (p: Pose) => { const c = LIB[this.idle]; sampleClip(c, idleT, p, H, c.loop); p.p.y -= this.low(c); };
+    if (s < g0.v) { stand(this.a); w = sm(Math.min(1, (s / g0.v) * 1.3)); if (w > 0) this.one(L[0], phase, this.b, H); else this.b.copy(this.a); }
+    else { const k = this.find(s); if (k === L.length - 1) { this.one(L[k], phase, this.a, H); this.b.copy(this.a); w = 0; } else { const g = this.gait(L[k]), h = this.gait(L[k + 1]); this.one(L[k], phase, this.a, H); this.one(L[k + 1], phase, this.b, H); w = (s - g.v) / (h.v - g.v); } }
+    for (let i = 0; i < NB * 4; i += 4) qblend(out.q, i, this.a.q, i, this.b.q, i, w); out.p.copy(this.a.p).lerp(this.b.p, w); out.p.x *= this.sway;
+    const y = this.yaw; if (Math.abs(y) > 0.002) { const u = Math.min(1, (s / g0.v) * 1.3) * y, m = Math.abs(u), t = -Math.sign(u) * (Math.min(m, 0.6) + Math.max(0, m - 0.6) * 0.55); yawBy(out, 0, u); const { x, z } = out.p, c = Math.cos(u), n = Math.sin(u); out.p.x = x * c + z * n; out.p.z = z * c - x * n; for (const [i, k] of TWIST) yawBy(out, i, t * k); }
+  }
+  /** ground covered by one full cycle, hip heights */ private cycle(s: number) { const L = this.set, g = this.gait(L[0]); if (s < g.v) return g.stride * (0.5 + 0.5 * Math.min(1, (s / g.v) * 1.3)); const k = this.find(s), a = this.gait(L[k]); if (k === L.length - 1) return a.stride * (1 + 0.25 * Math.min(0.6, s / a.v - 1)); const b = this.gait(L[k + 1]); return a.stride + ((b.stride - a.stride) * (s - a.v)) / (b.v - a.v); }
+  /** start the cycle where the legs are closest to a pose */
+  sync(P: Pose, H: number) { const s = this.speed / H; if (s < 0.25) return; const o = new Pose(); let lo = 9, best = this.phase; for (let i = 0; i < 32; i++) { this.get(s, i / 32, this.idleT, o, H); const d = legGap(P, o); if (d < lo) { lo = d; best = i / 32; } } this.phase = best; this.last = Math.floor(best * 2 + 0.02); }
+  /** settle on which way the feet go; called once a frame before anything is sampled */
+  steer(dt: number) {
+    let d = wrapPi(this.dir); if (!this.back.length) this.rev = false; else if (this.speed > 0.1) { const m = Math.abs(d); this.rev = m > (this.rev ? 1.45 : 1.85); } if (this.rev) d = wrapPi(d + Math.PI); const key = this.rev + '|' + this.idle + '|' + this.set.join(); if (this.key && key !== this.key) this.jump = 0.24; this.key = key;
+    this.yaw = this.jump ? d : wrapPi(this.yaw + wrapPi(d - this.yaw) * (1 - Math.exp(-11 * dt))); const go = this.speed > 0.12 * this.body.hipH; if (go && this.still) { this.phase = this.last % 2 ? 0.31 : 0.81; this.yaw = d; } this.still = !go;
+  }
+  peek(ahead: number, out: Pose, H: number) { const s = this.speed / H; this.get(s, (this.phase + (ahead * s) / this.cycle(s)) % 1, this.idleT + ahead, out, H); }
+  sample(dt: number, out: Pose, H: number) {
+    const s = this.speed / H; this.phase = (this.phase + (dt * s) / this.cycle(s)) % 1; this.idleT += dt; if (s > 0.3) { const h = Math.floor(this.phase * 2 + 0.02) % 2; if (h !== this.last) { this.last = h; this.step?.(h ? 'R' : 'L', this.speed); } } this.get(s, this.phase, this.idleT, out, H);
   }
 }
 
+/** Full-body motion never cross-fades. When the source changes, the new clip takes over at once and the difference (in
+ *  position and in speed) between the old movement and the new one is carried on top and melts away. Joints keep their
+ *  momentum through every change, and no foot is ever the average of two feet. */
 export class Animator {
-  pose = new Pose(); base: Track[] = []; over: Track[] = []; loco?: Loco; locoW = 1; onEvent?: (e: string) => void; private s = new Pose(); private r = new Pose();
+  pose = new Pose(); over: Track[] = []; loco?: Loco; locoW = 1; onEvent?: (e: string) => void; private s = new Pose(); private r = new Pose(); private cur: Track | null = null; private req = -1; private has = false; private was = false;
+  private off = new Float32Array(NB * 3); private vel = new Float32Array(NB * 3); private po = new Float32Array(3); private pv = new Float32Array(3); private hl = 0.08; private live = false; private o0 = new Pose(); private o1 = new Pose(); private odt = 1 / 60;
   constructor(private body: Body) {}
-  play(clip: Clip | string, o: PlayOpts = {}): Track { const c = typeof clip === 'string' ? LIB[clip] : clip; if (!c) throw new Error('no clip ' + clip); const t = new Track(c, o); if ((o.layer ?? 'base') === 'base') { this.base.push(t); if (t.w >= 1 && !t.mask) this.base = [t]; } else this.over.push(t); return t; }
-  /** go back to walking / standing */ free(fade = 0.25) { for (const t of this.base) t.stop(fade); }
+  play(clip: Clip | string, o: PlayOpts = {}): Track { const c = typeof clip === 'string' ? LIB[clip] : clip; if (!c) throw new Error('no clip ' + clip); const t = new Track(c, o); if ((o.layer ?? 'base') === 'base') { this.cur = t; t.w = 1; this.req = o.fade ?? 0.2; } else this.over.push(t); return t; }
+  /** where to come in: the clip and the moment whose legs are closest to how the body stands right now */
+  best(clips: (Clip | string)[], from = 0, to = 0.3, n = 8): { clip: Clip; at: number } { let lo = 9, r = { clip: LIB[clips[0] as string] ?? (clips[0] as Clip), at: from }; for (const x of clips) { const c = typeof x === 'string' ? LIB[x] : x; for (let i = 0; i <= n; i++) { const t = from + ((to - from) * i) / n; sampleClip(c, t, this.s, this.body.hipH, false); const d = legGap(this.o0, this.s) + i * 0.004; if (d < lo) { lo = d; r = { clip: c, at: t }; } } } return r; }
+  /** go back to walking / standing */ free(fade = 0.25) { if (this.cur) { this.cur = null; this.req = fade; } }
   stopOver(fade = 0.2) { for (const t of this.over) t.stop(fade); }
-  clear() { this.base = []; this.over = []; }
-  get top() { return this.base[this.base.length - 1]; }
+  /** a hard cut: nothing carries over */ clear() { this.cur = null; this.over = []; this.req = 0; }
+  get top(): Track | undefined { return this.cur ?? undefined; } get base(): Track[] { return this.cur ? [this.cur] : []; }
   private advance(t: Track, dt: number) {
     t.prevT = t.t; t.t += dt * t.speed; if (t.clip.ev) for (const [et, e] of t.clip.ev) if (et > t.prevT && et <= t.t) this.onEvent?.(e); if (t.loop) { if (t.t >= t.clip.dur) t.t %= t.clip.dur; } else if (t.t >= t.clip.dur && !t.ended) { t.ended = true; t.o.end?.(); if (t.o.out !== undefined) t.stop(t.o.out); }
     const d = t.target - t.w; t.w += Math.sign(d) * Math.min(Math.abs(d), dt * t.rate); if (t.stopping && t.w <= 0) t.dead = true;
   }
+  private lift(c: Clip) { const H = this.body.hipH; return floorOf(c, this.body, (t, q) => sampleClip(c, t, q, H, false)); }
+  /** the current source, `ahead` seconds from now, without moving anything */
+  private peek(P: Pose, ahead: number) { const H = this.body.hipH, t = this.cur; if (t) { sampleClip(t.clip, t.t + ahead * t.speed, P, H, t.loop); P.p.y -= this.lift(t.clip); } else if (this.loco) this.loco.peek(ahead, P, H); else P.reset().p.set(0, H, 0); }
   update(dt: number) {
-    const P = this.pose, S = this.s, H = this.body.hipH; if (this.loco) this.loco.sample(dt, P, H); else if (!this.base.length) P.reset().p.set(0, H, 0);
+    const P = this.pose, S = this.s, R = this.r, H = this.body.hipH, off = this.off, vel = this.vel; if (this.cur?.stopping) { this.req = 1 / this.cur.rate; this.cur = null; }
+    if (this.loco && dt > 0) { this.loco.steer(dt); if (this.loco.jump) { if (!this.cur && this.req < 0) this.req = this.loco.jump; this.loco.jump = 0; } if (this.req > 0.001 && !this.cur && this.has && this.was) this.loco.sync(this.o0, H); } this.was = !!this.cur;
+    if (this.req >= 0 && dt > 0) {
+      if (this.req < 0.001 || !this.has) { off.fill(0); vel.fill(0); this.po.fill(0); this.pv.fill(0); this.live = false; }
+      else {
+        const h = 1 / 90, A = this.o0, Z = this.o1, k = 1 / this.odt, top = 14; this.peek(S, 0); this.peek(R, h); this.hl = Math.max(0.018, this.req * 0.36); this.live = true;
+        for (let i = 0; i < NB; i++) { const e = i * 3, q = i * 4; qdiff(off, e, A.q, q, S.q, q); qdiff(V3a, 0, A.q, q, Z.q, q); qdiff(V3b, 0, R.q, q, S.q, q); for (let j = 0; j < 3; j++) vel[e + j] = clamp(V3a[j] * k - V3b[j] / h, -top, top); }
+        const a = A.p, z = Z.p, s = S.p, r = R.p; this.po.set([a.x - s.x, a.y - s.y, a.z - s.z]); this.pv.set([clamp((a.x - z.x) * k - (r.x - s.x) / h, -3, 3), clamp((a.y - z.y) * k - (r.y - s.y) / h, -3, 3), clamp((a.z - z.z) * k - (r.z - s.z) / h, -3, 3)]);
+      }
+      this.req = -1;
+    }
+    if (this.cur) { this.advance(this.cur, dt); if (this.loco) this.loco.idleT += dt; const t = this.cur; sampleClip(t.clip, t.t, P, H, t.loop); P.p.y -= this.lift(t.clip); } else if (this.loco) this.loco.sample(dt, P, H); else P.reset().p.set(0, H, 0);
+    if (this.live && dt > 0) {
+      const y = 1.3863 / this.hl, e = Math.exp(-y * dt); let m = 0; const f = (x: Float32Array, v: Float32Array, i: number) => { const j = v[i] + x[i] * y; x[i] = e * (x[i] + j * dt); v[i] = e * (v[i] - j * y * dt); m = Math.max(m, Math.abs(x[i])); }; for (let i = 0; i < NB * 3; i++) f(off, vel, i); for (let i = 0; i < 3; i++) f(this.po, this.pv, i); if (m < 0.0004) this.live = false;
+    }
+    if (this.live) { for (let i = 0; i < NB; i++) qturn(P.q, i * 4, off[i * 3], off[i * 3 + 1], off[i * 3 + 2]); P.p.x += this.po[0]; P.p.y += this.po[1]; P.p.z += this.po[2]; }
+    if (dt > 0) { const x = this.o1; this.o1 = this.o0; this.o0 = x.copy(P); if (!this.has) this.o1.copy(P); this.has = true; this.odt = dt; }
     const mix = (t: Track, w: number) => { const m = t.mask; for (let i = 0; i < NB; i++) { const k = m ? m[i] * w : w; if (k > 0.0005) qblend(P.q, i * 4, P.q, i * 4, S.q, i * 4, k); } if (!m) P.p.lerp(S.p, w); };
-    for (let i = 0; i < this.base.length; i++) { const t = this.base[i]; this.advance(t, dt); if (t.dead) continue; sampleClip(t.clip, t.t, S, H, t.loop); if (i === 0 && !this.loco && !t.stopping) P.copy(S); else mix(t, sm(clamp(t.w))); }
-    let full = -1; this.base.forEach((t, i) => { if (t.w >= 1 && !t.mask && !t.stopping) full = i; }); this.base = this.base.filter((t, i) => !t.dead && i >= full);
     for (const t of this.over) {
       this.advance(t, dt); if (t.dead) continue; sampleClip(t.clip, t.t, S, H, t.loop); const w = sm(clamp(t.w / (t.o.weight ?? 1))) * (t.o.weight ?? 1);
       if (t.o.layer === 'add') { sampleClip(t.clip, 0, ref, H, t.loop); for (let i = 0; i < NB; i++) { const k = (t.mask ? t.mask[i] : 1) * w; if (k < 0.001) continue; qrel(T4, 0, ref.q, i * 4, S.q, i * 4); qblend(T4, 0, ID, 0, T4, 0, k); qmul(P.q, i * 4, P.q, i * 4, T4, 0); } if (!t.mask) { P.p.addScaledVector(S.p, w).addScaledVector(ref.p, -w); } } else mix(t, w);
     }
-    this.over = this.over.filter((t) => !t.dead); void this.r; void B; void damp; return P;
+    this.over = this.over.filter((t) => !t.dead); return P;
   }
 }

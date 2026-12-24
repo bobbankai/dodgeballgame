@@ -1,20 +1,29 @@
-import { NB, Pose, qblend } from './rig';
+import { NB, Pose } from './rig';
 import { loadBin, loadJson } from '../core/assets';
 
 /** baked motion: local rotations for every bone and the hips' path in units of hip height */
 export interface Clip { name: string; n: number; fps: number; dur: number; loop: boolean; q: Float32Array; p: Float32Array; ev?: [number, string][]; /** ground speed of an in-place walk, hip heights per second */ v?: number }
 
+/** four frames at a time (Catmull-Rom), so speed stays continuous between stored frames */
 export function sampleClip(c: Clip, t: number, out: Pose, hipH: number, loop = c.loop) {
-  let x = loop ? ((t % c.dur) + c.dur) % c.dur : Math.min(Math.max(t, 0), c.dur); x *= c.fps; const i = Math.min(Math.floor(x), c.n - 1), j = Math.min(i + 1, c.n - 1), u = x - i, a = i * NB * 4, b = j * NB * 4;
-  if (u < 1e-4 || i === j) out.q.set(c.q.subarray(a, a + NB * 4)); else for (let k = 0; k < NB * 4; k += 4) qblend(out.q, k, c.q, a + k, c.q, b + k, u);
-  const p = c.p, v = 1 - u; out.p.set((p[i * 3] * v + p[j * 3] * u) * hipH, (p[i * 3 + 1] * v + p[j * 3 + 1] * u) * hipH, (p[i * 3 + 2] * v + p[j * 3 + 2] * u) * hipH);
+  let x = loop ? ((t % c.dur) + c.dur) % c.dur : Math.min(Math.max(t, 0), c.dur); x *= c.fps; const N = c.n - 1, i = Math.min(Math.floor(x), N), j = Math.min(i + 1, N), u = x - i, S = NB * 4, a = i * S, b = j * S, p = c.p, Q = c.q, O = out.q;
+  if (u < 1e-4 || i === j) { O.set(Q.subarray(a, a + S)); out.p.set(p[i * 3] * hipH, p[i * 3 + 1] * hipH, p[i * 3 + 2] * hipH); return; }
+  const wrap = loop && c.loop, h = i > 0 ? i - 1 : wrap ? N - 1 : -1, k = j < N ? j + 1 : wrap ? 1 : -1, u2 = u * u, u3 = u2 * u, w0 = -0.5 * u3 + u2 - 0.5 * u, w1 = 1.5 * u3 - 2.5 * u2 + 1, w2 = -1.5 * u3 + 2 * u2 + 0.5 * u, w3 = 0.5 * u3 - 0.5 * u2, W0 = h * S, W3 = k * S;
+  for (let e = 0; e < S; e += 4) {
+    const x1 = Q[a + e], y1 = Q[a + e + 1], z1 = Q[a + e + 2], q1 = Q[a + e + 3]; let g = Q[b + e] * x1 + Q[b + e + 1] * y1 + Q[b + e + 2] * z1 + Q[b + e + 3] * q1 < 0 ? -1 : 1; const x2 = Q[b + e] * g, y2 = Q[b + e + 1] * g, z2 = Q[b + e + 2] * g, q2 = Q[b + e + 3] * g; let x0, y0, z0, q0, x3, y3, z3, q3;
+    if (h >= 0) { g = Q[W0 + e] * x1 + Q[W0 + e + 1] * y1 + Q[W0 + e + 2] * z1 + Q[W0 + e + 3] * q1 < 0 ? -1 : 1; x0 = Q[W0 + e] * g; y0 = Q[W0 + e + 1] * g; z0 = Q[W0 + e + 2] * g; q0 = Q[W0 + e + 3] * g; } else { x0 = 2 * x1 - x2; y0 = 2 * y1 - y2; z0 = 2 * z1 - z2; q0 = 2 * q1 - q2; }
+    if (k >= 0) { g = Q[W3 + e] * x2 + Q[W3 + e + 1] * y2 + Q[W3 + e + 2] * z2 + Q[W3 + e + 3] * q2 < 0 ? -1 : 1; x3 = Q[W3 + e] * g; y3 = Q[W3 + e + 1] * g; z3 = Q[W3 + e + 2] * g; q3 = Q[W3 + e + 3] * g; } else { x3 = 2 * x2 - x1; y3 = 2 * y2 - y1; z3 = 2 * z2 - z1; q3 = 2 * q2 - q1; }
+    const X = x0 * w0 + x1 * w1 + x2 * w2 + x3 * w3, Y = y0 * w0 + y1 * w1 + y2 * w2 + y3 * w3, Z = z0 * w0 + z1 * w1 + z2 * w2 + z3 * w3, W = q0 * w0 + q1 * w1 + q2 * w2 + q3 * w3, L = 1 / (Math.hypot(X, Y, Z, W) || 1); O[e] = X * L; O[e + 1] = Y * L; O[e + 2] = Z * L; O[e + 3] = W * L;
+  }
+  // a looping walk that travels keeps travelling across the seam
+  const at = (e: number) => { const p1 = p[i * 3 + e], p2 = p[j * 3 + e], d = p[N * 3 + e] - p[e], p0 = h >= 0 ? p[h * 3 + e] - (i === 0 ? d : 0) : 2 * p1 - p2, p3 = k >= 0 ? p[k * 3 + e] + (j === N ? d : 0) : 2 * p2 - p1; return (p0 * w0 + p1 * w1 + p2 * w2 + p3 * w3) * hipH; }; out.p.set(at(0), at(1), at(2));
 }
 
 export const LIB: Record<string, Clip> = {};
 export async function loadLibrary() {
-  await Promise.all(['lib', 'act'].map(async (f) => { const [h, b] = await Promise.all([loadJson<any>(`anim/${f}.json`), loadBin(`anim/${f}.bin`)]); unpack(h, b); }));
+  await Promise.all(['lib', 'act', 'gait'].map(async (f) => { const [h, b] = await Promise.all([loadJson<any>(`anim/${f}.json`), loadBin(`anim/${f}.bin`)]); unpack(h, b); }));
 }
-function unpack(h: any, b: ArrayBuffer) {
+export function unpack(h: any, b: ArrayBuffer) {
   for (const [name, c] of Object.entries<any>(h.clips)) {
     const p = new Float32Array(b, c.o, c.n * 3).slice(), q = new Float32Array(c.n * NB * 4); let o = c.o + c.n * 12;
     for (let k = 0; k < NB; k++) { const m = c.st[k] ? 1 : c.n, s = new Int16Array(b, o, m * 4); o += m * 8; for (let f = 0; f < c.n; f++) for (let e = 0; e < 4; e++) q[(f * NB + k) * 4 + e] = s[(c.st[k] ? 0 : f) * 4 + e] / 32767; }
