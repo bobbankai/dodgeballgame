@@ -161,11 +161,20 @@ def raincoat(sleeve=False):
     return s.done()
 
 
+def bobbles(c, T, at, r=.0165):
+    """Hair ties of a small girl: two glossy red beads on each side, held by a dark elastic. `at`: where a tie sits, the head's middle is (0, at.y - .07, 0)."""
+    im = Image.new('RGBA', (256, 128), tup(0xe02430)); d = ImageDraw.Draw(im); d.rectangle([0, 84, 256, 128], fill=tup(0xb4101e)); d.rectangle([0, 104, 256, 128], fill=tup(0x8a0a18)); [(d.ellipse([x, 22, x + 38, 50], fill=tup(0xfff4f0)), d.ellipse([x + 44, 44, x + 56, 54], fill=tup(0xffd0cc))) for x in (72, 200)]; im = im.resize((128, 64), Image.LANCZOS)
+    a = np.linspace(0, np.pi, 13); Vb, Tb, Ub = lathe([(max(1e-4, np.sin(x)) * r, np.cos(x) * r) for x in a], 22); Vt, Tt, _ = lathe([(max(1e-4, np.sin(x)) * r * .62, np.cos(x) * r * .5) for x in a[::2]], 12)
+    for i, p in enumerate(at):
+        sg = 1 if p[0] > 0 else -1; n = np.array([sg * .72, .69, .06]); n /= np.linalg.norm(n); f = np.array([0, -.10, 1.]); f -= n * (f @ n); f /= np.linalg.norm(f); T.solid(f'bob{i}t', place(Vt, p + n * .003), Tt, flat(0x5a1420), 'head', 'cloth', outline=.4)
+        for j in (-1, 1): T.solid(f'bob{i}{j + 1}', place(Vb, p + n * .010 + f * j * r * .93 + np.array([0, -.003, 0]) * (j < 0), rot=[('y', -.55 + .3 * (sg < 0))]), Tb, im, 'head', 'leather', uv=Ub, outline=.75)
+
+
 def hina():
-    c = base('Vivi', 1.); recolor(c, 'Tops', lambda im: gradmap(im, [(0, 0x3a4a78), (.5, 0xb8c6e6), (1, 0xffffff)], .12)); recolor(c, 'Shoes', lambda im: gradmap(im, [(0, 0x7a1a14), (1, 0xff6a4a)])); recolor(c, 'EyeIris', lambda im: gradmap(im, [(0, 0x0a1a3a), (.5, 0x3a86d8), (1, 0xc8f0ff)], .2)); T = Tailor(c, ('Tops',)); y = raincoat()
+    c = base('Vivi', 1.); q = [p for p in c.parts if 'HAIR_03' in p.name][0].pos; tie = [np.asarray(q[q[:, 0] * s > 0].mean(0), float) for s in (1, -1)]; drop(c, 'HAIR_03'); recolor(c, 'Tops', lambda im: gradmap(im, [(0, 0x3a4a78), (.5, 0xb8c6e6), (1, 0xffffff)], .12)); recolor(c, 'Shoes', lambda im: gradmap(im, [(0, 0x7a1a14), (1, 0xff6a4a)])); recolor(c, 'EyeIris', lambda im: gradmap(im, [(0, 0x0a1a3a), (.5, 0x3a86d8), (1, 0xc8f0ff)], .2)); T = Tailor(c, ('Tops',)); y = raincoat()
     T.undersuit('tights', cloth(256, 256, 0x2c3a68, dark=0x1a2446), ('hips', 'leftUpperLeg', 'rightUpperLeg', 'leftLowerLeg', 'rightLowerLeg'), off=.003)
-    T.coat('coat', y, hem=.62, off=.022, flare=.13, open=(.05, .34), hipout=.05, fold=.010, chains=7, joints=3, cut='shut', rise=.026); T.under(); c.springs = [q for q in c.springs if 'Sleeve' not in q['bones'][0]]; T.lapel('lapel', cloth(512, 64, 0xffffff, dark=0xb0b8d8), width=.034, lift=.004); T.sleeves('sleeve', raincoat(True), x0=-.02, x1=.80, drop=(.05, .07), off=.018, width=(.006, .016), chain=False)
-    Vb, Tb, uv = lathe([(0, .021), (.006, .021), (.012, .017), (.017, .008), (.0185, 0), (.0195, -.002), (.0185, -.004), (.016, -.012), (.009, -.018), (0, -.019)], 14); T.solid('bell', place(Vb, (0, T.neck[1] - .035, T.neck[2] + .085), scale=.8), Tb, flat(0xe8b24a), 'upperChest', 'metal')
+    T.coat('coat', y, hem=.62, off=.022, flare=.13, open=(.05, .34), hipout=.05, fold=.010, chains=7, joints=3, cut='shut', rise=.026); T.under(); c.springs = [q for q in c.springs if 'Sleeve' not in q['bones'][0]]; T.lapel('lapel', cloth(512, 64, 0xffffff, dark=0xb0b8d8), width=.034, lift=.004); T.sleeves('sleeve', raincoat(True), x0=-.02, x1=.80, drop=(.05, .07), off=.018, width=(.006, .016), chain=False, bend=.17)
+    Vb, Tb, uv = lathe([(0, .021), (.006, .021), (.012, .017), (.017, .008), (.0185, 0), (.0195, -.002), (.0185, -.004), (.016, -.012), (.009, -.018), (0, -.019)], 14); T.solid('bell', place(Vb, (0, T.neck[1] - .035, T.neck[2] + .085), scale=.8), Tb, flat(0xe8b24a), 'upperChest', 'metal'); bobbles(c, T, tie)
     reshape(c, scale=.80, stretch=dict(leftUpperLeg=.92, rightUpperLeg=.92, leftLowerLeg=.92, rightLowerLeg=.92)); return c, dict(lining=0xffd860)
 
 

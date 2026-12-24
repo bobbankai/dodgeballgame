@@ -128,11 +128,15 @@ def amb():
     A['dread'] = (st2(lambda: sum(np.sin(TAU * f * T(D) * (1 + .003 * np.sin(TAU * .1 * T(D) + f)) + R.uniform(0, 6)) * lfo(D, .1, .6, 7) for f in (41, 43.6, 61.7, 82.4, 87.3, 130.8)) * .22 + gust(160, 520, 2.2) * .5 + bp(crack(D, 300, 0), 900, 6000) * .7), -25)
     for n, (x, lv) in A.items():
         x = loopx(x); x *= 10 ** (lv / 20) / np.sqrt((x ** 2).mean()); q = int(.25 * SR); x = np.concatenate([x[-q:], x, x[:q]]); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '80k', f'{OUT}/a_{n}.mp3'], input=np.clip(x, -1, 1).astype(np.float32).tobytes(), check=True)
+def late():
+    """What was thought of last stands last, so that the noise in all the others stays as it was."""
+    # one pair of hands, over water
+    S('clap', lambda i: verb(mix(.34, (bp(nz(.05), 620 + 90 * i, 2600 + 300 * i) * ad(.05, .0008, 3.4), 1.), (bp(nz(.03), 1500, 6200) * ad(.03, .0004, 4), .55, .003), (boom(.05, 300 - 20 * i, 170), .30), (bp(nz(.16), 500, 1900) * ad(.16, .004, 4), .16, .008)), .55, .14, 5200), 3, -20)
 def level(x, lv):
     x = np.nan_to_num(x); w = int(.05 * SR); e = np.sqrt(np.convolve(x ** 2, np.ones(w) / w, 'same')).max() + 1e-9; x = x * 10 ** (lv / 20) * 1.35 / e; return np.where(np.abs(x) > .8, np.sign(x) * (.8 + .19 * np.tanh((np.abs(x) - .8) / .19)), x)
 def trim(x): a = np.where(np.abs(x) > np.abs(x).max() * .003)[0]; return fade(x[:a[-1] + 1], .001, .03)
 if __name__ == '__main__':
-    load(sys.argv[1]); ev(); films(); ix = {}; B = {'sfx': b'', 'art': b''}; pv = []
+    load(sys.argv[1]); ev(); films(); was = R.bit_generator.state; late(); R.bit_generator.state = was; ix = {}; B = {'sfx': b'', 'art': b''}; pv = []
     for n, (L, lv) in SFX.items():
         ix[n] = []; F = 'art' if n.startswith('art_') else 'sfx'  # art.bin is fetched after the title: nobody waits for it
         for x in L:

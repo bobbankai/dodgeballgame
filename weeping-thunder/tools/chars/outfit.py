@@ -258,9 +258,10 @@ class Tailor:
             G = np.stack(row, 1); end = G[-1:].copy(); end[..., 1] = np.minimum(end[..., 1], H[-1] + (lift - thick * 1.4) * k); beg = G[:1].copy(); beg[..., 1] = np.minimum(beg[..., 1], H[0] + (lift - thick * 1.4) * k); G = np.concatenate([beg, G, end]); r, c2 = G.shape[:2]; J, W = s.b.weights(G.reshape(-1, 3) - np.array([0, .02 * k, 0]), bones=(side + 'Shoulder', 'upperChest')); vv = np.r_[0, us, 1]
             sheet(s.c, f'{name}_{side}', G, image, J, W, 'cloth', outline=.8, flip=sg < 0, uv=np.stack([np.tile([0, .02, .08, .5, .92, .98, 1], r), np.repeat(vv, c2)], 1))
 
-    def sleeves(s, name, image, x0=.0, x1=.78, drop=(.07, .17), off=.016, width=(.0, .03), rows=20, cols=30, fold=.006, chain=True, joints=3, puff=0., stiff=.3, ao=1., root=.16):
+    def sleeves(s, name, image, x0=.0, x1=.78, drop=(.07, .17), off=.016, width=(.0, .03), rows=20, cols=30, fold=.006, chain=True, joints=3, puff=0., stiff=.3, ao=1., root=.16, bend=0.):
         """Wide sleeves: tight over the arm, falling below it. x0/x1 are fractions from shoulder to wrist. The first rings lie
-        inside the coat and stay with the shoulder (`root`), so a lowered arm never opens a hole at the top."""
+        inside the coat and stay with the shoulder (`root`), so a lowered arm never opens a hole at the top. `bend`: over how much of
+        the arm loose cloth goes round the elbow; an arm bends at a point, a sleeve in a curve."""
         c = s.c; k = s.k; n0 = 4 if root else 0; rows0 = rows; rows = rows + n0
         for side, sg in (('left', 1), ('right', -1)):
             A, H = c.bp(side + 'UpperArm'), c.bp(side + 'Hand'); E = c.bp(side + 'LowerArm'); ax = np.concatenate([np.linspace(x0 - root, x0, n0 + 1)[:-1], np.linspace(x0, x1, rows0)]) if n0 else np.linspace(x0, x1, rows); bones = (side + 'UpperArm', side + 'LowerArm', side + 'Shoulder', side + 'Hand'); m = np.isin(s.b.dom, bones); Q = s.b.pos[m]; G = np.zeros((rows, cols, 3)); ph = np.linspace(0, TAU, cols)
@@ -268,8 +269,11 @@ class Tailor:
                 o = A + (H - A) * t; near = Q[np.abs(Q[:, 0] - o[0]) < .016 * k]; rad = np.percentile(np.hypot(near[:, 1] - o[1], near[:, 2] - o[2]), 85) if len(near) > 5 else .035 * k; u = max((t - x0) / (x1 - x0), 0); g = max((x0 - t) / max(root, 1e-6), 0)
                 w = rad + off * k + (width[0] + (width[1] - width[0]) * u) * k + puff * np.sin(u * np.pi) * k; dr = (drop[0] + (drop[1] - drop[0]) * u ** 1.2) * k; w = w * (1 - .26 * g); o = o - np.array([0, .016 * k * g, 0]) if g else o
                 cy, sz = np.cos(ph), np.sin(ph); y = np.where(cy > 0, cy * w, -np.abs(cy) ** .8 * max(dr, w)); z = np.sign(sz) * np.abs(sz) ** .85 * w * np.where(cy < 0, 1 - .45 * np.abs(cy) * min(1, dr / w / 3), 1); f = fold * k * (.3 + u) * np.sin(ph * 7 + u * 5 + (sg > 0)) + fold * k * .8 * np.sin(u * 19 + ph * 2)
+                if bend: q = np.exp(-((t - (E[0] - A[0]) / (H[0] - A[0])) / .17) ** 2) * np.clip(sz * 1.6, 0, 1); z = z - np.maximum(z - (rad + .004 * k), 0) * q * .92; f = f * (1 - .8 * q)  # little cloth in the crook of the elbow, or it crosses itself when the arm bends; the slack is behind
                 G[i] = np.stack([np.full(cols, o[0]) + sg * .006 * k * np.sin(ph * 3) * u, o[1] + y + f * np.sign(y), o[2] + z + f * np.sign(z) * .5], 1)
             P = G.reshape(-1, 3); q = P.copy(); q[:, 1] = np.maximum(q[:, 1], A[1] - .05 * k); J, W = s.b.weights(q, bones=bones[:3])
+            if bend:
+                e = (E[0] - A[0]) / (H[0] - A[0]); v = np.clip((np.repeat(ax, cols) - e) / bend * .5 + .5, 0, 1); v = v * v * (3 - 2 * v); ids = [c.bi(b) for b in bones[:3]]; ws = np.where(J == ids[2], W, 0).sum(1); J = np.zeros((len(P), 4), int); J[:, 0], J[:, 1], J[:, 2] = ids; W = np.stack([(1 - ws) * (1 - v), (1 - ws) * v, ws, ws * 0], 1).astype(np.float32)
             if chain and drop[1] > .1:
                 xc = A[0] + (H[0] - A[0]) * (x0 + (x1 - x0) * .72); L = drop[1] * k; B = s.chains(f'{name}_{side[0]}', side + 'LowerArm', [(xc, A[1] - .045 * k, A[2])], [(0, -1, 0)], joints, L / joints, stiff=stiff, drag=.4, grav=1.2, rad=.02 * k)
                 t = np.clip((A[1] - .05 * k - P[:, 1]) / (L - .03 * k), 0, 1); uu = np.repeat(np.clip((ax - x0) / (x1 - x0), 0, 1), cols); g = np.clip(t * joints - .3, 0, joints - 1.001); g0 = g.astype(int); gf = g - g0; J2 = np.zeros((len(P), 4), int); W2 = np.zeros((len(P), 4), np.float32); J2[:, 0] = B[0][g0]; W2[:, 0] = 1 - gf; J2[:, 1] = B[0][np.minimum(g0 + 1, joints - 1)]; W2[:, 1] = gf

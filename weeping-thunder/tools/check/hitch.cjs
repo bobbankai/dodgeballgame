@@ -13,7 +13,7 @@ const tap = () => {
   for (const k of ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect']) G('GPURenderPassEncoder', k, () => { });
 };
 (async () => {
-  const b = await chromium.launch({ args: args(true) }), c = await b.newContext({ viewport: { width: +(o.w || 426), height: +(o.h || 196) }, deviceScaleFactor: 1, hasTouch: true }), p = await c.newPage(); p.on('pageerror', e => console.log('ERR', String(e.stack || e).slice(0, 500))); await p.addInitScript({ path: require('path').join(__dirname, 'a16.js') }); await p.addInitScript(tap);
+  const b = await chromium.launch({ args: args(true) }), c = await b.newContext({ viewport: { width: +(o.w || 426), height: +(o.h || 196) }, deviceScaleFactor: 1, hasTouch: true }), p = await c.newPage(); p.on('pageerror', e => console.log('ERR', String(e.stack || e).slice(0, 500))); p.on('console', m => /^(slip:|no clip)/.test(m.text()) && console.log(m.text().slice(0, 300))); await p.addInitScript({ path: require('path').join(__dirname, 'a16.js') }); await p.addInitScript(tap);
   await p.goto(`http://localhost:${o.port || 5180}/?test&quality=${o.q || 'ultra'}&skill=.8`); await p.waitForFunction(() => window.ready || window.fail, null, { timeout: 120000 });
   await p.evaluate(([ch, beat, last, min, arts, all]) => {
     const g = window.g, f = window.flow, st = f.st, L = window.L = [], S = { line: '', art: 0, frames: 0, open: 0, slow: 0, sum: 0 }; window.S = S; localStorage.clear(); g.input.touch = true; g.autoRes = false; if (ch === 1 && !beat) g.test = false; const say = st.say.bind(st); st.say = (id, q) => { S.line = id; return say(id, q); };

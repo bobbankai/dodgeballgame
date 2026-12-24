@@ -23,14 +23,14 @@ export class Place {
     if (H.terrain) this.ground(H, B, sun, q);
     if (H.water) { const w = H.water as WaterOpt & { y: number; size: number; x?: number; z?: number }; this.waterY = w.y; const mat = waterMaterial(w, this.hTex, this.ext, sun, this.rings); const m = this.water = new THREE.Mesh(this.sheet(w.size, w.x || 0, w.y, w.z || 0), mat); m.position.set(w.x || 0, w.y, w.z || 0); m.renderOrder = BEHIND.ground; still(m); this.root.add(m); this.mats.push(mat); }
     for (const l of H.lamps) this.lamps.push(lights.add(new THREE.Vector3().fromArray(l.p), l.c, l.w, l.r, { baked: 1, flicker: .12 }));
-    if (H.bloom) { const G = this.groups.bloom = new THREE.Group(); G.name = 'bloom'; const a = blossoms(H.bloom, this.flower, Math.min(1, .4 + q.grass * .6)), b = drift({ kind: 'cherry', n: 420, size: .062, cols: [0xffd0de, 0xffe8ee, 0xf6a8c0], fall: .75, sway: .9, wind: 2.2, on: this.flower }, Math.min(1, q.grass)); this.mats.push(a.material as THREE.Material, b.material as THREE.Material); G.add(a, b); G.visible = false; this.root.add(G); }
+    if (H.bloom || H.petals) { const G = this.groups.bloom = new THREE.Group(); G.name = 'bloom'; const b = drift({ kind: 'cherry', n: H.petals || 420, size: H.petals ? .08 : .062, cols: H.petals ? [0xff9fbd, 0xffc4d6, 0xffe4ec] : [0xffd0de, 0xffe8ee, 0xf6a8c0], fall: H.petals ? .35 : .75, sway: .9, wind: H.petals ? 1.1 : 2.2, glow: H.petals ? .62 : 0, up: !!H.petals, on: this.flower }, Math.min(1, q.grass)); if (H.bloom) { const a = blossoms(H.bloom, this.flower, Math.min(1, .4 + q.grass * .6)); this.mats.push(a.material as THREE.Material); G.add(a); } this.mats.push(b.material as THREE.Material); G.add(b); G.visible = false; this.root.add(G); }
     for (const k in this.groups) if (!MOVES.has(k)) still(this.groups[k]); this.train(null); // what passes the windows of the train is the one part that moves. The root may: a scene puts a bench down, a train comes by
     if (H.walk) { const w = H.walk; const n = w.nx * w.nz; this.walk = { ...w, h: steps(new Uint16Array(B, w.h, n), n), r: steps(new Uint16Array(B, w.r, n), n) }; this.roofs(over); }
     this.leafy(0, 0, 0); // counted now, behind the curtain, and not in the middle of a fight
   }
   /** The train of the snow halt, `x` metres from where it stops (null: it has not come). */
   train(x: number | null) { const T = this.groups.train; if (T) for (const G of [T, this.groups.riders]) { G.visible = x !== null; G.position.x = x || 0; this.asleep.delete(G); } }
-  private flower: any = common(0); /** The dead cherry on the hill in flower: 0 not at all, 1 all of it, and the air full of petals. */
+  private flower: any = common(0); /** The dead cherry on the hill in flower: 0 not at all, 1 all of it, and the air full of petals. On the dark water before the house there is no tree, only the petals, and they rise. */
   bloom(u: number) { const G = this.groups.bloom; if (!G) return; this.flower.value = u; G.visible = u > 0; this.asleep.delete(G); }
   private woke = 0; private asleep = new Set<THREE.Object3D>();
   /** The first pictures of a place are drawn behind the curtain, and the whole of it, wherever the eye is: what comes into view further down the road is then long on the graphics chip. 2: with everything overhead as if it stood in the way of the eye; 1: as it is; 0: that was all. */

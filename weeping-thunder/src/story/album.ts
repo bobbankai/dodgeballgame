@@ -12,7 +12,7 @@ export const ALBUM: { f: string; ch: number; beat: string; id: string; t: number
   { f: 'kite', ch: 4, beat: 'itsuki', id: 'd77', t: 1.6, say: 'Can I go back to sleep now?' },
   { f: 'bell', ch: 4, beat: 'itsuki', id: 'md10', t: 1.6, say: 'Why are you crying?' },
   { f: 'tall', ch: 5, beat: 'umbrella', id: 'e54', t: 1.4, say: 'You got tall.' },
-  { f: 'snow', ch: 5, beat: 'umbrella', id: 'e70', t: 1.6, say: 'You\u2019re seeing it now. Look.' },
+  { f: 'flowers', ch: 5, beat: 'umbrella', id: 'e70', t: 2.55, say: 'You\u2019re seeing it now. Look.' },
   { f: 'shower', ch: 5, beat: 'morning', id: 'f12', t: 1.6, say: 'It\u2019ll be sunny in a minute.' },
 ];
 /** Moments that only come back to him: they flash up in later scenes and before the last cut. Photographed by the same tool. */
