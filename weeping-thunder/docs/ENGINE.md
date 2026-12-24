@@ -403,10 +403,10 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/board.cjs out=v/b ch=4 beat=6 from=md9 to=md11 every=.8` | A storyboard: a picture every so many seconds between two lines (or `only=d82,d83`), `w=300 h=650` for an upright phone, `page=1` with everything that lies over the picture. The way to judge acting and cuts |
 | `tools/check/cuts.cjs ch=1` | The cutting room: every shot longer than 5.5 s, what is said over it, how far the eye travels, and the length of the middle shot. Draws nothing, so it takes 20 seconds |
 | `tools/check/scout.cjs out=v/a.jpg place=l2 at=f3 shots='[...]'` | One place, many cameras, one sheet: finding a picture before a scene is written |
-| `tools/check/meet.cjs out=v/m boss=mio` | How a boss steps into the ring (`what=meet`), gets worse (`turn`, `turn2`) and gives way (`last`); `what=cut page=1` is the film of his last cut |
+| `tools/check/meet.cjs out=v/m boss=mio` | How a boss steps into the ring (`what=meet`), gets worse (`turn`, `turn2`) and gives way (`last`); `what=cut page=1` is the film of his last cut (`short=1`: with short films) |
 | `tools/check/moment.cjs o.jpg what=clash` | Blades that lock, or the last cut of a fight (`what=last foe=oni`), forced and photographed |
 | `tools/cover.cjs out=v/cov.jpg frames=6` | The picture people see when somebody sends them the link (`tools/host/cover.jpg`): the title without its menu, a row of moments to choose from. Run it alone, and again when the figures or the street change |
-| `tools/check/reel.cjs <mp4> <dir>` | The opening film in the running game: shown, skipped, late, broken, missing |
+| `tools/check/reel.cjs <mp4> <dir>` | The opening film in the running game: shown, skipped, late, broken, missing; the phone turned or put away in the middle of it (`turn`, `away`). Run it alone: a busy machine plays no film, and the game rightly goes on without it |
 | `tools/check/acts.cjs`, `grip.cjs` | Every performance and every hold on the sword, measured |
 | `tools/check/face.cjs` | One face through all its feelings, or through a line; `light=1` lit as in a scene, `look=.5` the whole figure |
 | `tools/check/heads.cjs out=v/h ch=4` | Every spoken line of a chapter: a head cut off by the frame, a face covered by anything at all (the frame is drawn with and without the head and compared), feet that hover or sink. `w=1024 h=768` for a tablet. Run it after touching a scene |
