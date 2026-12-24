@@ -426,9 +426,9 @@ def l6():
     with g.at(0, G(0, 11.6), 11.6): g.box(.16, 2.5, .16, (-1.2, 0, 0), 'beam', DARK, .015); g.box(.16, 2.5, .16, (1.2, 0, 0), 'beam', DARK, .015); c = g.at(0, 0, 0); c.__enter__(); roof(g, 2.6, .6, 2.4, .42, .3, .5, .1, .04, 0x4a5262, .27, rafters=False); c.__exit__()
     tx, tz = -9., 6.5
     with g.at(tx, G(tx, tz) - .1, tz): tree(g, 9.5, 'broad', 0x2f6b34, 0xa0cc58, trunk=0x5b4638, blobs=16, spread=1.45, dens=1.1)
-    for i in range(7): a = i * .9; x, z = tx + np.sin(a) * 2.6, tz + np.cos(a) * 2.6; c = g.at(x, G(x, z) + 2.9 + .3 * np.sin(i * 2.1), z); c.__enter__(); g.tube([[0, 1.6, 0], [0, .1, 0]], .008, 4, 'thatch', ROPE, 1); doll(g); c.__exit__()
+    for i in range(7): a = i * .9; x, z = tx + np.sin(a) * 2.6, tz + np.cos(a) * 2.6; c = g.at(x, G(x, z) + 2.9 + .3 * np.sin(i * 2.1), z); c.__enter__(); g.tube([[0, 1.6, 0], [0, -.02, 0]], .008, 4, 'thatch', ROPE, 1); doll(g, 0, ('smile', 'sad', 'brave', 'smile', 'sleep', 'smile', 'sad')[i], (1.1, .95, 1.05, 1.15, 1., .9, 1.1)[i], a); c.__exit__()
     with g.at(6.8, G(6.8, 6), 6.4, -.9): bench(g, 2.0)
-    for i in range(4): c = g.at(-3.6 + i * 2.4, G(0, 4) + 2.05, 3.05); c.__enter__(); doll(g); c.__exit__()
+    for i in range(4): c = g.at(-3.6 + i * 2.4, G(0, 4) + 2.05, 3.05); c.__enter__(); back = own(g, i); g.mode('over').__enter__(); g.tube([[0, .56, 0], [0, 0, 0]], .0032, 4, 'ceramic', 0xc9b9a0, 1); g.group = 'solid'; back(); doll(g, 0, ('smile', 'brave', 'smile', 'sleep')[i], (1.2, 1.02, .84, 1.08)[i], (.2, .1, -.1, -.2)[i]); c.__exit__()  # one for each of them: hers is the small one
     for x, z in [(-6.4, 3.2), (6.2, 3), (-6.6, -1.4), (6.4, -1.8), (-3.4, 10.4), (3.6, 10.2), (8.4, 9.4), (-5.6, 9.8), (11, 12.4), (-12, 12)]:
         with g.at(x, G(x, z) - .05, z): hydrangea(g, 8, .8)
     with g.at(16, G(16, 13.2) - .02, 13.0): busstop(g); mark(g, 'busstop', 0, 0, .5, 0)

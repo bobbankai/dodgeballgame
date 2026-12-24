@@ -93,7 +93,7 @@ export function paintMaterial(hung = false) {
     const wet = U.wet.mul(float(1).sub(sn)).mul(smoothstep(-.3, .6, N0.y).mul(.55).add(.45)).toVar(); base.mulAssign(mix(1, .70, wet)); const gloss = mix(r.w, float(.74).sub(s.a.mul(.22)), wet.mul(.85)).mul(float(1).sub(sn.mul(.6))).mul(float(1).sub(ms.mul(.6))).toVar();
     const L = light({ base, N, N0, P, V, ao: cA.a, cav, baked: lA.rgb.mul(lA.rgb).mul(2), gloss }), col = L.col;
     const fr = pow(float(1).sub(saturate(dot(N, V))), 4).mul(.9).add(.05); col.addAssign(reflection(P, N, V, float(.05)).mul(fr).mul(L.gloss).mul(L.occ).mul(.62));
-    If(glow.greaterThan(0), () => { const gq = vec2(P.x.add(P.z), P.y).mul(.21); col.addAssign(lin(cA.rgb).mul(vec3(1, .86, .68)).mul(pow(vec3(1, .90, .78), glow.mul(1.2))).mul(glow.mul(glow)).mul(s.r.mul(1.1).add(.45)).mul(within(nz(gq), gq).g.mul(1.5).add(.42)).mul(2.15).mul(pow(saturate(dot(N0, V)).mul(.55).add(.45), 1.4))); });
+    If(glow.greaterThan(0), () => { const gq = vec2(P.x.add(P.z), P.y).mul(.21); col.addAssign(lin(cA.rgb).mul(vec3(1, .86, .68)).mul(pow(vec3(1, .90, .78), glow.mul(1.2))).mul(glow.mul(glow)).mul(s.r.mul(.7).add(.65)).mul(within(nz(gq), gq).g.mul(.5).add(.87)).mul(dab.a.sub(.5).mul(.10).add(1)).mul(2.15).mul(pow(saturate(dot(N0, V)).mul(.55).add(.45), 1.4))); });
     return vec4(sane(throughAir(col, P)), 1);
   })();
   m.mrtNode = auxOf(ID.env); return m;

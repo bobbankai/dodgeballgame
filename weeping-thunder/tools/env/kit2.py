@@ -1,5 +1,6 @@
 """Bigger pieces: the stage on the water, the station, the last train, the citadel, and home."""
 from kit import *
+from kit3 import *
 IRON, GREEN, CREAM, BRASS = 0x2c3038, 0x24453a, 0xd8c79a, 0xc09a48
 
 
@@ -263,12 +264,10 @@ def home(g, w=9.2, d=6.4, lit=1.):
     for x in (-.0,): pass
     g.box(w, .16, .14, (0, F + H - .5, zf - 1.36), 'beam', DARK, .014); g.box(w, .14, .14, (0, H + .12, zf - .12), 'beam', DARK, .014); g.box(w, H, .10, (0, F - .1, -zf + .06), 'plaster', 0xd9c9a4, .01, seg=1.); [g.box(.10, H, d - 1.4, (x, F - .1, -.65), 'plaster', 0xd9c9a4, .01, seg=1.) for x in (-w / 2 + .05, w / 2 - .05)]
     for x in (-w / 2 + 1.25, w / 2 - 1.25):
-        with g.at(x, F, zf - 1.34): shoji(g, 1.95, H - .55, lit * .9, nx=4, ny=5)
+        with g.at(x, F, zf - 1.34): shoji(g, 1.95, H - .55, lit * .9, nx=4, ny=5, both=True)
     with g.at(0, 0, -.0): roof(g, w, d, H + .42, 1.9, .7, .85, .22, .08, 0x4a5262, .27)
     with g.mode('over'): g.box(w - .2, .06, d - 1.4, (0, F + H - .35, -.65), 'planks', 0x8a6848, .01, seg=2)
     for x in (-1, 1): t = [[x * (w / 2 - .03), H + .4, zf], [x * (w / 2 - .03), H + .4, -zf], [x * (w / 2 - .03), H + .4 + 1.75, 0]]; g.mesh(np.array(t), [[0, 1, 2]] if x > 0 else [[1, 0, 2]], np.array(t)[:, [2, 1]] / 2.6, 'plaster', 0xd9c9a4, two=True)
     g.box(1.5, .24, .5, (0, 0, zf + .34), 'rock', STONE, .05)
-    # inside: a low table, a chest, a shelf, a little altar
-    g.box(1.3, .05, .85, (0, F + .30, -.7), 'planks', 0x6a4028, .012); [g.box(.06, .3, .06, (x, F, -.7 + z), 'beam', DARK, .008) for x in (-.55, .55) for z in (-.34, .34)]; g.lathe([(0, .026), (.044, .054), (.05, .07), (.055, .07), (.05, .046), (.024, .004), (0, .004)], (-.25, F + .35, -.65), 12, 'ceramic', 0xd8d4c4); g.lathe([(0, .026), (.044, .054), (.05, .07), (.055, .07), (.05, .046), (.024, .004), (0, .004)], (.28, F + .35, -.75), 12, 'ceramic', 0x6a8aa8)
-    g.box(1.2, .95, .45, (-w / 2 + .85, F, -zf + .42), 'planks', 0x5a3422, .02); [g.box(1.1, .02, .02, (-w / 2 + .85, F + .25 * k, -zf + .66), 'metal', 0x2a2a30, .003) for k in (1, 2, 3)]; g.box(.9, .7, .5, (w / 2 - .8, F, -zf + .42), 'planks', 0x4a2a1c, .02); g.box(.7, .75, .4, (w / 2 - .8, F + .7, -zf + .40), 'planks', 0x3a2016, .02); g.box(.5, .5, .02, (w / 2 - .8, F + .82, -zf + .61), 'metal', 0xd8b45a, .004)
-    if lit: g.lathe([(0, .05), (.05, .04), (.26, -.08), (.27, -.10), (0, -.07)], (0, F + 1.95, -.7), 16, 'ceramic', 0xe8e0cc); g.lathe([(0, -.17), (.06, -.13), (.07, -.07)][::-1], (0, F + 1.95, -.7), 8, 'plaster', 0xffe0a8, glow=1.); lamp(g, 0, F + 1.6, -.5, 0xffc880, 6.5, 9); lamp(g, 0, 1.5, zf + .6, 0xffb868, 2.4, 7)
+    lived_in(g, w, d, F, H)
+    if lit: g.tube([[0, F + H - .36, -.7], [0, F + 1.98, -.7]], .006, 5, 'metal', 0x1c1a1e, 1); g.lathe([(0, .05), (.05, .04), (.26, -.08), (.27, -.10), (0, -.07)], (0, F + 1.95, -.7), 20, 'ceramic', 0xe8e0cc); g.lathe([(0, -.17), (.035, -.16), (.06, -.13), (.066, -.10), (.05, -.07)][::-1], (0, F + 1.95, -.7), 12, 'plaster', 0xffe0a8, glow=1.); lamp(g, 0, F + 1.74, -.7, 0xffc880, 6.5, 9); lamp(g, 0, 1.5, zf + .6, 0xffb868, 2.4, 7)
