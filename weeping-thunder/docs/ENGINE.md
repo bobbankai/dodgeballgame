@@ -409,6 +409,7 @@ and one browser cannot hold two WebGPU games).
 | `tools/check/acts.cjs`, `grip.cjs` | Every performance and every hold on the sword, measured |
 | `tools/check/face.cjs` | One face through all its feelings, or through a line; `light=1` lit as in a scene, `look=.5` the whole figure |
 | `tools/check/heads.cjs out=v/h ch=4` | Every spoken line of a chapter: a head cut off by the frame, a face covered by anything at all (the frame is drawn with and without the head and compared), feet that hover or sink. `w=1024 h=768` for a tablet. Run it after touching a scene |
+| `tools/check/rest.cjs out=v/r ch=4` | The same lines, asked what holds everybody up: whoever sits beside the bench, kneels in the air or leans on nothing. Run it after moving a seat, a mark or a person |
 | `tools/check/hidden.cjs out=v/h ch=2` | The same measurement in fights: how much of the hero can be seen, twice a second |
 | `tools/check/side.cjs out=v/s who=husk what=fall` | Films a body from the side: thrown and getting up (`fall`), guard broken (`break`), or any clip by name |
 | `tools/check/ui.cjs out=v/ui` | Measures every on-screen piece at five phone sizes and lists overlaps |

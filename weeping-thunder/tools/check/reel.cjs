@@ -1,4 +1,4 @@
-// node tools/check/reel.cjs <opening.mp4> <out dir> [mode=title|begin|skip|late|broken|gone] [w=852] [h=393]
+// node tools/check/reel.cjs <opening.mp4> <out dir> [title|begin|skip|late|broken|gone] [852] [393]   (in this order, without names)
 // The opening film in the running game, with real touches: from the title, after the storm (`begin`), skipped, on a line too slow for it (`late`), with a file that is no film
 // (`broken`) or none at all (`gone`). Prints when it was shown and what lay on the screen; whatever happens, the story has to go on.
 const { chromium } = require('playwright'), fs = require('fs'); const [mp4, out, mode = 'title', w = '852', h = '393'] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });

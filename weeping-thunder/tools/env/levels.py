@@ -170,7 +170,7 @@ def l2():
             x, zz = sx * np.sin(a) * 12.9, PZ + np.cos(a) * 12.9
             with g.at(x, 1.0, zz): g.box(.13, 3.6, .13, (0, 0, 0), 'planks', RED, .015); g.beam([0, 3.4, 0], [-sx * .6, 3.55, 0], .07, tint=DARK); c = g.at(-sx * .55, 3.5, 0); c.__enter__(); chochin(g, 0, .3, .74, 0xffb070, pw=5.4, rad=11); c.__exit__()
         with g.at(sx * 20, -1.6, PZ - 8, -sx * .5): torii(g, 6, 7.4, r=.26)
-        with g.at(sx * 5.4, 1.0, PZ + 10.9, 0): bench(g, 2.2)
+        with g.at(sx * 5.4, .92, PZ + 10.9, sx * .46): bench(g, 2.2)  # turned to the stage, its seat .40 over the boards: what Kaito's pose needs (ch2, b67)
     for i in range(26):
         a, R = r.uniform(0, TAU), r.uniform(14.5, 25); x, zz = np.sin(a) * R, PZ + np.cos(a) * R
         if abs(x) < 3 and zz > PZ: continue
