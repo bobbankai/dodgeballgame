@@ -184,7 +184,7 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
   the arms do, keep the kneeling clip and lay the other over it: `st.play(who, 'kneel_both'); st.over(who, 'hold_bell')`.
 - On an upright or narrow screen `cam.narrow()` turns and widens a staged shot until the people it is about are in it, whoever
   speaks first (`cam.star`, set by `st.say`); where two do not fit side by side it also steps back, and `st.two` looks at them one behind the other. Close-ups of things are left alone.
-  `has: ['kaito', 'hina']` in a shot names who must be in it. Frame for a wide screen; check with `heads.cjs w=390 h=690` and `board.cjs w=258 h=559 cols=10 rows=4 every=9`.
+  `has: ['kaito', 'hina']` in a shot names who must be in it, and what: any object may stand in the list (the doll in his hand). Frame for a wide screen; check with `heads.cjs w=390 h=690` and `board.cjs w=258 h=559 cols=10 rows=4 every=9`.
 - A camera beside a tree or post sees the edge of its shadow as a ruled line across the field: stand off that line.
 - `Flow.watch()` restarts the part if the screen stays dark for 14 s with nothing loading, spoken or pressable.
 
@@ -200,7 +200,7 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
 - Whoever sits or lies is filmed from the height of one who kneels beside them (`cu('kagari', { h: .35 })`): from below, a collar hides the chin and a knee the rest. Two people in one picture, one near and one far,
   need one lens that goes from the one to the other: `focus: () => (g.cam.st > 2.5 ? far : near)()`.
 - A film between two people is measured from where they stand, and a player may have run off or turned round while the boss was being unpacked: `duel()` puts them back and `entrance()` turns them to each other first.
-- `cut: [[.4, () => st.hand(...)]]` in `say` cuts at that part of the line, by your own hand (the old picture is taken away first, so it must bring a new one); nobody else is shown meanwhile. Two or three short pictures say more than a long one:
+- `cut: [[.4, () => st.hand(...)]]` in `say` cuts at that part of the line, by your own hand ; one that sets no camera (only a gesture, a face) keeps the picture there is (`cam.keep()`). Nobody else is shown meanwhile, and `chat` takes such cuts too: `[id, cuts]`. Two or three short pictures say more than a long one:
   `tools/check/cuts.cjs` lists every shot that stands too long.
 - Show the thing itself: `hand`, `bell` (the bell on his sash, with `src/chars/charm.ts` it swings by itself), `st.lay` (the sheath put down on the ground), `cu.ebbL` / `ebbR` (a hand that turns to light, `ebbing` in `toon.ts`).
 - `st.glass(who)`: somebody who is only in the water. Turn the camera over (`roll: PI, roll2: PI`) and a reflection stands upright (chapter five, `e06`).
@@ -212,6 +212,7 @@ Story code is plain `async` code on game time (`g.wait`, `g.until`, `stage.*`). 
 - **Light is made for a picture, not for a place.** `light` in any shot may be a whole set-up (`Film` in `camera.ts`): `side` the lamp comes from, `key` how strong, `back` the rim behind, `up` from below, `veil` the haze over what is far, `shade` how dark the side away from the lamp, `mist`, `col`. Night and grief want little key and much back. Whoever is filmed gets the finishing of a
   film with it (`veil`, `shade`, `mist` in `pipeline.ts`: five variants of the last pass, all made behind the curtain).
 - **Manga panels**: `await st.panel(0, 2, { tint })` freezes the picture into the left half of the page, the next shot plays in the other; `st.unpanel()` lets them fly. Two or three, at the height of a scene, never in a quiet one. `st.recall('rain')` lays photographs of the past over the picture, `st.still('glad')` a single one (`STILLS` in `album.ts`, photographed by `tools/album.cjs` like the album).
+- **Does the picture show what the words say?** Read a scene with the sound off. When she says that the doll will stop the rain, one sees the doll; when he says to cut off its head, two fingers do it.
 - `st.behind(k, { at })` looks past somebody at what they see; `st.palm` shows what lies in an open hand. `slide` in a shot moves the picture on the page, for panels.
 - Umbrellas: `st.lean(who, u)` keeps one upright whatever the hand does, its canopy framing the head. One between the lens and a face steps aside until the next cut (`shades` in `game.ts`). Those that circle Shigure lie aslant in films: high behind her, and in front they sink and stand upright (`Shigure.sync`).
 - The glow of a lamp fades within a metre or so of the lens, or a lantern beside the camera whitens the picture.
@@ -231,7 +232,13 @@ Every line has a performance (`tools/anim/acting.txt`: resting pose, feelings an
 - Walks are chosen by speed (`paced`), so that no foot slides.
 - A quiet gesture that has to be exact is written, not generated: `v_<line>` in `moves.json` lays keys of one hand over the performance of that line (Kagari reaching after him, `v_d20`). While nobody speaks, small motions
   of their own (`rest`) keep people alive.
-- `tools/check/acts.cjs` measures all performances in two seconds: nobody may sink into the ground, lie down or walk off in one. The generator likes to kneel too deep: `ground()` (`solve.py`) lifts whoever does until knees and toes rest on
+- **Both hands, written down.** `"v_<line>": { "both": 1, "keys": [[t, { "R": [x, y, z], "L": ..., "look": [yaw, pitch], "s": [yaw, pitch, roll], "cR": .8 }], ...], "to": "<pose>" }` in `moves.json`: feet and seat stay as they rest, arms, trunk and head follow the keys
+  (hands are measured from the neck, x to the figure's left, z forward). `"loop": 1` makes a resting pose of its own that breathes (`offer`), and `from` / `to` tie a line to it. `pL` / `pR` is the first finger: up to .6 it points, from .8 on it and the second are a pair of scissors, shut, and at 1 open.
+  Leaving such a pose needs a `st.play` of the ordinary one, or the next line does not fit. A gesture that moves the whole body is a clip in `clips.py` named `h_<line>`; `ev.to` in it says in which pose it ends.
+- `st.carry(who, 'lunch')` holds one arm in a clip while the rest of the body acts and walks on. `st.ears('tsubaki', 1)` lays a fox's ears back.
+- Whoever looks at somebody **keeps the head still** while the body bows, sways or walks (`trunk` in `figure.ts`): the neck gives way at once, and the eyes never have to climb behind their lids to make up for it.
+- The generator was trained on people in chairs with a back. Those who sit on an edge (`"open": 1` in `poses.json`) are sat upright (`situp` in `acted.py`).
+- `tools/check/acts.cjs` measures all performances in two seconds: nobody may sink into the ground, lie down, lean back on nothing (more than 17°) or walk off in one. The generator likes to kneel too deep: `ground()` (`solve.py`) lifts whoever does until knees and toes rest on
   the floor, and `calm()` (`perform.py`) makes the way out of the resting pose and back as long as it takes to be without a jerk.
 - Whoever holds a thing with a handle has a closed hand, whatever the clip says (`grasp`), and an arm that hangs straight down with a bare sword stands a little off the coat (`clear`). In scenes (`Figure.scene`) sleeves, scarf and coat lie under the arms and never over the hands
   (`under` in `anim/springs.ts`). `fig.tremor = 1` lets the hands shake; sobbing does so by itself; `st.release()` ends it.
@@ -329,7 +336,19 @@ Python needs numpy, scipy, Pillow, trimesh, embreex, shapely, mapbox_earcut and 
 
 **What grows** (`tools/env/kit.py`): `tree()` is the everyday one with painted leaves. An old bare one is grown by `cherry()`: a trunk in folds (`limb`), limbs that go wide before they go up (`grown`), three more orders of twigs,
 posts under the heavy limbs (`crutch`), a straw rope (`girdle`). It gives back where it would flower; the place keeps those points (`extra=dict(bloom=...)`), and `Place.bloom(u)` opens painted bunches on them, from the trunk outwards
-(`blossoms` in `paint.ts`). What drifts in the air is cut from corners, a shape for each kind (`flake` in `weather.ts`): a picture with holes would cost a phone more.
+(`blossoms` in `paint.ts`). A place with `petals` has no tree and lets them rise from the water. `fx.bloom` strews a handful from two open hands, in the colours of the light that is there. What drifts in the air is cut from corners, a shape for each kind (`flake` in `weather.ts`): a picture with holes would cost a phone more.
+
+**Hand-made things** (`tools/env/kit*.py`). What people have made shows who they were. `pen()` draws with a child's brush on any surface, `doll()` hangs a paper-and-cloth doll with a face, `washi()` is paper with a lamp behind it, `andon()` the lamp the two children painted, `waiting()` the window where they
+wait up (`machiya(wait=z)`), `lived_in()` (`kit3.py`) the room of the house: three cushions and four pairs of eyes on the wall. A castle wall (`ruin`) is `fitted()`, every stone cut to its neighbours, with a piece of its white wall (`dobei`) and `ivy`. Coats of paint lie at least 1.2 mm apart: a place stores its corners in half millimetres.
+All kits draw from one stream of random numbers: give a new thing a generator of its own (`back = own(g, key, draws=n)` … `back()`), or everything built after it moves.
+
+**Small things people hold** (`src/chars/props.ts`): `rainDoll(cu, sad, cord, big)` hangs from the finger tips (`userData.hang`), `lunch`, `pillow`, `cat` (`perch`: it sits on something), `flood` the water in a dream. A new one is written with `Shape` and wears the shader of the figures. Take a thing out of a hand with
+`delete figure.held.R`, never with `null`. Letters are paper with real folds and a hand of their own for each writer (`LETTERS` in `story/kit.ts`). A photograph that no scene shows is posed for: `tools/album/<name>.ts` exports `pose(c)`, and `tools/album.cjs only=<name>` takes it.
+
+**Sounds** (`tools/audio/sfx.py`) all come from one stream of noise. A new one goes into `late()`, which gives the stream back as it was, so that nothing else changes by a single bit.
+
+**Faces, drawn** (`tools/chars/paint.py`, `facemap.py`): brows are strokes that swell and end in a hair, teeth are one bright shape with a line under it, the whites are shaded under the lid. The map that says where light ends on a face has no islands: hollows are filled up to their rim. Of sun and lamp the stronger one
+draws the shadow on a face, never both.
 
 **How loud** (`src/audio/audio.ts`): while somebody speaks, everything else steps back (`room`, `bedG`), most in the rain, and comes back half a second after the last word. A voice stands 9 to 13 dB above the rest; measure that after a change. Shouts
 have several takes (`k_light1`, `k_light2`): `voice('k_light')` takes one that was not the last.
@@ -359,7 +378,7 @@ of rows and columns with its own colours, creases and holes. Parts that move are
 
 **Tailoring** (`tools/chars/outfit.py`): a `Tailor` cuts garments from cross-sections of the body under them, so nothing
 needs to be fitted by hand. Collars, lapels, plackets and shoulder boards are pieces of their own. Skin that is always
-covered is removed, so it cannot poke through. `dye.py` paints cloth as folds first and colour second, and its relief is
+covered is removed, so it cannot poke through. `sleeves(bend=)` gives a wide sleeve room in the crook of the arm, `bobbles()` ties a child's hair. `dye.py` paints cloth as folds first and colour second, and its relief is
 what the game's light moves over. Check a new costume close up, from behind and in a deep lunge.
 
 Paint and relief sheets come in `hi` and `lo`. Relief is JPEG at 4:4:4, because WebP halves the colour resolution, which is
