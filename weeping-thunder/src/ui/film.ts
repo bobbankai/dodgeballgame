@@ -12,7 +12,7 @@ export class Film {
   /** Shows it from the first picture to the last, or until `over()`. It is given `patience` seconds to arrive. Says whether it was seen. */
   async show(over: () => boolean, patience = 5): Promise<boolean> {
     const g = this.g, v = this.v, ep = g.epoch, gone = () => over() || ep !== g.epoch; if (this.on) return false; let has: boolean | null = null, song: Song | null = null as Song | null; void this.ready().then(k => { has = k; }); void g.audio.reel?.('opening').then(s => { song = s; });
-    await g.until(() => has !== null || gone(), patience); if (!has || gone()) return false; this.on = true; let far = -1, still = 0, seen = false, end = false; const g0 = g.asleep;
+    g.loads++; /* the sign that something is on its way */ try { await g.until(() => has !== null || gone(), patience); } finally { g.loads--; } if (!this.url || gone()) return false; /* (turned at the last moment, and only the other one is here? Then that one) */ this.on = true; let far = -1, still = 0, seen = false, end = false; const g0 = g.asleep;
     const step = (_: number, r: number) => {
       const t = v.currentTime; if (document.hidden) { still = 0; return; } if (v.ended || seen && v.duration - t < .03) { end = true; return; } if (v.paused && still > .3) void v.play().catch(() => 0);
       if (t > far + .001) { far = t; still = 0; if (t > .01) { if (!seen) { seen = true; v.classList.add('on'); } song?.to(t); } } else if ((still += r) > .35) { song?.hush(); if (still > (seen ? 5 : 3.5)) end = true; /* it hangs: enough */ }
