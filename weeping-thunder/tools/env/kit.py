@@ -259,15 +259,18 @@ def roof(g, w, d, y, H=1.6, over=.65, eave=.7, sag=.30, lift=.10, tint=SLATE, ri
     return S
 
 
-def washi(g, w, h, z, tint, lit, nx, ny, draws=4, both=False):
-    """Paper with a lamp somewhere behind it: nearly white where the lamp stands, sinking into amber toward the edges, darkest in the corners."""
-    back = own(g, w, h, draws=draws); r = g.r; lit = lit * r.uniform(.78, 1.); cx, cy = r.uniform(-.24, .24) * w, r.uniform(.42, .66) * h; X, Y = np.meshgrid(np.linspace(-w / 2, w / 2, nx + 1), np.linspace(h, 0, ny + 1)); k = np.exp(-1.25 * (((X - cx) / (w * .60)) ** 2 + ((Y - cy) / (h * .58)) ** 2)) * (1 - .22 * (np.abs(X) / (w / 2)) ** 6) * (1 - .22 * (np.abs(Y / h - .5) * 2) ** 6)
-    g.grid(np.stack([X, Y, 0 * X + z], -1), None, 'cloth', (rgb(tint) * (np.array([1., .74, .46]) * (1 - k[..., None]) + np.array([1., 1.02, 1.08]) * k[..., None])).reshape(-1, 3).clip(0, 1), glow=(lit * (.52 + .48 * k)).ravel(), vary=.03, two=False)
+def washi(g, w, h, z, tint, lit, nx, ny, draws=4, both=False, at=None):
+    """Paper with a lamp somewhere behind it: nearly white where the lamp stands, sinking into amber toward the edges, darkest in the corners.
+    `at` = (x, y, reach, rest): a room with only one small light in it, and how much is left of it at the far end."""
+    if at: nx, ny = 14, 9
+    back = own(g, w, h, draws=draws); r = g.r; lit = lit * r.uniform(.78, 1.); cx, cy = r.uniform(-.24, .24) * w, r.uniform(.42, .66) * h; X, Y = np.meshgrid(np.linspace(-w / 2, w / 2, nx + 1), np.linspace(h, 0, ny + 1)); k = np.exp(-1.25 * (((X - cx) / (w * .60)) ** 2 + ((Y - cy) / (h * .58)) ** 2)) * (1 - .22 * (np.abs(X) / (w / 2)) ** 6) * (1 - .22 * (np.abs(Y / h - .5) * 2) ** 6); rest = .52
+    if at: k = np.exp(-(((X - at[0]) / at[2]) ** 2 + ((Y - at[1]) / at[2]) ** 2)); rest = at[3]
+    g.grid(np.stack([X, Y, 0 * X + z], -1), None, 'cloth', (rgb(tint) * (np.array([1., .74, .46]) * (1 - k[..., None]) + np.array([1., 1.02, 1.08]) * k[..., None])).reshape(-1, 3).clip(0, 1), glow=(lit * (rest + (1 - rest) * k)).ravel(), vary=.03, two=False)
     if both: g.grid(np.stack([X, Y, 0 * X + z - .015], -1), None, 'cloth', rgb(0xf0dcb4), glow=(lit * .55 * (.6 + .4 * k)).ravel(), vary=.03, flip=True)
     back()
-def shoji(g, w, h, lit=.8, tint=0xffd9a0, nx=3, ny=5, d=.035, frame=DARK, dark=0x2a2c3a, both=False):
+def shoji(g, w, h, lit=.8, tint=0xffd9a0, nx=3, ny=5, d=.035, frame=DARK, dark=0x2a2c3a, both=False, at=None):
     """Paper screen; lit from behind when someone is home."""
-    if lit: washi(g, w, h, .008, tint, lit, nx, ny, both=both)
+    if lit: washi(g, w, h, .008, tint, lit, nx, ny, both=both, at=at)
     else: g.r.uniform(); g.box(w, h, .015, (0, 0, 0), 'plaster', dark, .002, seg=.5, vary=.1)
     for i in range(nx + 1): g.box(.026 if 0 < i < nx else .05, h, d, (-w / 2 + w * i / nx, 0, .012), 'beam', frame, .002, seg=9)
     for j in range(ny + 1): g.box(w, .022 if 0 < j < ny else .05, d * .9, (0, (h - .03) * j / ny, .012), 'beam', frame, .002, seg=9)
@@ -277,8 +280,8 @@ def lattice(g, w, h, gap=.085, tint=DARK, lit=.7, col=0xffc888):
     for y in (0, h * .5, h - .05): g.box(w, .05, .055, (0, y, 0), 'beam', tint, .006, seg=9)
 
 
-def machiya(g, w=6., d=6., floors=2, tint=WOOD, plaster=PLASTER, roof_t=SLATE, lit=.8, sign=None, cloth=0x2c3f78, core=True, h1=2.6, h2=2.1, lamps=True, back=True, seed=None):
-    """A merchant's house: lattice and paper below, plaster above, tiled eaves over the street. Front +z."""
+def machiya(g, w=6., d=6., floors=2, tint=WOOD, plaster=PLASTER, roof_t=SLATE, lit=.8, sign=None, cloth=0x2c3f78, core=True, h1=2.6, h2=2.1, lamps=True, back=True, seed=None, wait=None):
+    """A merchant's house: lattice and paper below, plaster above, tiled eaves over the street. Front +z. `wait`: the z (in the world) of the one window where somebody waits up."""
     r = g.r; g.box(w + .2, .5, d + .2, (0, -.2, 0), 'masonry', 0x7c7f88, .03); n = max(2, round(w / 1.9)); s = w / n; zf = d / 2; H = .3 + h1 + (h2 if floors > 1 else 0)
     if core: g.box(w - .16, H - .1, d - .16, (0, .1, 0), 'plaster', rgb(plaster) * .85, .01, seg=1.2)
     for z in ((zf, -zf) if back else (zf,)):
@@ -294,7 +297,7 @@ def machiya(g, w=6., d=6., floors=2, tint=WOOD, plaster=PLASTER, roof_t=SLATE, l
         with g.at(x, .46, zf - .02):
             if i == door: shoji(g, b, h1 - .42, lit * .9, nx=4, ny=6); 
             elif r.uniform() < .62: lattice(g, b, h1 - .9, lit=lit * r.choice([1, 1, .0]) * .8); g.box(b, .1, .1, (0, h1 - .88, 0), 'beam', DARK, .01)
-            else: g.box(b, .8, .05, (0, 0, .0), 'planks', rgb(tint) * r.uniform(.7, 1), .01); [None for _ in [0]]; g_ = g.at(0, .84, 0); g_.__enter__(); shoji(g, b, h1 - 1.3, lit * r.choice([1, 0]), ny=3); g_.__exit__()
+            else: g.box(b, .8, .05, (0, 0, .0), 'planks', rgb(tint) * r.uniform(.7, 1), .01); [None for _ in [0]]; g_ = g.at(0, .84, 0); g_.__enter__(); one = wait is not None and abs(g.world([0, 0, 0])[2] - wait) < .2; shoji(g, b, h1 - 1.3, lit * r.choice([1, 0]), ny=3, at=(-.62, .20, .62, .24) if one else None); waiting(g, b, h1 - 1.3) if one else None; g_.__exit__()
         if i == door and cloth:
             with g.at(x, .3 + h1 - .2, zf + .12): noren(g, b, .75, cloth)
         if floors > 1:
@@ -460,6 +463,22 @@ def own(g, *key, draws=0):
     old = g.r; w = np.concatenate([np.ravel(g.world([0, 0, 0])), key]); g.r = np.random.default_rng([int(abs(v) * 1000) % 2 ** 31 for v in w])
     def back(): g.r = old; [old.uniform() for _ in range(draws)]
     return back
+def andon(g):
+    """A small standing lamp, and on its paper what two children painted, so that somebody would know the house by it."""
+    from kit3 import person
+    w, h, wood = .20, .29, 0x3a241c; g.box(w + .05, .022, w + .05, (0, 0, 0), 'planks', wood, .004); X, Y = np.meshgrid(np.linspace(-w / 2, w / 2, 5), np.linspace(h, 0, 6)); k = np.exp(-((X / .075) ** 2 + ((Y - .105) / .115) ** 2))
+    for i in range(4):
+        with g.at(0, .022, 0, i * np.pi / 2): g.grid(np.stack([X, Y, 0 * X + w / 2 - .004], -1), None, 'cloth', (rgb(0xffcf92) * (1 - k[..., None]) + rgb(0xfff4da) * k[..., None]).reshape(-1, 3), glow=(.62 + .50 * k).ravel(), vary=.02, two=False); g.box(.015, h, .015, (w / 2, 0, w / 2), 'beam', wood, .001, seg=9); g.box(w, .013, .013, (0, h - .013, w / 2), 'beam', wood, .001, seg=9); g.box(w, .010, .011, (0, 0, w / 2), 'beam', wood, .001, seg=9)
+    g.grid(np.stack([X, 0 * X + .022 + h * .90, (Y / h - .5) * w], -1), None, 'cloth', 0xffe2b0, glow=1., vary=.02, flip=True); a = np.linspace(0, np.pi, 11); g.tube(np.column_stack([np.cos(a) * w * .5, .022 + h + np.sin(a) * .085, 0 * a]), .0052, 6, 'beam', wood, 1)
+    with g.at(0, .022, 0):
+        fill, line, dot = pen(g, lambda x, y: [x, y, w / 2 - .004]); b = .030; line([(-.082, b), (-.02, b - .004), (.05, b), (.082, b - .003)], .0055, 0x3a2430, .3); person(fill, line, dot, -.033, b, 1.12, 0x3f62b0, 0x27305c, arm=(.002, b + .046)); person(fill, line, dot, .034, b, .88, 0xe0a020, 0x6a4030, True); line([(.002, b + .036), (.002, b + .128)], .0050, 0x4a3028, .1, 4); u = np.linspace(0, np.pi, 13); fill(np.column_stack([.002 + np.cos(u) * .078, b + .112 + np.sin(u) * .052]), 0xd2301f, 5, .42); [line([(.002, b + .162), (.002 + s * .031, b + .144), (.002 + s * .046, b + .114)], .0036, 0xffe9c8, .3, 6) for s in (-1, 1)]
+    lamp(g, 0, .20, .30, 0xffb060, 1.7, 3.4)
+def waiting(g, w, h):
+    """The sill of the window where two children wait up: their lamp, and a doll that has been asked to stop the rain."""
+    back = own(g, w, h); g.box(w + .10, .045, .27, (0, -.050, .115), 'planks', 0x5a3a2a, .010, seg=6); [g.beam([x, -.05, .20], [x, -.21, .01], .040, tint=DARK) for x in (-w * .42, w * .42)]
+    with g.at(-.62, -.005, .115, .22): andon(g)
+    with g.at(.66, h + .13, .10): g.tube([[0, 0, 0], [0, -.33, 0]], .0032, 4, 'ceramic', 0xc9b9a0, 1); doll(g, -.33, 'brave', .95, -.25)
+    back()
 def pen(g, on, layer='plaster', sway=0., lift=.0012):
     """A child's brush on any surface: on(x, y) is the point of the surface. Gives fill(points), line(points, width) and dot(x, y, a, b); `z` is how many coats lie underneath (a place keeps its corners to about half a millimetre, so coats are a good millimetre apart)."""
     def out(x, y, z): p, q, r = (np.array(on(a, b), float) for a, b in ((x, y), (x + 1e-3, y), (x, y + 1e-3))); return p + nrm(np.cross(q - p, r - p)) * (lift * z)
@@ -477,7 +496,7 @@ def doll(g, y=0., kind=None, k=1., yaw=0.):
         # one sheet from the crown over the ball, in at the neck, and out into folds; its four corners hang lower than the rest
         pr = np.array([(.002, -.2205, 0), (.022, -.2230, .02), (.042, -.2330, .01), (.057, -.2490, 0), (.0655, -.2690, 0), (.0675, -.2890, 0), (.0630, -.3090, .01), (.0505, -.3270, .03), (.0330, -.3410, .07), (.0215, -.3520, .10), (.0290, -.3630, .13), (.0430, -.3880, .16), (.0570, -.4240, .17), (.0720, -.4650, .17), (.0880, -.5060, .17), (.1010, -.5380, .16)]); n = 27; th = np.linspace(0, TAU, n + 1); a0, a1 = r.uniform(0, TAU, 2); L = np.clip((-pr[:, 1] - .352) / .186, 0, 1)[:, None]
         f = np.cos(th * 7 + a0 + .5 * np.sin(th * 2 + a1)); R = pr[:, :1] * (1 + pr[:, 2:] * f); X = [np.sin(th) * R, pr[:, 1:2] - .030 * L ** 2 * (.5 + .5 * np.cos(th * 4 + a1)) + .010 * L * f, np.cos(th) * R]; V = np.stack(X, -1)
-        c = rgb(0xf3ecdc) * (.80 + .20 * np.clip(.5 + .5 * f, 0, 1))[None, :, None] ** (2.2 * L[..., None]) * (1 - .16 * L[..., None] ** 3 * np.array([.5, .8, 1.])); c = np.broadcast_to(c, V.shape); sw = np.repeat(.28 + .25 * L[:, 0], n + 1); g.grid(V, None, 'cloth', c.reshape(-1, 3), sway=sw, glow=.045, vary=.02)
+        c = rgb(0xf3ecdc) * (.80 + .20 * np.clip(.5 + .5 * f, 0, 1))[None, :, None] ** (2.2 * L[..., None]) * (1 - .16 * L[..., None] ** 3 * np.array([.5, .8, 1.])); c = np.broadcast_to(c, V.shape); sw = np.repeat(.28 + .25 * L[:, 0], n + 1); g.grid(V, None, 'cloth', c.reshape(-1, 3), sway=sw, glow=.06, vary=.02)
         q = slice(9, None); g.grid(V[q] * [.97, 1, .97] - [0, .002, 0], None, 'cloth', (c[q] * [.46, .42, .50]).reshape(-1, 3), sway=sw.reshape(V.shape[:2])[q].ravel(), flip=True, vary=.02)  # what is seen from below
         red = 0xb4261f; g.lathe([(.020, -.3455), (.0265, -.3490), (.0270, -.3545), (.0200, -.3580)], n=10, layer='ceramic', tint=red, sway=.30)
         for s in (-1, 1): g.tube([[0, -.352, .025], [s * .014, -.341, .034], [s * .030, -.349, .033], [s * .016, -.358, .031], [0, -.352, .026]], .0024, 4, 'ceramic', red, 2, sway=.32); g.tube([[0, -.353, .027], [s * .009, -.372, .036], [s * (.013 + r.uniform(0, .008)), -.398 - r.uniform(0, .012), .049]], .0022, 4, 'ceramic', red, 2, sway=[.32, .36, .42])

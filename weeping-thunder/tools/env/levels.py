@@ -43,7 +43,7 @@ def l1():
         z = -56 - (side > 0) * 1.2
         while z > -91:
             w = r.uniform(5.2, 7.4); d_ = 6.; 
-            with g.at(side * (5.1 + d_ / 2 + r.uniform(-.15, .25)), -.12, z - w / 2, -side * np.pi / 2): machiya(g, w, d_, 2 if r.uniform() < .72 else 1, rgb(WOOD) * r.uniform(.75, 1.1), lit=1. if r.uniform() < .8 else 0, cloth=cloths[k % 5], back=False, roof_t=[0x4b5262, 0x444c58, 0x56504e][k % 3], h2=r.uniform(1.9, 2.4)); k += 1
+            with g.at(side * (5.1 + d_ / 2 + r.uniform(-.15, .25)), -.12, z - w / 2, -side * np.pi / 2): machiya(g, w, d_, 2 if r.uniform() < .72 else 1, rgb(WOOD) * r.uniform(.75, 1.1), lit=1. if r.uniform() < .8 else 0, cloth=cloths[k % 5], back=False, roof_t=[0x4b5262, 0x444c58, 0x56504e][k % 3], h2=r.uniform(1.9, 2.4), wait=-64.68 if side < 0 else None); k += 1
             z -= w + r.uniform(.5, 1.5)
     for i, zz in enumerate(np.arange(-58, -92, -6.4)): rope_lights(g, (-4.7, 4.3 + .3 * (i % 2), zz), (4.7, 4.5 - .3 * (i % 2), zz - r.uniform(-1.5, 1.5)), 5, .30, [0xff9a58, 0xff8248, 0xffb070][i % 3], r=.19, pw=3.0)
     for i in range(26):
@@ -426,7 +426,7 @@ def l6():
     with g.at(0, G(0, 11.6), 11.6): g.box(.16, 2.5, .16, (-1.2, 0, 0), 'beam', DARK, .015); g.box(.16, 2.5, .16, (1.2, 0, 0), 'beam', DARK, .015); c = g.at(0, 0, 0); c.__enter__(); roof(g, 2.6, .6, 2.4, .42, .3, .5, .1, .04, 0x4a5262, .27, rafters=False); c.__exit__()
     tx, tz = -9., 6.5
     with g.at(tx, G(tx, tz) - .1, tz): tree(g, 9.5, 'broad', 0x2f6b34, 0xa0cc58, trunk=0x5b4638, blobs=16, spread=1.45, dens=1.1)
-    for i in range(7): a = i * .9; x, z = tx + np.sin(a) * 2.6, tz + np.cos(a) * 2.6; c = g.at(x, G(x, z) + 2.9 + .3 * np.sin(i * 2.1), z); c.__enter__(); g.tube([[0, 1.6, 0], [0, -.02, 0]], .008, 4, 'thatch', ROPE, 1); doll(g, 0, ('smile', 'sad', 'brave', 'smile', 'sleep', 'smile', 'sad')[i], (1.1, .95, 1.05, 1.15, 1., .9, 1.1)[i], a); c.__exit__()
+    for i in range(7): a = i * .9; x, z = tx + np.sin(a) * 2.6, tz + np.cos(a) * 2.6; c = g.at(x, G(x, z) + 2.9 + .3 * np.sin(i * 2.1), z); c.__enter__(); g.tube([[0, 1.6, 0], [0, -.02, 0]], .008, 4, 'thatch', ROPE, 1); doll(g, 0, ('smile', 'sad', 'brave', 'smile', 'sleep', 'smile', 'sad')[i], (1.1, .95, 1.05, 1.15, 1., .9, 1.1)[i], a if i != 1 else -.45); c.__exit__()  # the one that looks back at the house's gate has cried
     with g.at(6.8, G(6.8, 6), 6.4, -.9): bench(g, 2.0)
     for i in range(4): c = g.at(-3.6 + i * 2.4, G(0, 4) + 2.05, 3.05); c.__enter__(); back = own(g, i); g.mode('over').__enter__(); g.tube([[0, .56, 0], [0, 0, 0]], .0032, 4, 'ceramic', 0xc9b9a0, 1); g.group = 'solid'; back(); doll(g, 0, ('smile', 'brave', 'smile', 'sleep')[i], (1.2, 1.02, .84, 1.08)[i], (.2, .1, -.1, -.2)[i]); c.__exit__()  # one for each of them: hers is the small one
     for x, z in [(-6.4, 3.2), (6.2, 3), (-6.6, -1.4), (6.4, -1.8), (-3.4, 10.4), (3.6, 10.2), (8.4, 9.4), (-5.6, 9.8), (11, 12.4), (-12, 12)]:
