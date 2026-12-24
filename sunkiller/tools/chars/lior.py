@@ -109,7 +109,7 @@ def pouch(ang, yy, s=(0.075, 0.075, 0.036), tilt=0):
 pouch(-1.9, yb - 0.055); pouch(-2.45, yb - 0.05, (0.062, 0.085, 0.034), 4); pouch(2.6, yb - 0.02, (0.07, 0.06, 0.034), -5)
 # boots: a fitted leather upper from the welt to the shaft, a cuff, straps with buckles
 for s, sg in (('L', 1), ('R', -1)):
-    k = sk.p('lowerLeg' + s); f = sk.p('foot' + s); at = lambda yy: k + (f - k) * ((k[1] - yy) / (k[1] - f[1])); side = lambda p: Part('t', p.V, p.F[(p.V[p.F][:, :, 0] * sg > 0).all(1)], p.UV, p.J, p.W)
+    k = sk.p('lowerLeg' + s); f = sk.p('foot' + s); at = lambda yy: k + (f - k) * ((k[1] - yy) / (k[1] - f[1])); mine = lambda p: (p.W * np.isin(p.J, [sk.i(n + s) for n in ('upperLeg', 'lowerLeg', 'foot', 'toes')])).sum(1) > 0.6; side = lambda p: Part('t', p.V, p.F[mine(p)[p.F].all(1)], p.UV, p.J, p.W).compact()
     one = Surface([side(shaft)]); low = Surface([side(shaft), side(shoes)]); ys = np.array([0.036, 0.041, 0.047, 0.053, 0.059, 0.065, 0.071, 0.077, 0.083, 0.090, 0.098, 0.108, 0.124, 0.144, 0.166, 0.190])
     cs = [[f[0], yy, f[2] + 0.034 * sstep(0.12, 0.03, yy)] for yy in ys]; V, F, U = shell(low, cs, (0, 1, 0), (0, 0, 1), np.interp(ys, [0.036, 0.046, 0.10, 0.19], [0.002, 0.007, 0.008, 0.0035]), 36, 0.3, 1, 2); up = add('upper', V, F, np.stack([0.29 + 0.42 * U[:, 0], 0.26 + 0.4 * U[:, 1]], 1), LEA, 0.4, sf=low); up.fix_winding()
     c = at(kn[1] - 0.060); add('cuff', *band(one, c, (0, 1, 0), (0, 0, 1), 0.050, 0.011, lift=0.001, n=24, rmax=0.16), LEA, 0.3, sf=one)

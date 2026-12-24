@@ -70,11 +70,11 @@ export class Stage {
     s.target.position.copy(f).addScaledVector(x, Math.round(a / tx) * tx - a).addScaledVector(y, Math.round(b / tx) * tx - b); s.position.copy(s.target.position).addScaledVector(d, 80); s.updateMatrixWorld(); s.target.updateMatrixWorld();
   }
   render(out: THREE.RenderTarget | null = null) { this.fitSun(); this.cam.updateMatrixWorld(); this.lights.update(this.cam.getWorldPosition(d2), this.focus, this.time); this.post.render(this.r, this.scene, this.cam, out); }
-  /** one finished frame as a PNG data url (software rendering cannot screenshot a WebGPU canvas) */
-  async grab() {
+  /** one finished frame copied to a 2D canvas (software rendering cannot screenshot a WebGPU canvas) */
+  async grabCanvas() {
     const { w, h } = this; if (!this.grabT) { this.grabT = new THREE.RenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false }); } this.grabT.setSize(w, h); this.render(this.grabT);
-    const px: any = await this.r.readRenderTargetPixelsAsync(this.grabT, 0, 0, w, h), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!, im = g.createImageData(w, h), st = px.length / h; for (let y = 0; y < h; y++) im.data.set(px.subarray(y * st, y * st + w * 4), y * w * 4); for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255; g.putImageData(im, 0, 0);
-    if (this.gl) { const f = document.createElement('canvas'); f.width = w; f.height = h; const k = f.getContext('2d')!; k.translate(0, h); k.scale(1, -1); k.drawImage(c, 0, 0); return f.toDataURL('image/png'); } return c.toDataURL('image/png');
+    const px: any = await this.r.readRenderTargetPixelsAsync(this.grabT, 0, 0, w, h), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!, im = g.createImageData(w, h), st = px.length / h; for (let y = 0; y < h; y++) im.data.set(px.subarray(y * st, y * st + w * 4), (this.gl ? h - 1 - y : y) * w * 4); for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255; g.putImageData(im, 0, 0); return c;
   }
+  async grab() { return (await this.grabCanvas()).toDataURL('image/png'); }
 }
 export { SKY, SKYB, burn, look, resetLook, writeSky };
