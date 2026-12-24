@@ -394,6 +394,7 @@ and one browser cannot hold two WebGPU games).
 |---|---|
 | `tools/story.cjs <out> <chapter> <beat>` | Plays the story itself and photographs every line. **The beat is a number from 0.** `every=16` adds fight pictures, `god=1`, `stop=2.path`, `again=30` repeats, `probe=file.js` runs a watcher, `phone=1` leaves only what an iPhone 14 Pro has (`gl=1` for WebGL) |
 | `tools/check/monkey.cjs ch=1 seed=7` | Plays at random, pausing, skipping, leaving and restarting at bad moments; reports errors, hangs, dark screens, a picture with no place in it, leftovers |
+| `tools/check/leave.cjs ch=1 beat=6 line=ma10 t=2 do=leave` | Skips (`skip`), leaves for the title or starts again (`again`) at exactly that moment of a line, or of a fight (`what=clash`, `finish`, `last`), and says what is left lying about |
 | `tools/check/slow.cjs url= mbit=1` | The start of the story from a built copy on a phone's bad connection, with real taps: what is on the screen second by second (`save=2,0` continues there, `early=1` presses Enter too soon) |
 | `tools/check/view.cjs out=v/a scenes=street,stage` | Photographs places as a phone shows them, with brightness numbers |
 | `tools/check/line.cjs out=v/a ch=3 beat=6 ids=c60` | Photographs chosen story lines. `around=mio` shows a face from sixteen sides, to pick an angle |
