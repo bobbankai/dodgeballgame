@@ -44,7 +44,8 @@ const F: Record<string, { c: number[][]; s: number; th: number[] }> = {
 };
 export const fingerPreset = (name: string) => F[name] ?? F.relax;
 const NF = 16; // 12 curls, spread, 3 thumb
-const fvec = (n: string) => { const f = fingerPreset(n); return [...f.c.flat(), f.s, ...f.th]; };
+const fvec = (n: string) => { const f = fingerPreset(n); return [...f.c.flat(), f.s, ...f.th]; }; const fmem = new Map<string, number[]>();
+/** a preset as numbers for setFingers */ export const fingersOf = (n: string) => fmem.get(n) ?? (fmem.set(n, fvec(n)), fmem.get(n)!);
 
 const e0 = new THREE.Euler(0, 0, 0, 'YXZ'), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3(), mid = new THREE.Vector3();
 /** pitch forward, yaw left, roll left (degrees) */

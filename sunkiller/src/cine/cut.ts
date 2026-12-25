@@ -29,6 +29,7 @@ export class Cut {
   constructor(public stage: Stage, public fx: Fx, public snd: Voice | null = null) {}
   /** where the scene is set: position and yaw in degrees */ place(p: THREE.Vector3, yaw = 0) { this.anchor.position.copy(p); this.anchor.rotation.set(0, rad(yaw), 0); this.anchor.updateMatrixWorld(true); return this; }
   /** a point in the scene's own space */ w(x: number, y: number, z: number, out = v()) { return out.set(x, y, z).applyMatrix4(this.anchor.matrixWorld); }
+  /** so far to the left, up and ahead, in metres */ o(x: number, y: number, z: number) { return v().set(x, y, z).applyQuaternion(this.anchor.quaternion); }
   /** a direction in the scene's own space */ d(x: number, y: number, z: number) { return v().set(x, y, z).transformDirection(this.anchor.matrixWorld); }
   put(a: Actor, x: number, y: number, z: number, yaw = 0) { this.w(x, y, z, a.root.position); a.root.rotation.set(0, this.anchor.rotation.y + rad(yaw), 0); this.actors.add(a); a.root.updateMatrixWorld(true); return a; }
 

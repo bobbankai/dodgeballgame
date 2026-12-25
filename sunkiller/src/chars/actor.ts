@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { CelMaterial, Glow, OutlineMaterial } from '../render/cel';
 import { B, BONES, Body, Fk, NB, type Side } from '../anim/rig';
 import { Animator, Loco, type PlayOpts } from '../anim/animator';
-import { bakeMove, handRot, type Move } from '../anim/pose';
+import { bakeMove, handRot, setFingers, fingersOf, type Move } from '../anim/pose';
 import { LIB, type Clip } from '../anim/clip';
 import { Cloth, Springs } from '../anim/dynamics';
 import { Face, type Emotion } from '../anim/face';
@@ -13,7 +13,7 @@ import type { Glb } from '../core/assets';
 import { clamp, damp, rad } from '../core/math';
 
 export interface ActorOpts { name: string; glow?: Glow; walk?: boolean; outline?: number; scale?: number; mats?: Partial<Record<'body' | 'face' | 'hair', any>>; shadow?: boolean }
-export interface HandGoal { pos: THREE.Vector3; rot?: THREE.Quaternion; w: number; /** world space */ world?: boolean; pole?: THREE.Vector3 }
+export interface HandGoal { pos: THREE.Vector3; rot?: THREE.Quaternion; w: number; /** world space */ world?: boolean; pole?: THREE.Vector3; /** a finger preset to close round it with */ fingers?: string }
 const v = () => new THREE.Vector3(), V0 = v(), V1 = v(), V2 = v(), V3 = v(), F = new THREE.Vector3(0, 0, 1), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m0 = new THREE.Matrix4();
 const cache = new WeakMap<Move, Map<string, Clip>>();
 
@@ -62,7 +62,7 @@ export class Actor {
     // feet stay where they are put, and fit the ground
     this.root.updateMatrixWorld(); this.feet.update(dt, P, fk, this.root.matrixWorld, this.ground);
     // hands that hold something
-    for (const s of ['L', 'R'] as Side[]) { const h = this.hands[s]; if (!h || h.w < 0.005) continue; V0.copy(h.pos); if (h.rot) q1.copy(h.rot); if (h.world) { m0.copy(this.root.matrixWorld).invert(); V0.applyMatrix4(m0); if (h.rot) q1.premultiply(this.root.getWorldQuaternion(q2).invert()); } fk.pos('hand' + s, V1); fk.rot('hand' + s, q2); const g = s === 'L' ? 1 : -1; V1.lerp(V0, h.w); if (h.rot) q2.slerp(q1, h.w); V2.copy(h.pole ?? V2.set(0.45 * g, -1, -0.6)); fk.rot('upperChest', q0); V2.applyQuaternion(q0); fk.moveArm(P, s, V1, q2, V2, h.w * (h.pole ? 1 : 0.55)); fk.run(P, B['thumb1' + s], B['little3' + s] + 1); }
+    for (const s of ['L', 'R'] as Side[]) { const h = this.hands[s]; if (!h || h.w < 0.005) continue; V0.copy(h.pos); if (h.rot) q1.copy(h.rot); if (h.world) { m0.copy(this.root.matrixWorld).invert(); V0.applyMatrix4(m0); if (h.rot) q1.premultiply(this.root.getWorldQuaternion(q2).invert()); } fk.pos('hand' + s, V1); fk.rot('hand' + s, q2); const g = s === 'L' ? 1 : -1; V1.lerp(V0, h.w); if (h.rot) q2.slerp(q1, h.w); V2.copy(h.pole ?? V2.set(0.45 * g, -1, -0.6)); fk.rot('upperChest', q0); V2.applyQuaternion(q0); fk.moveArm(P, s, V1, q2, V2, h.w * (h.pole ? 1 : 0.55)); if (h.fingers && h.w > 0.35) setFingers(P, s, fingersOf(h.fingers)); fk.run(P, B['thumb1' + s], B['little3' + s] + 1); }
     for (let i = 0; i < NB; i++) this.bones[i].quaternion.fromArray(q as any, i * 4); this.bones[0].position.copy(P.p); if (this.bones[0].parent && (this.bones[0].parent as any).isBone) this.bones[0].position.sub(this.bones[0].parent.position); this.root.updateMatrixWorld(true);
     if (!this.freeze) { this.hair?.update(dt, t); for (const c of this.cloths) c.update(dt, t); } if (this.face) { this.face.gaze.set(gx, gy); this.face.update(dt, t); }
   }
