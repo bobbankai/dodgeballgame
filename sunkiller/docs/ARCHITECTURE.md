@@ -38,3 +38,7 @@ The bar for every movement in the game, human or not:
 4. **Overlap.** Hips lead, then chest, head, arms, hands, cloth. Nothing starts or stops all at once.
 5. **Anticipation, action, overshoot, settle.** The bigger the hit, the longer the stillness before it. Arcs, not lines.
 6. **Weight.** Big things are slow to start and slow to stop, and the ground answers.
+
+
+### Blending: never set `premultipliedAlpha`
+Three multiplies a node material's colour by its alpha when that flag is on, even with custom blend factors, so an additive effect that writes alpha 0 comes out black. Effects here write colour that is already weighted and choose their own factors (`CustomBlending`, One / One or One / OneMinusSrcAlpha); leave the flag off.

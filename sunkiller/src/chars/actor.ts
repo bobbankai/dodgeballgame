@@ -1,7 +1,9 @@
 // A character on stage: model, materials, ink line, animation, face, hair and cloth, with a simple surface for
 // cutscenes and gameplay: place it, play something, tell it where to look, give its hands something to hold.
 import * as THREE from 'three/webgpu';
-import { CelMaterial, Glow, OutlineMaterial } from '../render/cel';
+import { CelMaterial, Glow, OutlineMaterial, before } from '../render/cel';
+import { lens } from '../render/globals';
+import { float, texture, uv } from '../render/tsl';
 import { B, BONES, Body, Fk, NB, type Side } from '../anim/rig';
 import { Animator, Loco, type PlayOpts } from '../anim/animator';
 import { bakeMove, handRot, setFingers, fingersOf, type Move } from '../anim/pose';
@@ -28,11 +30,21 @@ export class Actor {
     const T = glb.textures, add: any[] = []; this.model.traverse((x: any) => {
       if (!x.isMesh) return; x.frustumCulled = false; x.castShadow = x.receiveShadow = o.shadow !== false; const n = x.name, g = this.glow; this.skins.push(x);
       if (n.startsWith('body')) { x.material = new CelMaterial({ kind: 'char', map: T.body, emi: T.body_emi, glow: g, alphaTest: 0.5, ...o.mats?.body }); add.push(x); } else if (n === 'face') { x.material = new CelMaterial({ kind: 'face', map: T.face, emi: T.face_emi, glow: g, ...o.mats?.face }); add.push(x); }
-      else if (n === 'face_overlay') { x.material = new CelMaterial({ kind: 'overlay', map: T.overlay, glow: g }); x.castShadow = false; x.renderOrder = 2; } else if (n === 'hair') { x.material = new CelMaterial({ kind: 'hair', map: T.hair, glow: g, alphaTest: 0.5, ...o.mats?.hair }); add.push(x); }
+      else if (n === 'face_overlay') { x.material = new CelMaterial({ kind: 'overlay', map: T.overlay, glow: g }); x.castShadow = false; x.renderOrder = 2; } else if (n === 'hair') { x.material = new CelMaterial({ kind: 'hair', map: T.hair, glow: g, alphaTest: 0.5, mask: before(g).lessThan(0.02), ...o.mats?.hair }); add.push(x); }
     });
-    if (o.outline !== 0) for (const x of add) { const m = x.clone(false); m.material = new OutlineMaterial({ map: x.material.o.map, glow: this.glow, width: o.outline ?? 1.5 }); m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.name = x.name + '_ink'; if (m.isSkinnedMesh) m.bind(x.skeleton, x.bindMatrix); m.morphTargetInfluences = x.morphTargetInfluences; m.morphTargetDictionary = x.morphTargetDictionary; x.parent.add(m); this.ink.push(m); }
-    if (this.skins.some((x) => x.morphTargetDictionary)) this.face = new Face(this.model, [find('eyeL'), find('eyeR')]); if (glb.extras.chains?.length) this.hair = new Springs(this.model, glb.extras);
+    if (o.outline !== 0) for (const x of add) { const m = x.clone(false); m.material = new OutlineMaterial({ map: x.material.o.map, glow: this.glow, width: o.outline ?? 1.5, mask: x.name === 'hair' ? before(this.glow).lessThan(0.02) : undefined }); m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.name = x.name + '_ink'; if (m.isSkinnedMesh) m.bind(x.skeleton, x.bindMatrix); m.morphTargetInfluences = x.morphTargetInfluences; m.morphTargetDictionary = x.morphTargetDictionary; x.parent.add(m); this.ink.push(m); }
+    if (this.skins.some((x) => x.morphTargetDictionary)) this.face = new Face(this.model, [find('eyeL'), find('eyeR')]); this.portrait(find('eyeL'), find('eyeR'), o); if (glb.extras.chains?.length) this.hair = new Springs(this.model, glb.extras);
   }
+  /** the strands in front of the eyes, drawn once more as glass (close-ups only) */ glass: THREE.Mesh[] = []; private eyeB: THREE.Object3D[] = [];
+  /** what a drawn face needs: light that turns on it like on an egg, not on every bump, and eyes that are never lost behind the fringe */
+  private portrait(L: THREE.Object3D | undefined, R: THREE.Object3D | undefined, o: ActorOpts) {
+    if (!L || !R) return; this.eyeB = [L, R]; const f = this.skins.find((x) => x.name === 'face'), h = this.skins.find((x) => x.name === 'hair'), a = v().setFromMatrixPosition(L.matrixWorld).add(v().setFromMatrixPosition(R.matrixWorld)).multiplyScalar(0.5 / (o.scale ?? 1));
+    if (f && !f.geometry.userData.egg) { const G0 = f.geometry, P = G0.attributes.position, N0 = G0.attributes.normal, D = G0.attributes.color, n = P.count, out = new Float32Array(n * 3); let w = 0; for (let i = 0; i < n; i++) if (D.getZ(i) > 0.5 && P.getY(i) > a.y - 0.03) w = Math.max(w, Math.abs(P.getX(i))); const c = new THREE.Vector3(0, a.y - w * 0.25, a.z - w * 0.95), p = v(), q = v(); for (let i = 0; i < n; i++) { q.fromBufferAttribute(N0 as any, i); if (D.getZ(i) > 0.5) { p.fromBufferAttribute(P as any, i).sub(c); p.y *= 0.38; p.normalize(); q.lerp(p, 0.76).normalize(); } q.toArray(out, i * 3); } G0.setAttribute('normal', new THREE.BufferAttribute(out, 3)); G0.userData.egg = true; }
+    if (h) { const T = this.glb.textures.hair, zone = before(this.glow).greaterThanEqual(0.02).and(texture(T, uv()).a.greaterThan(0.5)), pre = new THREE.NodeMaterial(), m = new CelMaterial({ kind: 'hair', map: T, glow: this.glow, transparent: true, mask: zone }); pre.name = 'glass-depth'; pre.lights = false; (pre as any).fog = false; pre.colorWrite = false; pre.transparent = true; pre.depthWrite = true; pre.polygonOffset = true; pre.polygonOffsetFactor = 1; pre.polygonOffsetUnits = 2; (pre as any).maskNode = zone; m.depthWrite = true; (m as any).opacityNode = float(1).sub(before(this.glow).mul(0.60));
+      for (const [mt, ro] of [[pre, 2.4], [m, 2.6]] as const) { const x = h.clone(false) as THREE.SkinnedMesh; x.material = mt; x.castShadow = false; x.frustumCulled = false; x.renderOrder = ro; x.visible = false; x.name = 'hair_glass'; if ((x as any).isSkinnedMesh) x.bind((h as THREE.SkinnedMesh).skeleton, (h as THREE.SkinnedMesh).bindMatrix); h.parent!.add(x); this.glass.push(x); } }
+  }
+  private see() { const g = this.glow, [L, R] = this.eyeB; if (!L) return; L.updateWorldMatrix(true, false); R.updateWorldMatrix(true, false); g.eyeL.value.setFromMatrixPosition(L.matrixWorld); g.eyeR.value.setFromMatrixPosition(R.matrixWorld); const c = lens.p, x = g.eyeL.value; let on = false; if (c && this.glass.length && g.spirit.value < 0.01 && g.dissolve.value < 0.01) { const dx = c.x - x.x, dy = c.y - x.y, dz = c.z - x.z, d = Math.hypot(dx, dy, dz); on = d < 3.4 && this.front(dx / d, dy / d, dz / d) > -0.1; } g.veil.value = on ? 1 : 0; for (const m of this.glass) m.visible = on; }
+  private front(x: number, y: number, z: number) { const e = this.bone('head').matrixWorld.elements, l = Math.hypot(e[8], e[9], e[10]) || 1; return (e[8] * x + e[9] * y + e[10] * z) / l; }
   /** someone on his back */ ride?: Ride; /** whose back she is on */ under?: Ride;
   bone(n: string) { return this.model.getObjectByName(n)!; }
   get pos() { return this.root.position; } get yaw() { return this.root.rotation.y; } set yaw(a: number) { this.root.rotation.y = a; }
@@ -81,7 +93,7 @@ export class Actor {
     // hands that hold something
     for (const s of ['L', 'R'] as Side[]) { const h = this.hands[s]; if (!h || h.w < 0.005) continue; V0.copy(h.pos); if (h.rot) q1.copy(h.rot); if (h.world) { m0.copy(this.root.matrixWorld).invert(); V0.applyMatrix4(m0); if (h.rot) q1.premultiply(this.root.getWorldQuaternion(q2).invert()); } fk.pos('hand' + s, V1); fk.rot('hand' + s, q2); const g = s === 'L' ? 1 : -1; V1.lerp(V0, h.w); if (h.rot) q2.slerp(q1, h.w); V2.copy(h.pole ?? V2.set(0.45 * g, -1, -0.6)); fk.rot('upperChest', q0); V2.applyQuaternion(q0); fk.moveArm(P, s, V1, q2, V2, h.w * (h.pole ? 1 : 0.55)); if (h.fingers && h.w > 0.35) setFingers(P, s, fingersOf(h.fingers)); fk.run(P, B['thumb1' + s], B['little3' + s] + 1); }
     for (let i = 0; i < NB; i++) this.bones[i].quaternion.fromArray(q as any, i * 4); this.bones[0].position.copy(P.p); if (this.bones[0].parent && (this.bones[0].parent as any).isBone) this.bones[0].position.sub(this.bones[0].parent.position); this.root.updateMatrixWorld(true);
-    if (!this.freeze) { this.hair?.update(dt, t); for (const c of this.cloths) c.update(dt, t); } if (this.face) { this.face.gaze.set(gx, gy); this.face.update(dt, t); } this.ride?.update(dt);
+    if (!this.freeze) { this.hair?.update(dt, t); for (const c of this.cloths) c.update(dt, t); } if (this.face) { this.face.gaze.set(gx, gy); this.face.update(dt, t); this.see(); } this.ride?.update(dt);
   }
   /** a hand held somewhere, written like a pose key: position in character space and 'fingers/palm' */
   hold(s: Side, pos: THREE.Vector3 | null, orient?: string, w = 1) { if (!pos) { delete this.hands[s]; return; } this.hands[s] = { pos, rot: orient ? handRot(orient, s, new THREE.Quaternion()) : undefined, w }; }

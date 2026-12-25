@@ -82,7 +82,7 @@ export class Game implements IGame {
   /** a new beat of the story: written down at once */
   check(chapter: number, point: string) { this.safe = this.snap(); this.saves.mark({ chapter, point, run: this.safe }); (this.hud as any).saved?.(); }
   /** everything that will be drawn is drawn once in the dark, so that nothing has to be built in the middle of a fight */
-  async warm() { const st = this.stage, un = this.fx.warm(), hide: THREE.Object3D[] = [], was: THREE.Vector3[] = []; for (const o of this.spare) { if (o.parent) continue; was.push(o.position.clone()); o.position.set(this.stage.cam.position.x, this.stage.cam.position.y - 30, this.stage.cam.position.z); st.scene.add(o); hide.push(o); } st.tick(1 / 60); await st.render(); hide.forEach((o, i) => { o.removeFromParent(); o.position.copy(was[i]); }); (un as any)?.(); this.fx.clear(); }
+  async warm() { const st = this.stage, un = this.fx.warm(), hide: THREE.Object3D[] = [], was: THREE.Vector3[] = []; for (const o of this.spare) { if (o.parent) continue; was.push(o.position.clone()); o.position.set(this.stage.cam.position.x, this.stage.cam.position.y - 30, this.stage.cam.position.z); st.scene.add(o); hide.push(o); } for (const m of this.lior?.glass ?? []) m.visible = true; st.tick(1 / 60); await st.render(); hide.forEach((o, i) => { o.removeFromParent(); o.position.copy(was[i]); }); (un as any)?.(); this.fx.clear(); }
   /** creatures waiting in the wings */ spare: THREE.Object3D[] = [];
   pause() { if (this.paused || this.asleep || this.saves.idle) return; this.paused = true; this.audio.paused(true); void this.menu.pause().then((r) => { this.paused = false; this.audio.paused(false); if (r !== 'resume') this.onQuit?.(r); }); }
   onQuit?: (r: 'restart' | 'title') => void;

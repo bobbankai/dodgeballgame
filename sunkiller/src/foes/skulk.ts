@@ -18,7 +18,7 @@ export class Skulk extends Hushborn {
   touch(p: THREE.Vector3, r: number) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); for (const [k, R] of [[0.55, 0.42], [-0.35, 0.42], [1.05, 0.3]]) { const x = p.x - this.pos.x - s * k, z = p.z - this.pos.z - c * k; if (x * x + z * z < (r + R) ** 2 && p.y + r > this.pos.y + 0.1 && p.y - r < this.pos.y + 1.55) return 'body'; } return null; }
   private place() { const r = this.b.root; r.position.copy(this.pos); r.rotation.y = this.yaw; r.rotation.z = this.bank; r.rotation.x = this.pitch; }
   /** the right gait for how fast it really is */
-  private gait(v: number) { const b = this.b, S = b.info.speeds as Record<string, number>, want = v > 2.7 ? 'run' : v > 0.35 ? 'stalk' : 'idle'; if (b.clip !== want || (!b.act?.isRunning())) b.play(want, { fade: 0.22 }); if (b.act) b.act.timeScale = want === 'idle' ? 1.5 : clamp(v / (S[want] * K), 0.5, 2.8); }
+  private gait(v: number, spin = 0) { v = Math.max(v, Math.abs(spin) * 0.36); /* it steps round, it does not swivel */ const b = this.b, S = b.info.speeds as Record<string, number>, want = v > 2.7 ? 'run' : v > 0.35 ? 'stalk' : 'idle'; if (b.clip !== want || (!b.act?.isRunning())) b.play(want, { fade: 0.22 }); if (b.act) b.act.timeScale = want === 'idle' ? 1.5 : clamp(v / (S[want] * K), 0.5, 2.8); }
   update(dt: number) {
     const g = this.g, b = this.b, P = g.player; if (this.delay > 0) { this.delay -= dt; return; } this.t += dt; this.sore += dt; this.see(); b.glow.flash.value = Math.max(0, b.glow.flash.value - dt * 7); let vx = 0, vz = 0, spin = 0, brave = false; b.look.at = this.alive && P.alive ? P.actor.worldPos('chest', V()) : null;
     switch (this.st) {
@@ -38,7 +38,7 @@ export class Skulk extends Hushborn {
       case 'thrown': if (this.t > 1.16) this.calm(0.9, 2.2); break;
       case 'dead': b.look.at = null; this.fading(dt, 0.55, 0.95, (k) => { b.glow.dissolve.value = k; b.eye.value = (1 - k) * 0.4; b.heart.value = 0; }); break;
     }
-    if (this.alive || Math.abs(this.kx) + Math.abs(this.kz) > 0.1) this.step(dt, vx, vz, brave); if (this.st === 'prowl') this.gait(Math.hypot(this.vx, this.vz)); if (this.alive) this.scorch(dt);
+    if (this.alive || Math.abs(this.kx) + Math.abs(this.kz) > 0.1) this.step(dt, vx, vz, brave); if (this.st === 'prowl') this.gait(Math.hypot(this.vx, this.vz), spin); if (this.alive) this.scorch(dt);
     this.bank = damp(this.bank, clamp(-spin * Math.hypot(this.vx, this.vz) * 0.014, -0.35, 0.35), 8, dt); const s = Math.sin(this.yaw) * 0.6, c = Math.cos(this.yaw) * 0.6, W = g.world, h1 = W.ground(this.pos.x + s, this.pos.z + c, this.pos.y), h0 = W.ground(this.pos.x - s, this.pos.z - c, this.pos.y); if (Math.abs(h1 - h0) < 1.4) this.pitch = damp(this.pitch, Math.atan2(h0 - h1, 1.2), 9, dt); this.place(); b.look.w = this.st === 'prowl' || this.st === 'crouch' ? 1 : 0.25; b.eye.value = this.alive ? damp(b.eye.value, this.st === 'crouch' || (this.st === 'bite' && b.t < 0.5) ? 3.2 : 1.1, 12, dt) : b.eye.value; b.update(dt);
   }
   private calm(a: number, z: number) { this.cool = a + Math.random() * (z - a); turns.end(this); this.go('prowl'); this.sp = 0.6; if (Math.random() < 0.5) this.side *= -1; }

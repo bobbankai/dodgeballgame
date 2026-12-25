@@ -34,10 +34,10 @@ export class Post {
   scene: THREE.RenderTarget; half = rt(); vol = rt(); shaft = rt(); dof = rt(); dof0 = rt(); down = Array.from({ length: LV }, () => rt()); up = Array.from({ length: LV - 1 }, () => rt());
   private cam = { near: f(0.1), far: f(1000), right: V3(), up: V3(), fwd: V3(), pos: V3(), sun: V2(), sunVis: f(0) };
   private pHalf: Pass; private pDown: Pass[]; private pUp: Pass[]; private pVol: Pass; private pShaft: Pass; private pDof: Pass; private pDofB: Pass; private pOut: Pass; private w = 0; private h = 0;
-  useDof = true; useVol = true; bloomLevels = LV;
+  useDof = true; useVol = true; bloomLevels = LV; /** the bent air (vfx/warp.ts): a scene of cards, drawn only while some are alive */ warps: { scene: THREE.Scene; count: number } | null = null; warp = rt(); useWarp = true; private uWarp = f(0); /** distance from the lens at a point of the screen (0..1, from the top left) */ viewZ!: (q: N) => N;
   constructor(samples: number) {
     this.scene = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthBuffer: true, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }); this.scene.depthTexture = new THREE.DepthTexture(4, 4); this.scene.depthTexture.type = THREE.FloatType;
-    const c = this.cam, tS = this.scene.texture, tD = this.scene.depthTexture, px = (t: THREE.Texture) => vec2(1).div(vec2(texture(t).size(0))), viewZ = (q: N) => perspectiveDepthToViewZ(texture(tD, q).r, c.near, c.far).negate();
+    const c = this.cam, tS = this.scene.texture, tD = this.scene.depthTexture, px = (t: THREE.Texture) => vec2(1).div(vec2(texture(t).size(0))), viewZ = (q: N) => perspectiveDepthToViewZ(texture(tD, q).r, c.near, c.far).negate(); this.viewZ = viewZ;
     const coc = (z: N) => clamp(z.sub(look.focus).abs().sub(look.focusRange).max(0).div(max(z, 0.3)).mul(look.aperture).mul(select(z.lessThan(look.focus), float(1.35), float(1))), 0, 1).mul(select(z.lessThan(look.focus), float(-1), float(1)));
     // half resolution colour with the circle of confusion in alpha; bright dots tamed so bloom does not flicker
     this.pHalf = new Pass(Fn(() => { const q = uv(), p = px(tS); let s: N = vec3(0), w: N = float(0); for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) { const k = texture(tS, q.add(vec2(x, y).mul(p).mul(1.0))).rgb.min(60), kw = float(1).div(luminance(k).mul(0.35).add(1)); s = s.add(k.mul(kw)); w = w.add(kw); } return vec4(s.div(w), coc(viewZ(q))); })(), 'half');
@@ -76,12 +76,14 @@ export class Post {
       // the cut slides the two halves of the picture along the blade
       const ca_ = cos(S.cutA), sa = sin(S.cutA), side = p0.x.mul(sa.negate()).add(p0.y.mul(ca_)), along = p0.x.mul(ca_).add(p0.y.mul(sa)), reach = smoothstep(S.cutX, S.cutX.sub(0.12), along); q.addAssign(vec2(ca_.div(asp), sa).mul(sign(side)).mul(S.cutOff).mul(reach));
       q.assign(q.sub(S.centre).mul(float(1).sub(S.zoom)).add(S.centre)); q.addAssign(vec2(noise(vec2(q.y.mul(1.4), t.mul(0.21))).r.sub(0.5), noise(vec2(q.x.mul(1.4), t.mul(0.17))).g.sub(0.5)).mul(S.wobble));
+      const wp = vec4(0).toVar(); If(this.uWarp.greaterThan(0.5), () => { wp.assign(texture(this.warp.texture, q0)); }); q.addAssign(wp.xy);
       const dl = q.sub(S.centre), r2 = dot(dl, dl), col = vec3(0).toVar();
       If(S.radial.greaterThan(0.0005), () => { const j = interleavedGradientNoise(screenCoordinate.xy), s = vec3(0).toVar(); Loop(12, ({ i }: any) => { const k = float(1).sub(S.radial.mul(float(i).add(j).div(12))), a = S.centre.add(dl.mul(k)), o = dl.mul(S.ca.mul(4)).mul(k); s.addAssign(vec3(grab(a.add(o)).r, grab(a).g, grab(a.sub(o)).b)); }); col.assign(s.div(12)); })
-        .Else(() => { const o = dl.mul(r2.mul(4).add(0.3)).mul(S.ca.mul(6)); col.assign(vec3(grab(q.add(o)).r, grab(q).g, grab(q.sub(o)).b)); });
+        .Else(() => { const o = dl.mul(r2.mul(4).add(0.3)).mul(S.ca.mul(6)).add(wp.xy.mul(0.16)); col.assign(vec3(grab(q.add(o)).r, grab(q).g, grab(q.sub(o)).b)); });
       const vv = texture(vol, q).rgb.mul(S.vol).add(soft4(shaft, q).mul(S.god).mul(S.godCol)); col.addAssign(vv.mul(max(G.sil, G.silW).oneMinus()));
       const bl = texture(bloom, q).rgb.mul(step(S.impact, 0.5)); // printed frames are ink: nothing glows
       col.addAssign(bl.mul(S.bloom).mul(S.bloomTint)); col.addAssign(max(bl.sub(1.2), 0).mul(S.bloom).mul(0.35));
+      col.addAssign(select(wp.z.greaterThan(0), vec3(1.0, 0.66, 0.24), vec3(0.34, 0.38, 0.62)).mul(abs(wp.z)).mul(1.4));
       // exposure and grade
       let c: N = col.mul(S.exposure).mul(S.gain).add(S.lift.mul(0.05)); c = pow(max(c, 0), S.gamma); const l0 = luminance(c); c = mix(vec3(l0), c, S.sat); c = max(c.sub(0.18).mul(S.contrast).add(0.18), 0);
       const toe = smoothstep(0.42, 0, l0); c = mix(c, c.mul(S.shadowTint.mul(1.7)).add(S.shadowTint.mul(0.004)), toe.mul(S.split)); c = mix(c, c.mul(S.highTint), smoothstep(0.4, 1.1, l0).mul(S.split.mul(2)));
@@ -106,13 +108,13 @@ export class Post {
   private uW = f(1280);
   setSize(w: number, h: number) {
     if (w === this.w && h === this.h) return; this.w = w; this.h = h; this.uW.value = w; G.pixel.value = 1 / h; const q = (t: THREE.RenderTarget, d: number) => t.setSize(Math.max(2, Math.ceil(w / d)), Math.max(2, Math.ceil(h / d)));
-    this.scene.setSize(w, h); q(this.half, 2); q(this.vol, 4); q(this.shaft, 4); q(this.dof, 2); q(this.dof0, 2); this.down.forEach((t, i) => q(t, 4 << i)); this.up.forEach((t, i) => q(t, 4 << i));
+    this.scene.setSize(w, h); q(this.half, 2); q(this.warp, 2); q(this.vol, 4); q(this.shaft, 4); q(this.dof, 2); q(this.dof0, 2); this.down.forEach((t, i) => q(t, 4 << i)); this.up.forEach((t, i) => q(t, 4 << i));
   }
   private m = new THREE.Matrix4(); private v = new THREE.Vector3();
   render(r: THREE.WebGPURenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, out: THREE.RenderTarget | null = null) {
     const c = this.cam, e = cam.matrixWorld.elements, th = Math.tan((cam.fov * Math.PI) / 360) / cam.zoom; c.near.value = cam.near; c.far.value = cam.far; c.pos.value.setFromMatrixPosition(cam.matrixWorld); c.right.value.set(e[0], e[1], e[2]).multiplyScalar(th * cam.aspect); c.up.value.set(e[4], e[5], e[6]).multiplyScalar(th); c.fwd.value.set(-e[8], -e[9], -e[10]);
     const s = this.v.copy(SKY.dir.value), face = s.dot(c.fwd.value); this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); s.multiplyScalar(500).add(c.pos.value).applyMatrix4(this.m); c.sun.value.set(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5); const off = Math.max(Math.abs(s.x), Math.abs(s.y)); c.sunVis.value = Math.max(0, Math.min(1, (face - 0.1) * 2.5)) * Math.max(0, Math.min(1, 2.4 - off));
-    r.setRenderTarget(this.scene); r.render(scene, cam);
+    r.setRenderTarget(this.scene); r.render(scene, cam); const wn = this.useWarp && this.warps ? this.warps.count : 0; this.uWarp.value = wn ? 1 : 0; if (wn) { r.setRenderTarget(this.warp); r.render(this.warps!.scene, cam); }
     this.pHalf.run(r, this.half); for (let i = 0; i < LV; i++) this.pDown[i].run(r, this.down[i]); for (let i = LV - 2; i >= 0; i--) this.pUp[i].run(r, this.up[i]);
     this.pVol.run(r, this.vol); if (look.god.value > 0.001) this.pShaft.run(r, this.shaft);
     if (look.aperture.value > 0.001) { this.pDof.run(r, this.dof0); this.pDofB.run(r, this.dof); }

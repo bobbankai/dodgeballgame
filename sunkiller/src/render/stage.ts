@@ -1,6 +1,6 @@
 // The renderer, the camera, the one shadow-casting key light, and the mood of the place.
 import * as THREE from 'three/webgpu';
-import { G, LightRig } from './globals';
+import { G, LightRig, lens } from './globals';
 import { A as SKY, B as SKYB, SKY0, burn, dirOf, makeSky, mixSky, writeSky, type SkyDef } from './sky';
 import { Post, look, resetLook } from './post';
 import { lerp, wrapPi } from '../core/math';
@@ -32,7 +32,7 @@ export class Stage {
     this.q = o.quality ?? 'high'; const Q = QUALITY[this.q];
     this.r = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: !!o.gl, alpha: false } as any);
     this.r.toneMapping = THREE.NoToneMapping; this.r.outputColorSpace = THREE.LinearSRGBColorSpace; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; await this.r.init(); this.gl = !(this.r.backend as any).isWebGPUBackend; const dev = (this.r.backend as any).device; if (!this.gl && dev?.lost) void dev.lost.then(() => this.onLost?.());
-    host.append(this.r.domElement); this.r.domElement.className = 'gl'; this.post = new Post(Q.msaa); this.sky = makeSky(); this.scene.add(this.sky);
+    lens.p = this.cam.position; host.append(this.r.domElement); this.r.domElement.className = 'gl'; this.post = new Post(Q.msaa); this.sky = makeSky(); this.scene.add(this.sky);
     const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.set(Q.shadow, Q.shadow); s.bias = -0.0006; s.normalBias = 0.022; s.radius = 1.6; s.camera.near = 1; s.camera.far = 160; this.scene.add(this.sun, this.sun.target); writeSky(SKYB, SKY0); this.setMood(MOOD0); this.resize();
   }
   resize(w = innerWidth, h = innerHeight) {

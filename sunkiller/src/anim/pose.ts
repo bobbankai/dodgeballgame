@@ -119,8 +119,8 @@ export function bakeMove(m: Move, body: Body, name = 'move'): Clip {
     // legs
     for (const s of ['L', 'R'] as Side[]) {
       const g = s === 'L' ? 1 : -1; footAt(s, t, v); const [fx, fz, yaw, lift, heel] = v; euler([heel, g * yaw, 0], q0); euler([0, g * yaw, 0], q1); // pivot on the ball (or the heel)
-      a.copy(body.ball); a.y = -body.ankle; if (heel < 0) a.z = -0.05 * sc; b.copy(a).applyQuaternion(q1); c.copy(a).negate().applyQuaternion(q0); tmp.set(g * fx * sc, body.ankle + lift * sc, fz * sc).add(b).add(c); spline(knee[s], w(0), v); d.set(0, 0, 1).applyQuaternion(q1.setFromAxisAngle(b.set(0, 1, 0), rad(g * (yaw + v[0])))); d.y += 0.02;
-      for (const i of [B['upperLeg' + s]]) fk.bone(pose, i); fk.leg(pose, s, tmp, d, q0); const toe = heel > 0 && lift < 0.05 ? -Math.min(heel, 55) : heel > 0 ? Math.min(heel * 0.2, 14) : 0; euler([toe, 0, 0], q1).toArray(pose.q as any, B['toes' + s] * 4); fk.bone(pose, B['toes' + s]);
+      a.copy(body.ball); a.y = -body.ankle; if (heel < 0) a.z = -0.05 * sc; b.copy(a).applyQuaternion(q1); c.copy(a).negate().applyQuaternion(q0); tmp.set(g * fx * sc, body.ankle + lift * sc, fz * sc).add(b).add(c); spline(knee[s], w(0), v); d.set(0, 0, 1).applyQuaternion(q1.setFromAxisAngle(b.set(0, 1, 0), rad(g * (yaw + v[0]))));
+      fk.bone(pose, B['upperLeg' + s]); b.subVectors(tmp, fk.pos(B['upperLeg' + s], a)).normalize(); d.y += 0.02 - 0.65 * Math.min(1, Math.max(0, (-b.dot(d) - 0.08) / 0.4)); /* the further the foot is behind him, the more the knee points at the floor: kneeling, it never flips over */ fk.leg(pose, s, tmp, d, q0); const toe = heel > 0 && lift < 0.05 ? -Math.min(heel, 55) : heel > 0 ? Math.min(heel * 0.2, 14) : 0; euler([toe, 0, 0], q1).toArray(pose.q as any, B['toes' + s] * 4); fk.bone(pose, B['toes' + s]);
     }
     // arms: shoulders first, because the chest frame sits between them
     const origin = () => { fk.bone(pose, B.shoulderL); fk.bone(pose, B.upperArmL); fk.bone(pose, B.shoulderR); fk.bone(pose, B.upperArmR); fk.pos(B.upperArmL, a); fk.pos(B.upperArmR, b); mid.copy(a).add(b).multiplyScalar(0.5); };

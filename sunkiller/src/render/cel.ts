@@ -21,6 +21,7 @@ export class Glow {
   /** extra ambient, so a face can be kept readable */ fill = uniform(1) as N; tint = uniform(new THREE.Color(1, 1, 1)) as N; wet = uniform(0) as N; opacity = uniform(1) as N;
   /** multiplies the scene's rim light */ rim = uniform(1) as N;
   /** hair marked at the tip: how much, and what colour it turns (burnt straw; a grey streak) */ tips = uniform(1) as N; tipCol = uniform(new THREE.Color('#e8b45c')) as N;
+  /** where his eyes are (world); in close-ups (veil 1) the strands in front of them let them through */ eyeL = uniform(new THREE.Vector3(0, -999, 0)) as N; eyeR = uniform(new THREE.Vector3(0, -999, 0)) as N; veil = uniform(0) as N;
 }
 
 export interface CelOpts {
@@ -33,6 +34,9 @@ export interface CelOpts {
   position?: N; normal?: (n: N) => N; ao?: N; ramp?: [number, number]; detail?: number; fog?: boolean; foliage?: boolean; mask?: N;
   /** metres towards the camera (loose cloth over other cloth) */ bias?: number;
 }
+
+/** 0..1 where this strand hangs between the lens and one of his eyes */
+export const before = (g: Glow): N => { const v = positionWorld.sub(cameraPosition), d = length(v), dir = v.div(d), one = (E: N) => { const e = E.sub(cameraPosition), t = dot(e, dir), gap = t.sub(d); return smoothstep(0.040, 0.021, length(e.sub(dir.mul(t)))).mul(smoothstep(-0.012, 0.0, gap)).mul(smoothstep(0.12, 0.09, gap)); }; return max(one(g.eyeL), one(g.eyeR)).mul(g.veil); };
 
 const col = (h: string) => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
 export const fogged = (c: N, P: N, amount: N = float(1)) => {
@@ -62,6 +66,7 @@ class CelModel extends THREE.LightingModel {
       const L4 = G.lp.element(i), C4 = G.lc.element(i), d = L4.xyz.sub(P), q = length(d), k = saturate(float(1).sub(q.div(L4.w).pow(2))), att = k.mul(k).div(q.mul(q).mul(0.18).add(1)), ld = d.div(max(q, 0.01)), n2 = dot(Nw, ld).sub(ao.oneMinus().mul(0.35));
       const w = isChar ? smoothstep(-0.06, 0.16, n2).mul(0.72).add(smoothstep(-0.5, 1, n2).mul(0.36)) : smoothstep(-0.12, 0.6, n2); pl = pl.add(C4.rgb.mul(att.mul(w)).mul(vec3(1).add(vec3(0.5, 0.06, -0.04).mul(skin).mul(smoothstep(0.35, 0.0, abs(n2)))))); specCol = specCol.add(C4.rgb.mul(att).mul(pow(saturate(dot(R, ld)), 22)));
     }
+    if (isChar && kind !== 'giant') { const m = max(max(pl.r, max(pl.g, pl.b)), 0.0001), K = 0.62, R0 = 0.62; pl = pl.mul(select(m.greaterThan(K), float(K).add(float(1).sub(exp(m.sub(K).div(-R0))).mul(R0)).div(m), float(1))); } // a lamp held to a face lights it, it does not bleach it
     light = light.add(pl);
     // feet on the ground
     if (!isChar) { let bl: N = float(1); for (let i = 0; i < MAX_BLOBS; i++) { const b = G.blobs.element(i), dx = P.sub(b.xyz), dd = length(vec3(dx.x, dx.y.mul(1.6), dx.z)).div(b.w); bl = bl.mul(float(1).sub(smoothstep(1, 0.1, dd).mul(0.62))); } light = light.mul(bl); }
@@ -129,7 +134,7 @@ export class CelMaterial extends THREE.NodeMaterial {
 /** ink line: the back faces, pushed out along the normal by a constant width on screen */
 export class OutlineMaterial extends THREE.NodeMaterial {
   static get type() { return 'OutlineMaterial'; }
-  constructor(o: { map?: THREE.Texture; glow?: Glow; width?: number; data?: boolean; color?: string; maxWorld?: number; bias?: number }) {
+  constructor(o: { map?: THREE.Texture; glow?: Glow; width?: number; data?: boolean; color?: string; maxWorld?: number; bias?: number; mask?: N }) {
     super(); this.side = THREE.BackSide; this.lights = false; (this as any).fog = false; this.name = 'ink';
     const w = o.data === false ? float(1) : attribute('color', 'vec4').r, p = positionLocal, z = modelViewMatrix.mul(vec4(p, 1)).z.negate(), px = z.mul(2).div(cameraProjectionMatrix.element(1).element(1)).mul(G.pixel);
     this.positionNode = p.add(normalize(normalLocal).mul(min(px.mul(o.width ?? 1.5), o.maxWorld ?? 0.012).mul(w).mul(G.outline))); if (o.bias) this.positionNode = toward(this.positionNode as N, o.bias);
@@ -137,7 +142,7 @@ export class OutlineMaterial extends THREE.NodeMaterial {
     if (g) c = mix(c, g.spiritCol.mul(1.8), g.spirit);
     c = mix(c, vec3(0), G.sil); let mask: N = null;
     if (g) { const P = positionWorld, dn = triNoise(P, normalWorld, 0.55).r.mul(0.6).add(triNoise(P, normalWorld, 1.7).g.mul(0.4)); mask = g.dissolve.lessThan(0.001).or(dn.greaterThan(g.dissolve.mul(1.15).add(0.02))); }
-    if (o.map && o.data !== false) { const a = texture(o.map, uv()).a.greaterThan(0.5); mask = mask ? mask.and(a) : a; }
+    if (o.map && o.data !== false) { const a = texture(o.map, uv()).a.greaterThan(0.5); mask = mask ? mask.and(a) : a; } if (o.mask) mask = mask ? mask.and(o.mask) : o.mask;
     this.fragmentNode = Fn(() => { if (mask) mask.not().discard(); return vec4(fogged(c, positionWorld, max(G.sil, G.silW).oneMinus()), 1); })();
     void screenSize;
   }

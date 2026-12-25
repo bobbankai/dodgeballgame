@@ -1,0 +1,35 @@
+// Threads of light: thin ribbons that each follow one flowing path, drawn along the last moments of it, so they curl, taper and
+// slip away instead of blinking out. For power gathering, power leaving, and air wound up by a blade. All motion is in the shader.
+import * as THREE from 'three/webgpu';
+import { G } from '../render/globals';
+import { noise } from '../render/noise';
+import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cos, cross, dot, exp, float, max, mix, normalize, positionGeometry, pow, saturate, select, sin, smoothstep, step, uniformArray, varying, vec2, vec3, vec4, type N } from '../render/tsl';
+import { Rng, TAU } from '../core/math';
+import type { R2 } from './particles';
+
+export interface StrandOpts {
+  n: number; p: THREE.Vector3; /** follows this point as it moves */ at?: () => THREE.Vector3; /** wound round this axis */ axis?: THREE.Vector3; /** radius: from, to */ r: [R2, R2]; /** climb along the axis over its life */ h?: R2; /** where along the axis it starts */ y?: R2; turns?: R2; life: R2; /** seconds of path you can see at once */ tail?: number; w?: number; color?: string | string[]; i?: number; delay?: R2; /** loose wandering, metres */ stray?: number; /** eased towards the end (1) or away from the start (0) */ rush?: number; dark?: boolean;
+}
+const CAP = 320, ST = 24, SEG = 14, SLOTS = 6, rg = (r: Rng, x: R2 | undefined, d: number) => (x === undefined ? d : typeof x === 'number' ? x : r.range(x[0], x[1]));
+
+export class Strands {
+  mesh: THREE.Mesh; private a = new Float32Array(CAP * ST); private ib: any; private head = 0; private used = 0; private dirty = false; private rng = new Rng(31); private S = Array.from({ length: SLOTS }, () => new THREE.Vector4(0, 0, 0, 0)); private get: { f: () => THREE.Vector3; end: number }[] = []; private until = -1; private c = new THREE.Color();
+  constructor() {
+    for (let i = 0; i < CAP; i++) this.a[i * ST + 3] = -1e4; const g = new THREE.InstancedBufferGeometry(), P: number[] = [], I: number[] = []; for (let i = 0; i <= SEG; i++) { P.push(i / SEG, -1, 0, i / SEG, 1, 0); if (i < SEG) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); this.ib = new THREE.InstancedInterleavedBuffer(this.a, ST); this.ib.setUsage(THREE.DynamicDrawUsage); 'ABCDEF'.split('').forEach((k, i) => g.setAttribute('s' + k, new THREE.InterleavedBufferAttribute(this.ib, 4, i * 4))); g.instanceCount = 0;
+    const m = new THREE.NodeMaterial(); m.name = 'strands'; m.transparent = true; m.depthWrite = false; m.lights = false; (m as any).fog = false; m.side = THREE.DoubleSide; m.blending = THREE.CustomBlending; m.blendSrc = m.blendSrcAlpha = THREE.OneFactor; m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+    const [A, B, C_, D, E, F] = 'ABCDEF'.split('').map((k) => attribute('s' + k, 'vec4')), t = G.time.sub(A.w), slots = uniformArray(this.S, 'vec4'), base = A.xyz.add(slots.element(max(E.z, 0).toInt()).xyz.mul(step(-0.5, E.z))), ax = B.xyz, e1 = normalize(cross(select(abs(ax.y).lessThan(0.9), vec3(0, 1, 0), vec3(1, 0, 0)), ax)), e2 = cross(ax, e1), L = B.w;
+    const path = (tt: N): N => { const u = clamp(tt.div(L), 0, 1), e = mix(float(1).sub(pow(float(1).sub(u), 2.6)), pow(u, 2.2), E.y), an = E.w.mul(TAU).add(C_.z.mul(TAU).mul(mix(e, u, 0.4))), R = mix(C_.x, C_.y, e), w = noise(vec2(E.w.mul(7.3).add(u.mul(0.55)), E.w.mul(3.1).add(u.mul(0.3)))).rgb.sub(0.5).mul(F.y).mul(2).mul(smoothstep(0, 0.3, u)).mul(mix(float(1), smoothstep(1, 0.7, u), E.y)); return base.add(e1.mul(cos(an)).add(e2.mul(sin(an))).mul(R)).add(ax.mul(F.x.add(C_.w.mul(e)))).add(w); };
+    const s = positionGeometry.x, tt = t.sub(s.mul(E.x)), P0 = path(tt), P1 = path(tt.sub(E.x.mul(0.035))), T = normalize(P0.sub(P1).add(vec3(0, 1e-5, 0))), side = normalize(cross(cameraPosition.sub(P0), T)), u = t.div(L), on = step(0, t).mul(step(t, L.add(E.x))), W = D.w.mul(sin(pow(s.mul(0.97).add(0.03), 0.55).mul(Math.PI)).max(0)).mul(on).mul(step(0, tt));
+    m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(P0.add(side.mul(positionGeometry.y).mul(W)), 1)); const vs = varying(s), vy = varying(positionGeometry.y), vu = varying(clamp(tt.div(L), 0, 1)), vD = varying(D), vF = varying(F), vk = varying(smoothstep(0, 0.12, u).mul(smoothstep(1.35, 0.85, u)));
+    m.fragmentNode = Fn(() => { const y = abs(vy), core = smoothstep(0.55, 0.12, y), body = smoothstep(1, 0.2, y), head = exp(vs.mul(-5)), f = float(1).sub(vs), n = noise(vec2(vs.mul(0.5).sub(G.time.mul(0.7)), vF.w)).b, k = vk.mul(f).mul(n.mul(0.7).add(0.45)), c = mix(vD.rgb, vec3(3.0, 2.8, 2.3), core.mul(head).mul(0.75)); return vec4(c.mul(body.mul(0.45).add(core.mul(0.8)).add(core.mul(head).mul(0.8))).mul(k).mul(select(vF.z.greaterThan(0.5), 0, 1)), body.mul(k).mul(select(vF.z.greaterThan(0.5), 0.95, 0.12))); })();
+    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 22; this.mesh.name = 'strands'; this.mesh.visible = false; void dot; void saturate; void vu;
+  }
+  add(o: StrandOpts, k = 1) {
+    const R = this.rng, now = G.time.value, cols = Array.isArray(o.color) ? o.color : [o.color ?? '#ffae3a'], ax = o.axis ?? new THREE.Vector3(0, 1, 0), n = Math.max(1, Math.round(o.n * k)), Lmax = typeof o.life === 'number' ? o.life : o.life[1], dm = typeof o.delay === 'number' ? o.delay : (o.delay?.[1] ?? 0), tail = o.tail ?? 0.30, end = now + dm + Lmax + tail; let slot = -1;
+    if (o.at) { slot = this.get.findIndex((g) => !g || g.end < now); if (slot < 0) slot = this.get.length < SLOTS ? this.get.length : 0; this.get[slot] = { f: o.at, end }; const p = o.at(); this.S[slot].set(p.x, p.y, p.z, 0); }
+    for (let i = 0; i < n; i++) { const j = this.head * ST, a = this.a; this.head = (this.head + 1) % CAP; this.used = Math.max(this.used, this.head === 0 ? CAP : this.head); this.c.set(R.pick(cols)); const I = o.i ?? 1.4; a.set([slot < 0 ? o.p.x : 0, slot < 0 ? o.p.y : 0, slot < 0 ? o.p.z : 0, now + rg(R, o.delay, 0), ax.x, ax.y, ax.z, rg(R, o.life, 1), rg(R, o.r[0], 1), rg(R, o.r[1], 0), rg(R, o.turns, 0.6) * (o.turns === undefined || typeof o.turns === 'number' ? 1 : 1), rg(R, o.h, 0), this.c.r * I, this.c.g * I, this.c.b * I, (o.w ?? 0.034) * R.range(0.45, 1.3), tail * R.range(0.75, 1.2), o.rush ?? 1, slot, (i * 0.618034 + R.next() * 0.2) % 1, rg(R, o.y, 0), o.stray ?? 0.12, o.dark ? 1 : 0, R.next() * 9], j); }
+    this.until = Math.max(this.until, end); this.dirty = true;
+  }
+  update() { const now = G.time.value; this.get.forEach((g, i) => { if (g && g.end > now) { const p = g.f(); this.S[i].set(p.x, p.y, p.z, 0); } }); this.mesh.visible = this.until > now; if (this.dirty) { this.dirty = false; (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.used; this.ib.needsUpdate = true; } }
+  clear() { for (let i = 0; i < this.used; i++) this.a[i * ST + 3] = -1e4; this.get = []; this.head = 0; this.until = -1; this.dirty = true; this.mesh.visible = false; this.rng = new Rng(31); }
+}

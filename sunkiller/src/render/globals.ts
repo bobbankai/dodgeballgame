@@ -5,6 +5,7 @@ import { uniform, uniformArray, type N } from './tsl';
 const C = (h: string) => uniform(new THREE.Color(h));
 export const MAX_LIGHTS = 8, MAX_BLOBS = 6;
 
+/** the camera everybody can ask about (set by the stage) */ export const lens: { p: THREE.Vector3 | null } = { p: null };
 export const G = {
   time: uniform(0) as N,
   // key light (the only one with shadows); colour is linear and may exceed 1
@@ -24,6 +25,8 @@ export const G = {
   blobs: uniformArray(Array.from({ length: MAX_BLOBS }, () => new THREE.Vector4(0, -999, 0, 0.01)), 'vec4') as N,
   // wind: xz direction * strength, y = gustiness
   wind: uniform(new THREE.Vector3(0.6, 0.4, 0.2)) as N,
+  /** blasts running over the ground: centre x z, how far the front has got, how hard. Plants, ash and flames answer to them */
+  blast: uniformArray(Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, -99, 0)), 'vec4') as N,
   // the ring in which colour and daylight have come back (The Last Noon, Daybreak): centre, radius
   day: uniform(new THREE.Vector4(0, 0, 0, 0)) as N, dayCol: C('#ffe9b0') as N,
   outline: uniform(1) as N, pixel: uniform(1 / 720) as N,

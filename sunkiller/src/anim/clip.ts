@@ -29,7 +29,7 @@ export function unpack(h: any, b: ArrayBuffer) {
   for (const [name, c] of Object.entries<any>(h.clips)) {
     const p = new Float32Array(b, c.o, c.n * 3).slice(), q = new Float32Array(c.n * NB * 4); let o = c.o + c.n * 12;
     for (let k = 0; k < NB; k++) { const m = c.st[k] ? 1 : c.n, s = new Int16Array(b, o, m * 4); o += m * 8; for (let f = 0; f < c.n; f++) for (let e = 0; e < 4; e++) q[(f * NB + k) * 4 + e] = s[(c.st[k] ? 0 : f) * 4 + e] / 32767; }
-    hinge((LIB[name] = { name, n: c.n, fps: h.fps, dur: c.d, loop: !!c.loop, q, p, v: c.v }));
+    hinge((LIB[name] = { name, n: c.n, fps: h.fps, dur: c.d, loop: !!c.loop, q, p, v: c.v })); elbow(LIB[name]);
   }
 }
 /** Knees are hinges. Where a stored movement bends one sideways, the thigh is turned about its own length until the bend is a clean one: no joint moves, only the twist */
@@ -40,6 +40,15 @@ function hinge(c: Clip) {
     if (any < 0.02) continue;
     for (let i = 0; i < n; i++) { let A = 0, W = 1e-4; for (let j = -R; j <= R; j++) { let e = i + j; if (c.loop) e = ((e % (n - 1)) + n - 1) % (n - 1); else if (e < 0 || e >= n) continue; const k = w[e] * (Math.exp(-(j * j) / 5) + 0.012); A += f[e] * k; W += k; } g[i] = A / W; }
     for (let i = 0; i < n; i++) { const h = g[i] / 2, sn = Math.sin(h), cs = Math.cos(h); let k = (i * NB + a) * 4, x = q[k], y = q[k + 1], z = q[k + 2], o = q[k + 3]; q[k] = x * cs - z * sn; q[k + 1] = y * cs + o * sn; q[k + 2] = z * cs + x * sn; q[k + 3] = o * cs - y * sn; k = (i * NB + b) * 4; x = q[k]; y = q[k + 1]; z = q[k + 2]; o = q[k + 3]; q[k] = x * cs - z * sn; q[k + 1] = y * cs - o * sn; q[k + 2] = z * cs + x * sn; q[k + 3] = o * cs + y * sn; }
+  }
+}
+/** an elbow never bends backwards: where a stored whip-crack does, the forearm is held straight (its twist is kept) */
+function elbow(c: Clip) {
+  const n = c.n, q = c.q; for (const s of ['L', 'R']) {
+    const b = B['lowerArm' + s], S = s === 'L' ? 1 : -1; for (let i = 0; i < n; i++) {
+      const k = (i * NB + b) * 4, x = q[k], y = q[k + 1], z = q[k + 2], o = q[k + 3], dx = S * (1 - 2 * (y * y + z * z)), dz = S * 2 * (x * z - y * o), back = Math.atan2(-dz, Math.hypot(dx, S * 2 * (x * y + z * o))); if (back < 0.10) continue;
+      const t = (back - 0.06) / 2, sn = -S * Math.sin(t), cs = Math.cos(t); q[k] = cs * x + sn * z; q[k + 1] = cs * y + sn * o; q[k + 2] = cs * z - sn * x; q[k + 3] = cs * o - sn * y;
+    }
   }
 }
 /** left <-> right */

@@ -2,7 +2,7 @@
 // `SunLamp` is the brass sun-ring lamp of the Vigil: a checkpoint, a place to heal, the edge of safety.
 import * as THREE from 'three/webgpu';
 import { G, PointLight } from '../render/globals';
-import { noise } from '../render/noise';
+import { noise, shoved } from '../render/noise';
 import { fogged } from '../render/cel';
 import type { Stage } from '../render/stage';
 import type { Fx } from '../vfx/fx';
@@ -16,9 +16,9 @@ export class Flames {
   mesh: THREE.Mesh; n = 0; private a: Float32Array; private ib: any;
   constructor(public cap = 64, o: { hot?: string; mid?: string; edge?: string } = {}) {
     this.a = new Float32Array(cap * 8); const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.ib = new THREE.InstancedInterleavedBuffer(this.a, 8); this.ib.setUsage(THREE.DynamicDrawUsage); g.setAttribute('fa', new THREE.InterleavedBufferAttribute(this.ib, 4, 0)); g.setAttribute('fb', new THREE.InterleavedBufferAttribute(this.ib, 4, 4)); g.instanceCount = 0;
-    const m = new THREE.NodeMaterial(); m.name = 'flame'; m.transparent = true; m.depthWrite = false; m.lights = false; (m as any).fog = false; m.side = THREE.DoubleSide; m.blending = THREE.CustomBlending; m.blendSrc = m.blendSrcAlpha = THREE.OneFactor; m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; m.premultipliedAlpha = true;
+    const m = new THREE.NodeMaterial(); m.name = 'flame'; m.transparent = true; m.depthWrite = false; m.lights = false; (m as any).fog = false; m.side = THREE.DoubleSide; m.blending = THREE.CustomBlending; m.blendSrc = m.blendSrcAlpha = THREE.OneFactor; m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
     const A = attribute('fa', 'vec4'), B = attribute('fb', 'vec4'), t = G.time, seed = B.y, k = B.x, size = A.w.mul(k.min(1.6).mul(0.35).add(0.65)).mul(step(0.004, k)), q = positionGeometry.xy, to = cameraPosition.sub(A.xyz), side = normalize(vec3(to.z, 0, to.x.negate()));
-    const lean = sin(t.mul(1.7).add(seed.mul(9))).mul(0.10).add(sin(t.mul(4.3).add(seed.mul(5))).mul(0.05)).add(B.z), H = size.mul(k.clamp(0.25, 2.2).mul(0.55).add(0.55)), P = A.xyz.add(side.mul(q.x.mul(size.mul(0.55)))).add(vec3(0, q.y.sub(0.10).mul(H).mul(1.55), 0)).add(vec3(G.wind.x, 0, G.wind.z).mul(q.y.mul(q.y)).mul(size).mul(0.12)).add(side.mul(lean.mul(q.y.mul(q.y)).mul(size))).add(normalize(to).mul(size.mul(0.12)));
+    const lean = sin(t.mul(1.7).add(seed.mul(9))).mul(0.10).add(sin(t.mul(4.3).add(seed.mul(5))).mul(0.05)).add(B.z), H = size.mul(k.clamp(0.25, 2.2).mul(0.55).add(0.55)), P = A.xyz.add(side.mul(q.x.mul(size.mul(0.55)))).add(vec3(0, q.y.sub(0.10).mul(H).mul(1.55), 0)).add(vec3(G.wind.x, 0, G.wind.z).mul(0.12).add(shoved(A.xyz).mul(1.1)).mul(q.y.mul(q.y)).mul(size)).add(side.mul(lean.mul(q.y.mul(q.y)).mul(size))).add(normalize(to).mul(size.mul(0.12)));
     m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(P, 1)); const v = varying(q), vb = varying(B), vP = varying(P), C = (h: string) => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
     m.fragmentNode = Fn(() => {
       const y = v.y, s = vb.y.mul(3.7), n1 = noise(vec2(v.x.mul(0.16).add(s), y.mul(0.22).sub(t.mul(0.42)))).r.sub(0.5), n2 = noise(vec2(v.x.mul(0.38).sub(s), y.mul(0.40).sub(t.mul(0.85)))).g.sub(0.55), x = v.x.add(n1.mul(1.5).mul(y)).add(n2.mul(0.35).mul(y)), top = float(1).sub(n2.mul(0.5)).sub(y);
@@ -39,7 +39,7 @@ export class Flames {
 // the ring of safety on the ground: a thin sun drawn in light, clinging to whatever it lies on
 const ud = (k: string, v: any): N => uniform(v).onObjectUpdate(({ object }: any) => object.userData[k]); let ringMat: THREE.NodeMaterial | null = null;
 function safeRing() {
-  if (ringMat) return ringMat; const m = (ringMat = new THREE.NodeMaterial()); m.name = 'safe-ring'; m.transparent = true; m.depthWrite = false; m.lights = false; (m as any).fog = false; m.side = THREE.DoubleSide; m.blending = THREE.CustomBlending; m.blendSrc = m.blendDst = m.blendSrcAlpha = m.blendDstAlpha = THREE.OneFactor; m.premultipliedAlpha = true; const K = ud('k', new THREE.Vector4(1, 0, 0, 0));
+  if (ringMat) return ringMat; const m = (ringMat = new THREE.NodeMaterial()); m.name = 'safe-ring'; m.transparent = true; m.depthWrite = false; m.lights = false; (m as any).fog = false; m.side = THREE.DoubleSide; m.blending = THREE.CustomBlending; m.blendSrc = m.blendDst = m.blendSrcAlpha = m.blendDstAlpha = THREE.OneFactor; const K = ud('k', new THREE.Vector4(1, 0, 0, 0));
   m.fragmentNode = Fn(() => { const q = uv().mul(2).sub(1), r = length(q), a = atan(q.y, q.x).div(TAU), edge = K.y, w = 0.014, line = smoothstep(w, 0, abs(r.sub(edge.mul(0.93)))).add(smoothstep(w * 0.6, 0, abs(r.sub(edge.mul(0.90)))).mul(0.4)), rays = fract(a.mul(48).add(G.time.mul(0.05))), tick = smoothstep(0.16, 0.05, abs(rays.sub(0.5))).mul(smoothstep(edge.mul(0.94), edge.mul(0.945), r)).mul(smoothstep(edge.mul(mix(0.965, 1.0, step(0.5, fract(a.mul(24).add(G.time.mul(0.025)))))), edge.mul(0.955), r)), pool = smoothstep(1, 0, r.div(max(edge, 0.01))).pow(2).mul(0.05), br = noise(vec2(a.mul(6), G.time.mul(0.02))).r.mul(1.1).add(0.35), c = vec3(1, 0.62, 0.20).mul(line.add(tick.mul(0.8)).mul(br).mul(0.55).add(pool)).mul(K.x).mul(step(r, 1)); return vec4(c.mul(max(G.sil, G.silW).oneMinus()), 0); })();
   return m;
 }
