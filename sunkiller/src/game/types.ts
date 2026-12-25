@@ -12,7 +12,7 @@ export type Action = 'attack' | 'heavy' | 'dodge' | 'lock' | 'interact' | 'light
 export interface IInput {
   /** camera-relative, length 0..1: x right, y forward */ move: THREE.Vector2;
   /** how far to turn the camera this frame, radians: x left/right, y up/down */ look: THREE.Vector2;
-  mode: 'kb' | 'pad' | 'touch';
+  mode: 'kb' | 'pad' | 'touch'; /** anything at all was touched since the frame before */ stirred: boolean;
   /** false while a cutscene or menu owns the screen: move, look and the fighting actions read as nothing (pause, skip, confirm and back still work) */ enabled: boolean;
   down(a: Action): boolean; pressed(a: Action): boolean; released(a: Action): boolean; /** seconds */ heldFor(a: Action): number;
   /** what to print on a prompt: 'E', 'Ⓐ', 'Tap' */ label(a: Action): string;
@@ -27,7 +27,7 @@ export interface IHud { /** show or hide what only a fighter needs */ arm(on: bo
   hp(k: number): void; /** radiance 0..3 and how many Lights he knows (0..3) */ light(pips: number, known: number): void;
   /** null hides it */ boss(b: { name: string; under: string; hp: number; /** can be hurt right now */ open?: boolean } | null): void;
   sub(who: string | null, text?: string, dur?: number): void; /** 'move' shows how to walk */ prompt(text: string | null, action?: Action | 'move'): void; objective(text: string | null): void;
-  /** full-screen chapter card */ chapter(over: string, name: string): Promise<void>; toast(text: string): void; hurt(k: number): void; /** hold to skip, shown over cutscenes */ skip(k: number | null): void;
+  /** full-screen chapter card */ chapter(over: string, name: string): Promise<void>; toast(text: string): void; hurt(k: number): void; /** hold to skip, shown over cutscenes */ skip(k: number | null): void; /** offer it, for a moment */ hint(): void;
   lock(at: { x: number; y: number } | null): void; choose(title: string, options: Choice[]): Promise<string>; gameOver(): Promise<'retry' | 'quit'>; beads(have: string): void;
 }
 export interface IMenu { title(): Promise<{ go: 'new' | 'continue' | 'cinema'; id?: string }>; pause(): Promise<'resume' | 'restart' | 'title'>; cinema(unlocked: string[]): Promise<string | null>; credits(): Promise<void>; loading(k: number | null, text?: string): void }

@@ -56,7 +56,7 @@ export class Saves {
   /** two saves meet: the later one goes on; scenes seen and endings found are never lost */
   private meet(o: SaveData | null) {
     if (!o) return; const d = this.data, seen = union(d.seen, o.seen), endings = union(d.endings, o.endings), more = seen.length > o.seen.length || endings.length > o.endings.length;
-    if (o.stamp > d.stamp && this.idle) { this.data = { ...o, seen, endings, settings: this.had ? d.settings : o.settings }; this.had = true; this.write(); this.onNewer?.(); if (more) this.push(1.5); }
+    if (o.stamp > d.stamp && this.idle) { this.data = { ...o, seen, endings, settings: this.had ? d.settings : { ...o.settings, quality: d.settings.quality } /* how good a picture this device can draw is its own business */ }; this.had = true; this.write(); this.onNewer?.(); if (more) this.push(1.5); }
     else { d.seen = seen; d.endings = endings; if (d.stamp > o.stamp || more) this.push(1.5); }
   }
   /** one write at a time, the newest state, and never before the account has told us what it already holds */

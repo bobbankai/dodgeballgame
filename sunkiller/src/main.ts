@@ -19,7 +19,7 @@ const sorry = (e: unknown) => { console.error(e instanceof Error ? e.stack : e);
 async function main() {
   const host = document.getElementById('stage')!; injectStyle(); lendPictures(); const g = new Game(), input = new Input(host), hud = new Hud(input), audio = new GameAudio();
   const set = (p: Partial<Settings>) => { const s = { ...g.data.settings, ...p }; g.saves.mark({ settings: s }); apply(s, p); };
-  const apply = (s: Settings, p: Partial<Settings> = s) => { audio.set(s); hud.subs = s.subs; input.allowRumble = s.rumble; if (p.quality) { g.stage.setQuality(s.quality === 'auto' ? guess() : s.quality); size(); } };
+  const apply = (s: Settings, p: Partial<Settings> = s) => { audio.set(s); hud.subs = s.subs; input.allowRumble = s.rumble; if (p.quality) { g.picture(s.quality === 'auto' ? guess() : s.quality); size(); } };
   const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900, guess = () => (Q.get('q') as any) ?? (phone ? 'medium' : 'high');
   // if the graphics card lets go of us, come back by the other door, in the same place
   const KEY = 'sunkiller.gl', kept = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return false; } }; g.stage.onLost = () => { if (TEST || kept()) return; try { g.saves.leave(); sessionStorage.setItem(KEY, '1'); location.reload(); } catch (e) { sorry(e); } };
