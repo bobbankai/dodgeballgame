@@ -9,7 +9,8 @@ import type { LineId } from './script';
 import type { Place } from '../world/kit';
 import { Glim } from '../chars/glim';
 
-export interface Chapter { id: number; over: string; name: string; points: string[]; load(g: Game): Promise<void>; run(t: Teller, at: string): Promise<void> }
+export type Way = string | THREE.Vector3 | (() => THREE.Vector3 | null);
+export interface Chapter { id: number; over: string; name: string; points: string[]; /** where each beat begins, when there is no better record */ starts?: Record<string, string>; load(g: Game): Promise<void>; run(t: Teller, at: string): Promise<void> }
 export class Teller {
   glim: Glim; private talkT = 0; private queue: Promise<void> = Promise.resolve(); /** the piece that plays when nothing is trying to kill him */ calm: string | null = null; fights = 0;
   constructor(public g: Game, public ch: Chapter, private at: string) { this.glim = g.glim = new Glim(g); }
@@ -35,6 +36,8 @@ export class Teller {
   /** walk him somewhere and wait until he is there */
   walk(x: number, z: number, v = 1.45, r = 0.25, yaw?: number) { return new Promise<void>((ok) => { this.p.goal = { p: new THREE.Vector3(x, 0, z), v, r, yaw, done: ok } as any; }); }
   music(name: string | null, fade = 3) { this.calm = name; this.g.audio.music(name, { fade }); }
-  goal(text: string | null) { this.g.hud.objective(text); }
+  /** what he is trying to do, and where that is: a spot, a lamp ('lamp:id'), a place, or something worked out as he goes */
+  goal(text: string | null, where?: Way) { this.g.hud.objective(text); this.way(where); }
+  way(where?: Way) { const W = this.W; this.g.way = where === undefined ? null : typeof where === 'function' ? where : where instanceof THREE.Vector3 ? () => where : where.startsWith('lamp:') ? () => W.lamps.find((l) => l.id === where.slice(5))?.p ?? null : () => W.spots[where]?.p ?? null; }
   who?: Actor;
 }

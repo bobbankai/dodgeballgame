@@ -27,10 +27,11 @@ export class Stage {
   focus = new THREE.Vector3(); shadowRange = 14; time = 0; mood: Mood = MOOD0; private from: Mood | null = null; private mt = 0; private md = 0; gl = false; q: Quality = 'high'; w = 1280; h = 720; private grabT?: THREE.RenderTarget;
   /** a shot may light its subject from wherever looks best */ keyOverride: [number, number] | null = null; rimOverride: [number, number] | null = null; keyMul = 1; rimMul = 1; ambMul = 1; fillMul = 1;
 
+  /** the graphics card let go of us */ onLost?: () => void;
   async init(host: HTMLElement, o: { quality?: Quality; gl?: boolean } = {}) {
     this.q = o.quality ?? 'high'; const Q = QUALITY[this.q];
     this.r = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: !!o.gl, alpha: false } as any);
-    this.r.toneMapping = THREE.NoToneMapping; this.r.outputColorSpace = THREE.LinearSRGBColorSpace; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; await this.r.init(); this.gl = !(this.r.backend as any).isWebGPUBackend;
+    this.r.toneMapping = THREE.NoToneMapping; this.r.outputColorSpace = THREE.LinearSRGBColorSpace; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; await this.r.init(); this.gl = !(this.r.backend as any).isWebGPUBackend; const dev = (this.r.backend as any).device; if (!this.gl && dev?.lost) void dev.lost.then(() => this.onLost?.());
     host.append(this.r.domElement); this.r.domElement.className = 'gl'; this.post = new Post(Q.msaa); this.sky = makeSky(); this.scene.add(this.sky);
     const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.set(Q.shadow, Q.shadow); s.bias = -0.0006; s.normalBias = 0.022; s.radius = 1.6; s.camera.near = 1; s.camera.far = 160; this.scene.add(this.sun, this.sun.target); writeSky(SKYB, SKY0); this.setMood(MOOD0); this.resize();
   }

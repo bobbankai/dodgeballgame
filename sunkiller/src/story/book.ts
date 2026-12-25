@@ -2,14 +2,15 @@
 import * as THREE from 'three/webgpu';
 import type { Game } from '../game/game';
 import type { Chapter } from './teller';
-import { rad } from '../core/math';
+import { look } from '../render/stage';
 
 export const BOOK: Record<number, () => Promise<Chapter>> = {
   1: () => import('./ch1').then((m) => m.ch1),
 };
 /** behind the title: the field, and him in it, looking the way it went down */
 export async function backdrop(g: Game) {
-  const { above } = await import('../world/above'); g.world = await above(g.stage, g.fx); const W = g.world, a = g.lior; g.stage.setMood(W.moods.day); a.show(true); a.at(0.6, W.ground(0.6, -84), -84, 7); a.anim.clear(); a.loco.speed = 0; a.loco.idle = 'Idle'; a.settle(); let t = 0; const c = g.stage.cam;
-  g.always.push((dt) => { t += dt; a.update(dt); const u = Math.sin(t * 0.09); c.position.set(-1.9 + u * 0.5, W.ground(-1.9, -88.4) + 0.92 + Math.sin(t * 0.13) * 0.08, -88.6); c.fov = 34; c.updateProjectionMatrix(); c.lookAt(1.9 + u * 0.2, 2.75, -76); void rad; });
+  const [{ above }, { open, stand }] = await Promise.all([import('../world/above'), import('../cine/kit')]); const W = (g.world = await above(g.stage, g.fx)), a = g.lior, c = open(g, 'backdrop', new THREE.Vector3(0.6, 0, -84), 7), t0 = g.stage.time, T = () => g.stage.time - t0;
+  c.skippable = false; c.at(0, () => { g.stage.setMood(W.moods.day); a.show(true); a.anim.clear(); a.loco.speed = 0; a.loco.idle = 'Idle'; stand(c, g, a, 0, 0, 4); a.settle(); a.look.at = c.w(3, 14, 60); a.look.w = 0.7; });
+  c.shot(0, { p: () => c.w(1.7 + Math.sin(T() * 0.09) * 0.45, 0.78 + Math.sin(T() * 0.13) * 0.08, -4.3), l: () => c.w(-1.35 + Math.sin(T() * 0.09) * 0.2, 2.35, 8), fov: 36, hand: 0.10, ap: 0.012, range: 10, focus: () => c.w(0, 1.4, 0), sh: 14, sc: [0, 2, 4] }); c.at(36000, () => {}); c.world = () => { look.letterbox.value = 0; }; void g.scene('backdrop', c, { skippable: false });
 }
 export async function playScene(_g: Game, _id: string) { void THREE; }

@@ -21,8 +21,10 @@ async function main() {
   const set = (p: Partial<Settings>) => { const s = { ...g.data.settings, ...p }; g.saves.mark({ settings: s }); apply(s, p); };
   const apply = (s: Settings, p: Partial<Settings> = s) => { audio.set(s); hud.subs = s.subs; input.allowRumble = s.rumble; if (p.quality) { g.stage.setQuality(s.quality === 'auto' ? guess() : s.quality); size(); } };
   const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900, guess = () => (Q.get('q') as any) ?? (phone ? 'medium' : 'high');
+  // if the graphics card lets go of us, come back by the other door, in the same place
+  const KEY = 'sunkiller.gl', kept = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return false; } }; g.stage.onLost = () => { if (TEST || kept()) return; try { g.saves.leave(); sessionStorage.setItem(KEY, '1'); location.reload(); } catch (e) { sorry(e); } };
   if (TEST) g.stage.offscreen = true; const menu = new Menu(input, { data: () => g.data, set, where: () => g.saves.where, audio }); menu.veil.shut(); menu.loading(0.02, 'Seven years without a morning');
-  const size = () => g.stage.resize(innerWidth, innerHeight); await g.init(host, { input, hud, menu, audio }, { quality: g.data.settings.quality === 'auto' ? guess() : g.data.settings.quality, gl: Q.has('gl') });
+  const size = () => g.stage.resize(innerWidth, innerHeight); await g.init(host, { input, hud, menu, audio }, { quality: g.data.settings.quality === 'auto' ? guess() : g.data.settings.quality, gl: Q.has('gl') || kept() });
   addEventListener('resize', size); size(); g.saves.live = () => g.run(); menu.loading(0.15); await Promise.all([loadLibrary(), audio.load()]); menu.loading(0.5); await g.cast(); menu.loading(0.8); apply(g.data.settings, {}); audio.onLine = (id, _who, name, text, dur) => hud.sub(id ? name : null, id ? text : undefined, dur + 0.4);
   const wake = () => void audio.unlock(); for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, wake, { passive: true }); document.addEventListener('visibilitychange', () => { const h = document.visibilityState === 'hidden'; audio.sleep(h); if (h) input.flush(); if (h && !g.asleep && !g.paused && !g.cut && g.player.alive && !g.saves.idle) g.pause(); });
   const flow = new Flow(g, menu, BOOK, { quick: TEST, backdrop }); flow.onScene = (id) => playScene(g, id);
