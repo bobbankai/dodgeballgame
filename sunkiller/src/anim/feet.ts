@@ -11,11 +11,12 @@ const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(),
 
 export class Feet {
   /** how firmly feet are held, 0 = follow the clip (in the air, rolling) */ hold = 1; /** how much they follow the ground's height */ fit = 0; f: Record<Side, Foot> = { L: mk(), R: mk() }; private hip = 0; private drop = 0; /** a foot was put down by a correcting step */ onStep?: (s: Side) => void;
+  /** nothing under them: riding, floating, falling */ air = false;
   constructor(private body: Body) {}
   reset() { this.f.L = mk(); this.f.R = mk(); this.hip = this.drop = 0; }
   /** pose is in character space, M puts the character in the world */
   update(dt: number, pose: Pose, fk: Fk, M: THREE.Matrix4, ground?: (x: number, z: number, y?: number) => number) {
-    const S = this.body.hipH / 1.04, y0 = M.elements[13], rootYaw = Math.atan2(M.elements[8], M.elements[10]), sc = Math.hypot(M.elements[0], M.elements[1], M.elements[2]); inv.copy(M).invert(); let lo = 0; const move: Record<string, boolean> = {};
+    if (this.air) return; const S = this.body.hipH / 1.04, y0 = M.elements[13], rootYaw = Math.atan2(M.elements[8], M.elements[10]), sc = Math.hypot(M.elements[0], M.elements[1], M.elements[2]); inv.copy(M).invert(); let lo = 0; const move: Record<string, boolean> = {};
     for (const s of SIDES) {
       const F = this.f[s], o = this.f[s === 'L' ? 'R' : 'L']; fk.pos('foot' + s, a); fk.pos('toes' + s, b); w.copy(b).applyMatrix4(M); fk.rot('foot' + s, q0); c.set(0, 0, 1).applyQuaternion(q0); const yaw = Math.atan2(c.x, c.z) + rootYaw, restBall = this.body.ankle + this.body.ball.y;
       if (!F.has) { F.has = true; F.prev.copy(w); F.prevYaw = yaw; F.on = false; F.off.set(0, 0, 0); F.vel.set(0, 0, 0); F.oy = F.vy = 0; F.low = 0; }

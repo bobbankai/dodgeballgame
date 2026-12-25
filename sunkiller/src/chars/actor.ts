@@ -10,6 +10,7 @@ import { Cloth, Springs } from '../anim/dynamics';
 import { Face, type Emotion } from '../anim/face';
 import { Feet } from '../anim/feet';
 import type { Glb } from '../core/assets';
+import type { Ride } from './ride';
 import { clamp, damp, rad } from '../core/math';
 
 export interface ActorOpts { name: string; glow?: Glow; walk?: boolean; outline?: number; scale?: number; mats?: Partial<Record<'body' | 'face' | 'hair', any>>; shadow?: boolean }
@@ -20,7 +21,7 @@ const cache = new WeakMap<Move, Map<string, Clip>>();
 export class Actor {
   root = new THREE.Group(); model: THREE.Group; name: string; body: Body; fk: Fk; anim: Animator; loco = new Loco(); bones: THREE.Object3D[]; face?: Face; hair?: Springs; cloths: Cloth[] = []; clothMeshes: THREE.Mesh[] = []; glow: Glow; ink: THREE.Mesh[] = []; skins: THREE.Mesh[] = []; time = 0;
   /** where to look (world), how much, and how strongly the body joins in */ look: { at: THREE.Vector3 | null; w: number; chest: number; speed: number } = { at: null, w: 1, chest: 0.18, speed: 7 }; private lw = 0; private ld = new THREE.Vector3(0, 0, 1);
-  hands: Partial<Record<Side, HandGoal>> = {}; lean = { pitch: 0, roll: 0, twist: 0 }; crouch = 0; ground?: (x: number, z: number, y?: number) => number; feet: Feet; breath = 1; freeze = false; props: Record<string, THREE.Object3D> = {}; sizeKey: string;
+  /** bent under a weight, radians */ stoop = 0; hands: Partial<Record<Side, HandGoal>> = {}; lean = { pitch: 0, roll: 0, twist: 0 }; crouch = 0; ground?: (x: number, z: number, y?: number) => number; feet: Feet; breath = 1; freeze = false; props: Record<string, THREE.Object3D> = {}; sizeKey: string;
   constructor(public glb: Glb, o: ActorOpts) {
     this.name = this.root.name = o.name; this.glow = o.glow ?? new Glow(); this.model = glb.scene; this.root.add(this.model); if (o.scale) this.root.scale.setScalar(o.scale); this.model.updateMatrixWorld(true); const find = (n: string) => this.model.getObjectByName(n); this.bones = BONES.map((b) => find(b)!); this.root.scale.setScalar(1); this.root.updateMatrixWorld(true); this.body = Body.from(find); if (o.scale) this.root.scale.setScalar(o.scale); this.fk = new Fk(this.body); this.feet = new Feet(this.body); this.anim = new Animator(this.body); this.loco.body = this.body; if (o.walk !== false) this.anim.loco = this.loco; this.sizeKey = this.body.hipH.toFixed(3);
     const T = glb.textures, add: any[] = []; this.model.traverse((x: any) => {
@@ -31,6 +32,7 @@ export class Actor {
     if (o.outline !== 0) for (const x of add) { const m = x.clone(false); m.material = new OutlineMaterial({ map: x.material.o.map, glow: this.glow, width: o.outline ?? 1.5 }); m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.name = x.name + '_ink'; if (m.isSkinnedMesh) m.bind(x.skeleton, x.bindMatrix); m.morphTargetInfluences = x.morphTargetInfluences; m.morphTargetDictionary = x.morphTargetDictionary; x.parent.add(m); this.ink.push(m); }
     if (this.skins.some((x) => x.morphTargetDictionary)) this.face = new Face(this.model, [find('eyeL'), find('eyeR')]); if (glb.extras.chains?.length) this.hair = new Springs(this.model, glb.extras);
   }
+  /** someone on his back */ ride?: Ride; /** whose back she is on */ under?: Ride;
   bone(n: string) { return this.model.getObjectByName(n)!; }
   get pos() { return this.root.position; } get yaw() { return this.root.rotation.y; } set yaw(a: number) { this.root.rotation.y = a; }
   at(x: number, y: number, z: number, yawDeg?: number) { this.root.position.set(x, y, z); if (yawDeg !== undefined) this.root.rotation.y = rad(yawDeg); return this; }
@@ -46,10 +48,10 @@ export class Actor {
   addTo(s: THREE.Object3D) { s.add(this.root); for (const m of this.clothMeshes) s.add(m); return this; }
   remove() { this.root.removeFromParent(); for (const m of this.clothMeshes) m.removeFromParent(); }
 
-  update(dt: number) {
-    if (this.freeze) dt = 0; this.time += dt; const P = this.anim.update(dt), fk = this.fk, q = P.q, t = this.time; const rotBone = (i: number, r: THREE.Quaternion) => { q0.fromArray(q as any, i * 4); r.multiply(q0).toArray(q as any, i * 4); }; // local, applied in the parent's frame
+  update(dt: number, by?: Ride) {
+    if (this.under && by !== this.under) return; if (this.freeze) dt = 0; this.time += dt; const P = this.anim.update(dt), fk = this.fk, q = P.q, t = this.time; const rotBone = (i: number, r: THREE.Quaternion) => { q0.fromArray(q as any, i * 4); r.multiply(q0).toArray(q as any, i * 4); }; // local, applied in the parent's frame
     const br = Math.sin(t * 1.75) * 0.011 * this.breath; q1.setFromAxisAngle(V0.set(1, 0, 0), -br); rotBone(B.chest, q1); q1.setFromAxisAngle(V0.set(1, 0, 0), br * 0.8); rotBone(B.neck, q1); for (const s of ['L', 'R'] as Side[]) { q1.setFromAxisAngle(V0.set(0, 0, 1), (s === 'L' ? 1 : -1) * br * 0.9); rotBone(B['shoulder' + s], q1); }
-    if (this.lean.pitch || this.lean.roll || this.lean.twist) { const e = new THREE.Euler(this.lean.pitch, 0, -this.lean.roll, 'YXZ'); q1.setFromEuler(e); rotBone(0, q1); q1.setFromAxisAngle(V0.set(0, 1, 0), this.lean.twist * 0.5); rotBone(B.spine, q1); }
+    if (this.lean.pitch || this.lean.roll || this.lean.twist || this.stoop) { const e = new THREE.Euler(this.lean.pitch + this.stoop, 0, -this.lean.roll, 'YXZ'); q1.setFromEuler(e); rotBone(0, q1); q1.setFromAxisAngle(V0.set(0, 1, 0), this.lean.twist * 0.5); rotBone(B.spine, q1); }
     P.p.y -= this.crouch; fk.run(P);
     // eyes, then head, then shoulders turn toward what matters
     const lk = this.look; this.lw = damp(this.lw, lk.at ? lk.w : 0, 5, dt || 0); let gx = 0, gy = 0;
@@ -64,7 +66,7 @@ export class Actor {
     // hands that hold something
     for (const s of ['L', 'R'] as Side[]) { const h = this.hands[s]; if (!h || h.w < 0.005) continue; V0.copy(h.pos); if (h.rot) q1.copy(h.rot); if (h.world) { m0.copy(this.root.matrixWorld).invert(); V0.applyMatrix4(m0); if (h.rot) q1.premultiply(this.root.getWorldQuaternion(q2).invert()); } fk.pos('hand' + s, V1); fk.rot('hand' + s, q2); const g = s === 'L' ? 1 : -1; V1.lerp(V0, h.w); if (h.rot) q2.slerp(q1, h.w); V2.copy(h.pole ?? V2.set(0.45 * g, -1, -0.6)); fk.rot('upperChest', q0); V2.applyQuaternion(q0); fk.moveArm(P, s, V1, q2, V2, h.w * (h.pole ? 1 : 0.55)); if (h.fingers && h.w > 0.35) setFingers(P, s, fingersOf(h.fingers)); fk.run(P, B['thumb1' + s], B['little3' + s] + 1); }
     for (let i = 0; i < NB; i++) this.bones[i].quaternion.fromArray(q as any, i * 4); this.bones[0].position.copy(P.p); if (this.bones[0].parent && (this.bones[0].parent as any).isBone) this.bones[0].position.sub(this.bones[0].parent.position); this.root.updateMatrixWorld(true);
-    if (!this.freeze) { this.hair?.update(dt, t); for (const c of this.cloths) c.update(dt, t); } if (this.face) { this.face.gaze.set(gx, gy); this.face.update(dt, t); }
+    if (!this.freeze) { this.hair?.update(dt, t); for (const c of this.cloths) c.update(dt, t); } if (this.face) { this.face.gaze.set(gx, gy); this.face.update(dt, t); } this.ride?.update(dt);
   }
   /** a hand held somewhere, written like a pose key: position in character space and 'fingers/palm' */
   hold(s: Side, pos: THREE.Vector3 | null, orient?: string, w = 1) { if (!pos) { delete this.hands[s]; return; } this.hands[s] = { pos, rot: orient ? handRot(orient, s, new THREE.Quaternion()) : undefined, w }; }
