@@ -62,7 +62,7 @@ def main():
         for name in L.an:
             if 'TPose' in name or name in head['clips']: continue
             WR, WP, n, dur = L.world(name); D = {b: qm(WR[L.id[SR[b]]], qi(rR[L.id[SR[b]]][:1])) for b in BONES}
-            p = (WP[h] - rP[h][:1] * [1, 0, 1]) / hipH; clip = {'o': len(blob), 'n': n, 'd': round(dur, 4), 'loop': int('Loop' in name), 'st': []}; blob += p.astype('<f4').tobytes()
+            p = (WP[h] - rP[h][:1] * [1, 0, 1]) / hipH; clip = {'o': len(blob), 'n': n, 'd': round(dur, 4), 'loop': int('Loop' in name or name.split('|')[-1] in ('Sword_Idle', 'Fixing_Kneeling')), 'st': []}; blob += p.astype('<f4').tobytes()
             for b in BONES:
                 q = D[b] if b not in PAR else qm(qi(D[PAR[b]]), D[b]); q = q / np.linalg.norm(q, axis=1, keepdims=True); s = np.where((q[1:] * q[:-1]).sum(1) < 0, -1, 1); q[1:] *= np.cumprod(s)[:, None]
                 if q[0, 3] < 0: q = -q

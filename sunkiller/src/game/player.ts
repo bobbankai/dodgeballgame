@@ -6,17 +6,20 @@ import type { Actor } from '../chars/actor';
 import type { Trail } from '../vfx/fx';
 import { Mover } from '../anim/mover';
 import { walk } from './bodies';
+import { sweep } from './sweep';
 import { BLINK_B, BLINK_F, BLINK_L, BLINK_R, CHARGE, LAMPLIGHT, THROW } from './moves';
 import { clamp, damp, lerp, rad, wrapPi } from '../core/math';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Y = V(0, 1, 0), v0 = V(), v1 = V(), v2 = V(), v3 = V();
-/** one cut of the light combo. Times are seconds into the clip */
-interface Swing { clip: string; at: number; speed: number; hit: [number, number]; /** the next cut may start */ next: number; /** he may walk or blink away */ free: number; end: number; rec?: string; dmg: number; knock: number; reach: number; arc: [tilt: number, from: number, to: number, r: number]; v: number }
+/** the blade bites from `a` to `z`, seconds into the phrase */
+interface Bite { a: number; z: number; dmg: number; knock: number; v: number; len: number; big?: boolean }
+/** one press of the attack button: a stretch of one unbroken phrase. If the next press comes in time the phrase simply runs on, so there is no join to see */
+interface Swing { from: number; bites: Bite[]; /** the next cut may be asked for */ next: number; /** he may walk or blink away */ free: number; end: number; rec?: string }
+const PHRASE = 'Sword_Regular_Combo', PACE = 1.04;
 export const COMBO: Swing[] = [
-  { clip: 'Sword_Regular_A', at: 0.03, speed: 1.12, hit: [0.15, 0.30], next: 0.36, free: 0.40, end: 0.43, rec: 'Sword_Regular_A_Rec', dmg: 1, knock: 0.6, reach: 1.9, arc: [1.05, -0.9, 1.5, 1.35], v: 1 },
-  { clip: 'Sword_Regular_B', at: 0.0, speed: 1.12, hit: [0.14, 0.31], next: 0.40, free: 0.46, end: 0.53, rec: 'Sword_Regular_B_Rec', dmg: 1, knock: 0.8, reach: 2.0, arc: [-0.75, 1.5, -1.2, 1.45], v: 2 },
-  { clip: 'Sword_Attack', at: 0.60, speed: 1.12, hit: [0.68, 0.93], next: 1.02, free: 1.06, end: 1.42, dmg: 1.1, knock: 0.8, reach: 2.0, arc: [0.55, -1.2, 1.4, 1.4], v: 3 },
-  { clip: 'Sword_Regular_C', at: 0.16, speed: 1.08, hit: [0.58, 0.76], next: 1.02, free: 1.05, end: 1.75, dmg: 2.4, knock: 2.6, reach: 2.3, arc: [-0.95, 1.7, -1.4, 1.75], v: 4 },
+  { from: 0, bites: [{ a: 0.165, z: 0.29, dmg: 1, knock: 0.6, v: 1, len: 0.8 }], next: 0.30, free: 0.40, end: 0.47, rec: 'Sword_Regular_A_Rec' },
+  { from: 0.47, bites: [{ a: 0.625, z: 0.775, dmg: 1, knock: 0.8, v: 2, len: 0.8 }], next: 0.79, free: 0.88, end: 0.98, rec: 'Sword_Regular_B_Rec' },
+  { from: 0.98, bites: [{ a: 1.06, z: 1.29, dmg: 1.1, knock: 0.7, v: 3, len: 0.7 }, { a: 1.455, z: 1.64, dmg: 2.4, knock: 2.6, v: 4, len: 0.9, big: true }], next: 1.90, free: 1.82, end: 2.42 },
 ];
 type State = 'move' | 'swing' | 'rec' | 'charge' | 'throw' | 'blink' | 'act' | 'hurt' | 'down' | 'dead';
 /** something to walk up to and use */
@@ -28,7 +31,7 @@ export class Player implements IPlayer {
   /** he carries a blade, blinks and throws */ armed = true; /** m/s */ runV = 4.25; walkV = 1.45; dashV = 5.3; r = 0.34; things: Thing[] = []; near: Thing | null = null; /** 0..1 how hard the Hush pulls where there is no lamp */ dark = 0; inLight: Lamp | null = null; steps = 0; /** the camera's yaw, set by the camera */ view = 0; lances: Lance[] = []; onStep?: (side: 'L' | 'R') => void; /** for scripts: walk here */ goal: { p: THREE.Vector3; v: number; r: number; done?: () => void; yaw?: number } | null = null;
   private n = 0; private struck = new Set<Foe>(); private want: { a: 'attack' | 'heavy' | 'dodge'; t: number } | null = null; private bv = V(); private blinkT = 9; private perfectT = 9; private calm = 9; private runT = 0; private go = 1; private trail: Trail | null = null; private bladeK = 0; private bladeOut = 0; private charge = 0; private chargeFx = 0; private fired = false; private arc = false; private act: { t: number; dur: number; at: [number, () => void][]; end?: () => void } | null = null; private fall = 0; private idle = 0; private warm = 0; private aimYaw: number | null = null; private pa = V(); private pb = V(); private streak = 0;
 
-  constructor(public g: IGame, public actor: Actor, o: { armed?: boolean; run?: number; walk?: number; dash?: number } = {}) { this.pos = actor.root.position; this.mover = new Mover(actor); this.armed = o.armed ?? true; this.runV = o.run ?? this.runV; this.walkV = o.walk ?? this.walkV; this.dashV = o.dash ?? this.dashV; actor.loco.step = (s, sp) => this.footstep(s, sp); }
+  constructor(public g: IGame, public actor: Actor, o: { armed?: boolean; run?: number; walk?: number; dash?: number } = {}) { this.pos = actor.root.position; this.mover = new Mover(actor); this.armed = o.armed ?? true; this.runV = o.run ?? this.runV; this.walkV = o.walk ?? this.walkV; this.dashV = o.dash ?? this.dashV; actor.loco.step = (s, sp) => this.footstep(s, sp); this.mover.onCut = (v) => { const g = this.g, f = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)), p = this.pos.clone().addScaledVector(f, 0.45); g.audio.sfx('skid', { pos: p, v: clamp(v / 9), rate: 1.25 }); g.fx.dust({ p, r: 0.22, n: 6, size: 0.17, life: 0.75, dir: f.multiplyScalar(1.3), dark: '#33333c', light: '#7a7780' }); }; }
   get yaw() { return this.actor.yaw; } set yaw(a: number) { this.actor.yaw = a; }
   get fighting() { return this.calm < 4 || !!this.target; }
   get busy() { return this.state !== 'move'; }
@@ -55,7 +58,7 @@ export class Player implements IPlayer {
 
   private set(s: State) { this.state = s; this.t = 0; }
   private endTrail() { if (this.trail) { this.trail.on = false; this.trail = null; } }
-  private stopSwing() { this.endTrail(); this.charge = 0; this.g.audio.stopSfx?.('charge', 0.1); this.struck.clear(); }
+  private stopSwing() { this.cutId++; this.endTrail(); this.charge = 0; this.g.audio.stopSfx?.('charge', 0.1); this.struck.clear(); }
 
   // ── aim ──
   /** whoever he most likely means: near, and where the stick or his nose points */
@@ -71,7 +74,7 @@ export class Player implements IPlayer {
   update(dt: number) {
     const g = this.g, inp = g.input, a = this.actor, free = !this.locked && this.alive && inp.enabled; this.t += dt; this.blinkT += dt; this.perfectT += dt; this.calm += dt; this.actor.face; if (this.target && (!this.target.alive || !this.target.targetable || this.target.pos.distanceTo(this.pos) > 42)) this.target = null;
     if (free) { if (inp.pressed('lock')) this.toggleLock(); if (this.armed) for (const k of ['attack', 'heavy', 'dodge'] as const) if (inp.pressed(k)) this.want = { a: k, t: 0.32 }; } if (this.want && (this.want.t -= dt) < 0) this.want = null;
-    v2.set(0, 0, 0); if (free) this.wish(v2); let dx = 0, dz = 0; const T = this.target;
+    a.alert = damp(a.alert, this.target || this.calm < 3 ? 1 : 0, 3, dt); v2.set(0, 0, 0); if (free) this.wish(v2); let dx = 0, dz = 0; const T = this.target;
     switch (this.state) {
       case 'move': {
         if (this.want && free) { if (this.start(this.want.a)) break; }
@@ -80,28 +83,29 @@ export class Player implements IPlayer {
         let face: number | null = null; if (T) { T.aim(v0); face = Math.atan2(v0.x - this.pos.x, v0.z - this.pos.z); } else if (this.aimYaw !== null && v2.lengthSq() < 0.01) { face = this.aimYaw; if (Math.abs(wrapPi(face - this.yaw)) < 0.03) this.aimYaw = null; }
         const o = this.mover.update(dt, v2.x, v2.z, { face, quick: this.fighting ? 0.13 : undefined, turn: this.fighting ? 15 : undefined }); dx = o.x; dz = o.z; a.loco.idle = T || this.calm < 3 ? 'Sword_Idle' : 'Idle'; break;
       }
-      case 'swing': case 'rec': { const S = COMBO[this.n], c = a.anim.top, ct = this.state === 'swing' ? S.at + this.t * S.speed : 99, m = a.anim.moved, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
+      case 'swing': case 'rec': { const S = COMBO[this.n], c = a.anim.top, m = a.anim.moved, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), e = Math.exp(-9 * dt); this.mover.rest(dt);
         if (this.state === 'swing') {
-          const foe = T ?? this.aimed; if (ct < S.hit[1] && foe?.alive) { foe.aim(v0); const d = wrapPi(Math.atan2(v0.x - this.pos.x, v0.z - this.pos.z) - this.yaw); this.yaw += clamp(d, -dt * 13, dt * 13); } else if (ct < S.hit[0] && v2.lengthSq() > 0.1) this.yaw += clamp(wrapPi(Math.atan2(v2.x, v2.z) - this.yaw), -dt * 9, dt * 9);
-          if (ct > S.hit[0] - 0.07 && !this.trail && !this.arc) { this.trail = g.fx.trail((p, q) => g.blade.ends(p, q), 0.13, '#ffae38', 1.5); }
-          if (ct >= S.hit[0] && !this.arc) { this.arc = true; g.audio.sfx('swing' + S.v, { pos: this.pos }); const [tilt, f, t, r] = S.arc, q = a.root.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, tilt))); g.fx.slash({ p: this.pos.clone().add(v0.set(sy * 0.35, 1.02, cy * 0.35)), q, r, w: r * 0.36, from: f, to: t, life: 0.24, i: this.n === 3 ? 2.6 : 1.7, move: v1.set(sy * 1.6, 0, cy * 1.6).clone() }); g.blade.ends(this.pa, this.pb); }
-          if (ct >= S.hit[0] && ct <= S.hit[1]) this.reap(S); if (ct > S.hit[1] + 0.05) this.endTrail();
-          if (this.n === 3 && ct > S.hit[1] - 0.05 && !this.fired) { this.fired = true; const p = v0.copy(this.pos).add(v1.set(sy * 1.2, 0.04, cy * 1.2)).clone(); g.fx.crack({ p, r: 1.5, life: 1.1, speed: 6, i: 1.6 }); g.fx.dust({ p, r: 0.6, n: 7, size: 0.22, life: 0.8 }); g.fx.ring({ p: p.clone().setY(p.y + 0.05), r: [0.2, 2.6], life: 0.4, i: 1.2, w: 0.2 }); g.shake(0.6); }
-          if (this.want && free) { const w = this.want.a; if ((w === 'dodge' && (ct < S.hit[0] - 0.06 || ct > S.hit[1])) || (w !== 'dodge' && ct >= S.next)) { if (this.start(w)) break; } }
-          if (ct >= S.free && v2.lengthSq() > 0.12) { this.leave(0.2); break; } if (ct >= S.end) { if (S.rec) { this.state = 'rec'; this.t = 0; a.play(S.rec, { fade: 0.08, root: true, speed: 1.15 }); } else this.leave(0.3); break; }
-        } else { if (this.want && free && this.start(this.want.a, true)) break; if (this.t > 0.05 && v2.lengthSq() > 0.12) { this.leave(0.2); break; } if (!c || this.t > c.clip.dur / 1.15 - 0.25) { this.leave(0.3); break; } }
-        const k = this.go; dx = (m.x * cy + m.z * sy) * k; dz = (m.z * cy - m.x * sy) * k; break;
+          const ct = c?.clip.name === PHRASE ? c.t : 99, B = S.bites, last = B[B.length - 1], w = B[this.bite], foe = T ?? this.aimed;
+          if (w && ct < w.z && foe?.alive) { foe.aim(v0); const d = wrapPi(Math.atan2(v0.x - this.pos.x, v0.z - this.pos.z) - this.yaw); this.yaw += clamp(d, -dt * 13, dt * 13); } else if (w && ct < w.a && v2.lengthSq() > 0.1) this.yaw += clamp(wrapPi(Math.atan2(v2.x, v2.z) - this.yaw), -dt * 9, dt * 9);
+          if (c) c.speed = damp(c.speed, this.keen && w && ct < w.a - 0.07 ? 1.32 : PACE, 24, dt); // asked for early, the wait between cuts is shorter
+          if (w && ct >= w.a - 0.02 && !this.arc) { this.arc = true; const W = sweep(a.body, a.clip(PHRASE), w.a, w.z), id = this.cutId; g.audio.sfx('swing' + w.v, { pos: this.pos }); g.blade.ends(this.pa, this.pb); g.fx.sweep({ g: W.geo, at: a.root, len: w.len, i: w.big ? 1.9 : 1.35, life: w.big ? 0.34 : 0.24, head: () => { const t = a.anim.top; return this.cutId === id && t?.clip.name === PHRASE ? W.at(t.t) : 1; } }); }
+          if (w && ct >= w.a) { this.reap(w); if (w.big && ct > w.z - 0.07 && !this.fired) { this.fired = true; this.scrape(); } }
+          if (w && ct > w.z) { this.bite++; this.arc = false; this.struck.clear(); this.approach(B[this.bite], ct); }
+          if (this.want && free) { const k = this.want.a, biting = B.some((b) => ct > b.a - 0.07 && ct <= b.z); if (k === 'dodge' ? !biting : ct >= S.next && ct >= last.z) { if (this.start(k)) break; } }
+          if (ct >= S.free && v2.lengthSq() > 0.12) { this.leave(0.22); break; } if (ct >= S.end) { if (S.rec) { this.state = 'rec'; this.t = 0; a.play(S.rec, { fade: 0.16, root: true, speed: 1.1 }); } else this.leave(0.35); break; }
+        } else { if (this.want && free && this.start(this.want.a, true)) break; if (this.t > 0.05 && v2.lengthSq() > 0.12) { this.leave(0.22); break; } if (!c || this.t > c.clip.dur / 1.1 - 0.25) { this.leave(0.3); break; } }
+        const k = this.go; dx = (m.x * cy + m.z * sy) * k + (this.run.x * (1 - e)) / 9; dz = (m.z * cy - m.x * sy) * k + (this.run.z * (1 - e)) / 9; this.run.multiplyScalar(e); break;
       }
-      case 'charge': { const foe = T ?? this.seek(30, 0.9); if (foe) { foe.aim(v0); this.aimYaw = Math.atan2(v0.x - this.pos.x, v0.z - this.pos.z); } else this.aimYaw = v2.lengthSq() > 0.1 ? Math.atan2(v2.x, v2.z) : this.view; this.aimed = foe; this.yaw += clamp(wrapPi(this.aimYaw - this.yaw), -dt * 9, dt * 9); const k0 = this.charge; this.charge = Math.min(1, this.charge + dt / 0.95); a.look.at = foe ? foe.aim(this.la).clone() : null;
+      case 'charge': { this.mover.rest(dt); const foe = T ?? this.seek(30, 0.9); if (foe) { foe.aim(v0); this.aimYaw = Math.atan2(v0.x - this.pos.x, v0.z - this.pos.z); } else this.aimYaw = v2.lengthSq() > 0.1 ? Math.atan2(v2.x, v2.z) : this.view; this.aimed = foe; this.yaw += clamp(wrapPi(this.aimYaw - this.yaw), -dt * 9, dt * 9); const k0 = this.charge; this.charge = Math.min(1, this.charge + dt / 0.95); a.look.at = foe ? foe.aim(this.la).clone() : null;
         g.blade.show(lerp(0.75, 1.32, this.charge), 0.9 + this.charge * 0.8); this.chargeFx += dt * (24 + 50 * this.charge); const h = a.worldPos('handR', v0); while (this.chargeFx > 1) { this.chargeFx -= 1; const an = Math.random() * 6.283, el = Math.random() * 2 - 1, R = 0.5 + Math.random() * 0.5, c = Math.sqrt(1 - el * el); g.fx.burst({ n: 1, p: v1.set(h.x + Math.cos(an) * c * R, h.y + el * R, h.z + Math.sin(an) * c * R).clone(), to: h.clone(), speed: [0, 0.2], life: [0.25, 0.45], size: [0.006, 0.016], bright: 5, spr: 'ember', color: ['#ffd27a', '#ff9d2b'] } as any); }
         if (k0 < 1 && this.charge >= 1) { g.fx.flare({ p: () => a.worldPos('handR', V()), size: 1.1, life: 0.35, i: 1.6, streak: 1.6 }); g.audio.sfx('glint'); g.input.rumble(0.2, 0.6, 80); }
         if (this.want?.a === 'dodge' && free) { this.stopSwing(); if (this.start('dodge')) break; } if (!inp.down('heavy') && this.t > 0.18) { this.set('throw'); this.fired = false; a.play(THROW, { fade: 0.05 }); g.audio.stopSfx?.('charge', 0.05); } break; }
-      case 'throw': if (!this.fired && this.t >= 0.14) { this.fired = true; this.loose(this.aimed, this.charge); this.charge = 0; } if (this.want && free && this.t > 0.42 && this.start(this.want.a)) break; if (this.t > 0.46 && v2.lengthSq() > 0.12) this.leave(0.22); else if (this.t > 0.9) this.leave(0.3); break;
-      case 'blink': { const D = 0.27, u = clamp(this.t / D), sp = u < 1 ? (4.3 / D) * 1.9 * Math.pow(1 - u, 0.9) : 0; dx = this.bv.x * sp * dt; dz = this.bv.z * sp * dt; a.glow.spirit.value = u < 0.62 ? Math.min(1, this.t * 14) : damp(a.glow.spirit.value, 0, 16, dt); this.streak -= dt; if (this.streak < 0 && u < 0.8) { this.streak = 0.055; g.fx.ghost(a.model ? (this.meshes ??= this.skinned()) : [], { life: 0.34, color: '#ffb648', i: 0.9 }); }
+      case 'throw': this.mover.rest(dt); if (!this.fired && this.t >= 0.14) { this.fired = true; this.loose(this.aimed, this.charge); this.charge = 0; } if (this.want && free && this.t > 0.42 && this.start(this.want.a)) break; if (this.t > 0.46 && v2.lengthSq() > 0.12) this.leave(0.22); else if (this.t > 0.9) this.leave(0.3); break;
+      case 'blink': { this.mover.rest(dt); const D = 0.27, u = clamp(this.t / D), sp = u < 1 ? (4.3 / D) * 1.9 * Math.pow(1 - u, 0.9) : 0; dx = this.bv.x * sp * dt; dz = this.bv.z * sp * dt; a.glow.spirit.value = u < 0.62 ? Math.min(1, this.t * 14) : damp(a.glow.spirit.value, 0, 16, dt); this.streak -= dt; if (this.streak < 0 && u < 0.8) { this.streak = 0.055; g.fx.ghost(a.model ? (this.meshes ??= this.skinned()) : [], { life: 0.34, color: '#ffb648', i: 0.9 }); }
         if (this.t > 0.30) this.ghost = false; if (this.want && free && this.t > (this.want.a === 'dodge' ? 0.40 : 0.30)) { if (this.start(this.want.a)) break; } if (this.t > 0.33 && v2.lengthSq() > 0.12) this.leave(0.22, true); else if (this.t > 0.70) this.leave(0.28); break; }
-      case 'hurt': dx = this.bv.x * dt; dz = this.bv.z * dt; this.bv.multiplyScalar(Math.exp(-7 * dt)); if (this.want?.a === 'dodge' && this.t > 0.16 && free) { if (this.start('dodge')) break; } if (this.t > 0.36) this.leave(0.25); break;
-      case 'down': dx = this.bv.x * dt; dz = this.bv.z * dt; this.bv.multiplyScalar(Math.exp(-4.2 * dt)); if (this.t > 0.7) this.ghost = false; if (this.want?.a === 'dodge' && this.t > 0.62 && free) { if (this.start('dodge')) break; } if (this.t > 0.95) this.leave(0.4); break;
-      case 'act': { const A = this.act!; A.t += dt; while (A.at.length && A.at[0][0] <= A.t) A.at.shift()![1](); if (A.t >= A.dur) { this.act = null; this.leave(0.35); A.end?.(); } break; }
+      case 'hurt': this.mover.rest(dt); dx = this.bv.x * dt; dz = this.bv.z * dt; this.bv.multiplyScalar(Math.exp(-7 * dt)); if (this.want?.a === 'dodge' && this.t > 0.16 && free) { if (this.start('dodge')) break; } if (this.t > 0.36) this.leave(0.25); break;
+      case 'down': this.mover.rest(dt); dx = this.bv.x * dt; dz = this.bv.z * dt; this.bv.multiplyScalar(Math.exp(-4.2 * dt)); if (this.t > 0.7) this.ghost = false; if (this.want?.a === 'dodge' && this.t > 0.62 && free) { if (this.start('dodge')) break; } if (this.t > 0.95) this.leave(0.4); break;
+      case 'act': { this.mover.rest(dt); const A = this.act!; A.t += dt; while (A.at.length && A.at[0][0] <= A.t) A.at.shift()![1](); if (A.t >= A.dur) { this.act = null; this.leave(0.35); A.end?.(); } break; }
       case 'dead': break;
     }
     // ── the body in the world ──
@@ -119,18 +123,27 @@ export class Player implements IPlayer {
     if (w === 'dodge') { this.stopSwing(); this.wish(v1); const still = v1.lengthSq() < 0.05, T = this.target; if (still) { v1.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); if (T || this.fighting) v1.negate(); } v1.normalize(); let m = BLINK_F; const rel = wrapPi(Math.atan2(v1.x, v1.z) - this.yaw), keep = !!T || still; if (keep) m = Math.abs(rel) > 2.2 ? BLINK_B : Math.abs(rel) < 0.9 ? BLINK_F : rel > 0 ? BLINK_L : BLINK_R; else this.yaw = Math.atan2(v1.x, v1.z);
       this.bv.copy(v1); this.set('blink'); this.blinkT = 0; this.ghost = true; this.streak = 0; a.play(m, { fade: 0.05 }); g.audio.sfx('dodge', { pos: this.pos }); const p = a.worldPos('chest', V()); g.fx.burst({ n: 26, p, r: 0.25, dir: v1.clone().negate(), cone: 0.7, speed: [0.6, 3.4], life: [0.25, 0.7], size: [0.008, 0.024], bright: 5, spr: 'ember', color: ['#ffd27a', '#ff9d2b'], drag: 2.4, stretch: 0.8 }); g.fx.dust({ p: this.pos.clone(), r: 0.25, n: 4, size: 0.16, life: 0.6, dir: v1.clone().negate() }); return true; }
     if (w === 'heavy') { this.stopSwing(); this.set('charge'); this.charge = 0; this.fired = false; this.bladeOut = 2; this.aimed = this.seek(30, 0.9); a.play(CHARGE, { fade: 0.14 }); g.audio.sfx('lance_charge', { id: 'charge', pos: this.pos }); return true; }
-    const S0 = this.state === 'swing' || (this.state === 'rec' && late) || (this.state === 'blink'); this.n = this.state === 'swing' || (late && this.t < 0.35) ? (this.n + 1) % COMBO.length : 0; void S0; this.endTrail(); this.struck.clear(); this.arc = false; this.fired = false; const S = COMBO[this.n]; this.set('swing'); this.aimed = this.seek(4.6); this.bladeOut = 1.6;
-    // the step carries him to where the blade will bite: not short of it, not through it
-    const travel = this.travel(S); this.go = 1; if (this.aimed) { this.aimed.aim(v0); const d = Math.hypot(v0.x - this.pos.x, v0.z - this.pos.z) - this.aimed.radius - 1.05; this.go = clamp(d / Math.max(0.25, travel), 0, 2.6); } a.play(S.clip, { at: S.at, speed: S.speed, fade: this.n ? 0.09 : 0.07, root: true }); return true;
+    const flow = a.anim.top?.clip.name === PHRASE && this.state === 'swing' && this.n < COMBO.length - 1, late2 = this.state === 'rec' && late && this.t < 0.45, was = this.state; this.n = flow || late2 ? this.n + 1 : 0; const S = COMBO[this.n];
+    this.struck.clear(); this.arc = this.fired = false; this.bite = 0; this.cutId++; this.keen = flow; this.set('swing'); this.aimed = this.seek(4.6); this.bladeOut = 1.6; this.run.set(0, 0, 0); if (was === 'move' || was === 'blink') this.run.copy(this.vel).clampLength(0, this.dashV);
+    if (!flow) a.play(PHRASE, { at: late2 ? S.from + 0.04 : 0, speed: PACE, fade: late2 ? 0.16 : was === 'swing' ? 0.2 : 0.1, root: true }); this.approach(S.bites[0], flow ? a.anim.top!.t : S.from); return true;
   }
-  private trav = new Map<string, number>();
-  private travel(S: Swing) { let d = this.trav.get(S.clip); if (d === undefined) { const c = this.actor.clip(S.clip), i = Math.round(S.at * c.fps), j = Math.min(c.n - 1, Math.round(S.hit[1] * c.fps)); d = Math.max(0, (c.p[j * 3 + 2] - c.p[i * 3 + 2]) * this.actor.body.hipH); this.trav.set(S.clip, d); } return d; }
+  private bite = 0; private cutId = 0; private keen = false; private run = V();
+  /** the step carries him to where the blade will bite: not short of it, not through it */
+  private approach(b: Bite | undefined, from: number) {
+    this.go = 1; if (!b || !this.aimed?.alive) return; const c = this.actor.clip(PHRASE), i = Math.round(from * c.fps), j = Math.round(((b.a + b.z) / 2) * c.fps), step = Math.max(0.2, (c.p[j * 3 + 2] - c.p[i * 3 + 2]) * this.actor.body.hipH), v = this.run.length() / 9;
+    this.aimed.aim(v0); const room = Math.max(0, Math.hypot(v0.x - this.pos.x, v0.z - this.pos.z) - this.aimed.radius - 1.0); if (v > room) this.run.multiplyScalar(room / v); this.go = clamp((room - Math.min(v, room)) / step, 0.12, 2.4);
+  }
+  /** the last cut runs into the ground */
+  private scrape() {
+    const g = this.g; g.blade.ends(v0, v1); const p = v1.clone(), y = g.world.ground(p.x, p.z, this.pos.y + 1); p.y = Number.isFinite(y) ? y + 0.03 : this.pos.y + 0.03; const d = V(Math.sin(this.yaw), 0.35, Math.cos(this.yaw)).normalize();
+    g.fx.crack({ p: p.clone(), r: 1.35, life: 1.1, speed: 6, i: 1.5 }); g.fx.burst({ n: 34, p: p.clone(), dir: d, cone: 0.75, speed: [3, 10], life: [0.2, 0.6], size: [0.006, 0.018], spr: 'spark', stretch: 1.2, bright: 7, drag: 2.2, grav: 9 }); g.fx.dust({ p: p.clone(), r: 0.55, n: 7, size: 0.22, life: 0.8 }); g.fx.light({ p, i: 3, r: 4.5, life: 0.25, haze: 0.15 }); g.shake(0.6); g.audio.sfx('stone_break', { pos: p, v: 0.35, rate: 1.5 });
+  }
 
   /** what the edge touches this frame, plus a little kindness in front of him */
-  private reap(S: Swing) {
-    const g = this.g, a = v0, b = v1; g.blade.ends(a, b); const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+  private reap(S: Bite) {
+    const g = this.g, a = v0, b = v1; g.blade.ends(a, b); const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), reach = S.big ? 2.3 : 2;
     for (const f of g.foes) { if (!f.alive || this.struck.has(f)) continue; let part: string | null = null; for (let k = 0; k < 3 && !part; k++) for (let i = 0; i <= 4 && !part; i++) { const u = k / 2, w = 0.2 + (i / 4) * 0.95; v2.set(lerp(lerp(this.pa.x, a.x, u), lerp(this.pb.x, b.x, u), w), lerp(lerp(this.pa.y, a.y, u), lerp(this.pb.y, b.y, u), w), lerp(lerp(this.pa.z, a.z, u), lerp(this.pb.z, b.z, u), w)); part = f.touch(v2, 0.3); }
-      if (!part) part = f.touch(v2.set(this.pos.x + sy * S.reach * 0.62, this.pos.y + 1.0, this.pos.z + cy * S.reach * 0.62), 0.72); if (!part) continue; this.struck.add(f); this.land(f, part, { dmg: S.dmg, from: this.pos, kind: 'light', knock: S.knock }, this.n === 3); }
+      if (!part) part = f.touch(v2.set(this.pos.x + sy * reach * 0.62, this.pos.y + 1.0, this.pos.z + cy * reach * 0.62), 0.72); if (!part) continue; this.struck.add(f); this.land(f, part, { dmg: S.dmg, from: this.pos, kind: 'light', knock: S.knock }, !!S.big); }
     this.pa.copy(a); this.pb.copy(b);
   }
   /** a blow has landed: the world has to feel it */
