@@ -27,7 +27,9 @@ export class Ride {
   /** 0 she sits high .. 1 she has slid as far as she will */ sag = 0; private hop = -1; private hop0 = 0; private dip = 0; onHitch?: (beat: 'dip' | 'up' | 'land') => void; private beat = 0;
   /** knees, a breath, and up: he bounces her back to where she belongs */ hitch() { if (this.hop >= 0) return false; this.hop = 0; this.hop0 = this.sag; this.beat = 0; return true; }
   get hitching() { return this.hop >= 0; }
-  constructor(public a: Actor, public b: Actor) { a.ride = this; b.under = this; b.feet.air = true; b.look.chest = 0.05; b.anim.clear(); b.play(RIDE, { fade: 0, loop: true }); this.place(0); b.update(0, this); b.settle(); }
+  constructor(public a: Actor, public b: Actor) { this.mount(); }
+  /** up she goes (again) */
+  mount() { const { a, b } = this; this.on = true; this.had = false; this.tr = null; this.hop = -1; this.sag = 0; this.busy = {}; this.loose = {}; this.slip.set(0, 0, 0); a.hands = {}; b.hands = {}; a.ride = this; b.under = this; b.feet.air = true; b.look.chest = 0.05; b.anim.clear(); b.play(RIDE, { fade: 0, loop: true }); a.stoop = 0.24 * this.k; this.place(0); b.update(0, this); b.settle(); return this; }
   /** let go of each other. Whoever calls this puts her somewhere */
   free() { this.on = false; const { a, b } = this; if (a.ride === this) a.ride = undefined; if (b.under === this) b.under = undefined; b.feet.air = false; b.feet.reset(); this.tr?.stop(0.4); a.stoop = 0; a.crouch = 0; this.hop = -1; this.sag = 0; for (const s of SIDES) { delete a.hands[s]; delete b.hands[s]; } b.root.rotation.set(0, b.root.rotation.y, 0, 'XYZ'); }
   /** called by him, at the end of his own frame */

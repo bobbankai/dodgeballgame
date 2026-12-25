@@ -3,11 +3,11 @@ import * as THREE from 'three/webgpu';
 import { G } from '../render/globals';
 import { noise1 } from '../core/math';
 
-const v = () => new THREE.Vector3(), a = v(), b = v(), c = v(), d = v(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), STEP = 1 / 90;
+const v = () => new THREE.Vector3(), a = v(), b = v(), c = v(), d = v(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), qm = new THREE.Matrix4(), e0 = v(), STEP = 1 / 90;
 
 interface Joint { bone: THREE.Object3D; parent: THREE.Object3D; len: number; dir: THREE.Vector3; tail: THREE.Vector3; prev: THREE.Vector3; stiff: number; drag: number; grav: number; r: number }
 export class Springs {
-  chains: Joint[][] = []; cols: { bone: THREE.Object3D; p: THREE.Vector3; r: number; w: THREE.Vector3 }[] = []; wind = 1; private h = STEP; private fresh = true; stiffMul = 1; lift = 0;
+  chains: Joint[][] = []; cols: { bone: THREE.Object3D; p: THREE.Vector3; r: number; w: THREE.Vector3 }[] = []; wind = 1; private h = STEP; private fresh = true; stiffMul = 1; lift = 0; /** how far a lock may swing out of its cut, radians: short, styled hair keeps its shape even when he lies down */ limit = 1.15;
   constructor(root: THREE.Object3D, ex: any) {
     const f = (n: string) => root.getObjectByName(n); for (const c of ex.colliders ?? []) { const o = f(c.bone); if (o) this.cols.push({ bone: o, p: new THREE.Vector3(...(c.p as [number, number, number])), r: c.r, w: v() }); }
     for (const ch of ex.chains ?? []) { const r = f(ch.root); if (!r) continue; const walk = (o: THREE.Object3D, list: Joint[]) => { const kids = o.children.filter((k) => (k as any).isBone); if (!kids.length) return list; const k = kids[0], dir = k.position.clone(), len = dir.length(); if (len > 1e-4) list.push({ bone: o, parent: o.parent!, len, dir: dir.normalize(), tail: v(), prev: v(), stiff: ch.stiff, drag: ch.drag, grav: ch.grav, r: ch.r }); for (const q of kids.slice(1)) { const sub = walk(q, []); if (sub.length) this.chains.push(sub); } return walk(k, list); }; const l = walk(r, []); if (l.length) this.chains.push(l); }
@@ -21,7 +21,7 @@ export class Springs {
         j.parent.getWorldQuaternion(qa); a.setFromMatrixPosition(j.parent.matrixWorld); c.copy(j.bone.position).applyMatrix4(j.parent.matrixWorld); b.copy(j.dir).applyQuaternion(qa); const L = j.len;
         for (let s = 0; s < n; s++) {
           const g = 0.55 + 0.75 * noise1(time * 2.3 + s * h * 2 + ci * 0.21, 3), wk = this.wind * 0.9 * h * STEP * 60 * j.len * 14; d.copy(j.tail).sub(j.prev).multiplyScalar(Math.pow(1 - j.drag, h * 60 * 0.8) * (s ? 1 : vr)); j.prev.copy(j.tail); j.tail.add(d).addScaledVector(b, j.stiff * this.stiffMul * h * 0.42 * (L / 0.06)); j.tail.y -= (j.grav * 0.25 + 0.05) * h * (L / 0.06) - this.lift * h * (L / 0.06); j.tail.x += W.x * g * wk; j.tail.z += W.z * g * wk;
-          for (const k of this.cols) { const R = k.r * 0.98 + j.r * 0.5; d.copy(j.tail).sub(k.w); const q = d.lengthSq(); if (q < R * R && q > 1e-9) j.tail.copy(k.w).addScaledVector(d.normalize(), R); } d.copy(j.tail).sub(c).normalize(); j.tail.copy(c).addScaledVector(d, L);
+          for (const k of this.cols) { const R = k.r * 0.98 + j.r * 0.5; d.copy(j.tail).sub(k.w); const q = d.lengthSq(); if (q < R * R && q > 1e-9) j.tail.copy(k.w).addScaledVector(d.normalize(), R); } d.copy(j.tail).sub(c).normalize(); const co = d.dot(b), li = this.limit; if (co < Math.cos(li)) { const an = Math.acos(Math.max(-1, co)), to = li + (an - li) * 0.12, si = Math.sin(an) || 1e-4; d.multiplyScalar(Math.sin(to) / si).addScaledVector(b, Math.sin(an - to) / si).normalize(); } j.tail.copy(c).addScaledVector(d, L);
         }
         d.copy(j.tail).sub(c).normalize(); qb.setFromUnitVectors(b, d); qc.copy(qa).invert().multiply(qb).multiply(qa); j.bone.quaternion.copy(qc); j.bone.updateMatrix(); j.bone.matrixWorld.multiplyMatrices(j.parent.matrixWorld, j.bone.matrix);
       }
@@ -29,21 +29,31 @@ export class Springs {
   }
 }
 
+/** a point that goes where the body goes; `more` shares it between bones the way the skin beneath it is shared */
+export interface Pin { bone: THREE.Object3D; o: THREE.Vector3; more?: { bone: THREE.Object3D; o: THREE.Vector3; w: number }[] }
+/** a pin for a place on (or just above) someone's clothes: it takes the weights of the vertex nearest to it (or to `like`, so that neighbours stay together), passing over those that follow a bone named in `not`. Call it while they stand in their rest pose */
+export function skinPin(m: THREE.SkinnedMesh, p: THREE.Vector3, like = p, not?: RegExp): Pin {
+  const g = m.geometry, P = g.attributes.position, I = g.attributes.skinIndex, W = g.attributes.skinWeight; a.copy(like).applyMatrix4(qm.copy(m.matrixWorld).invert()); let best = 1e9, k = 0; for (let i = 0; i < P.count; i++) { const x = P.getX(i) - a.x, y = P.getY(i) - a.y, z = P.getZ(i) - a.z, d2 = x * x + y * y + z * z; if (d2 >= best) continue; if (not) { let w = 0; for (let j = 0; j < 4; j++) if (not.test(m.skeleton.bones[I.getComponent(i, j)].name)) w += W.getComponent(i, j); if (w > 0.2) continue; } best = d2; k = i; }
+  const L: { bone: THREE.Object3D; o: THREE.Vector3; w: number }[] = []; let sum = 0; for (let j = 0; j < 4; j++) { const w = W.getComponent(k, j); if (w < 0.04) continue; const bone = m.skeleton.bones[I.getComponent(k, j)]; L.push({ bone, o: bone.worldToLocal(p.clone()), w }); sum += w; } for (const l of L) l.w /= sum; return { bone: L[0].bone, o: L[0].o, more: L.length > 1 ? L : undefined };
+}
+
 export interface Capsule { a: THREE.Object3D; b: THREE.Object3D; r: number; oa?: THREE.Vector3; ob?: THREE.Vector3; A: THREE.Vector3; B: THREE.Vector3 }
 /** A sheet of cloth hanging from bones: rows hang from row 0, whose points are pinned. Air pushes on it only as far as it
  *  stands against the air, so it streams, billows and flutters, and gravity always brings it down again. It is drawn finer
  *  than it is worked out (a smooth surface through the points). */
 export class Cloth {
-  n: number; P: Float32Array; O: Float32Array; geo = new THREE.BufferGeometry(); rest: Float32Array; pins: { bone: THREE.Object3D; o: THREE.Vector3 }[]; caps: Capsule[]; damp = 0.993; grav = 9.8; /** how much of the air it catches: 0.5 heavy wool, 1.5 thin silk */ wind = 1; stiff = 1;
+  n: number; P: Float32Array; O: Float32Array; geo = new THREE.BufferGeometry(); rest: Float32Array; pins: Pin[]; caps: Capsule[]; damp = 0.993; grav = 9.8; /** how much of the air it catches: 0.5 heavy wool, 1.5 thin silk */ wind = 1; stiff = 1;
   /** how high a point may rise over its pin, radians (negative = it always hangs at least that much) */ rise = 0.12; /** how far it may swing from where it would hang, metres per metre of length; 0 = free */ leash = 0; /** which way it hangs, radians out from the body */ slope = 0.2;
-  private h = STEP; private fresh = true; margin = 0.012; private w: Float32Array; /** extra acceleration, e.g. the updraught of a power */ push = new THREE.Vector3(); floor = -1e9; private N: Float32Array; private out: Float32Array; private seed = Math.random() * 40; private last: number[] = []; private fall = 0; private fr: number; private fc: number; private T: Float32Array;
-  constructor(public cols: number, public rows: number, pins: { bone: THREE.Object3D; o: THREE.Vector3 }[], public rowLen: number, widths: (row: number) => number, caps: Capsule[], private spread = new THREE.Vector3(0, 0, 0), uvAspect = 1, private fine: [number, number] = [2, 3]) {
+  private h = STEP; private fresh = true; margin = 0.012; private w: Float32Array; /** extra acceleration, e.g. the updraught of a power */ push = new THREE.Vector3(); floor = -1e9; private N: Float32Array; private out: Float32Array; private seed = Math.random() * 40; private last: number[] = []; private fall = 0; private fr: number; private fc: number; private T: Float32Array; private S: Float32Array; private lead: Pin[][]; private fold?: (u: number, v: number) => number;
+  constructor(public cols: number, public rows: number, pins: Pin[], public rowLen: number, widths: (row: number) => number, caps: Capsule[], private spread = new THREE.Vector3(0, 0, 0), uvAspect = 1, private fine: [number, number] = [2, 3], o: { /** rows that lie on the body before it begins to hang, first to last */ lead?: Pin[][]; /** how far the surface stands out, metres, across (0..1) and along (0..1) */ fold?: (u: number, v: number) => number } = {}) {
+    this.lead = o.lead ?? []; this.fold = o.fold; const all = rows + this.lead.length;
     this.pins = pins; this.caps = caps; this.n = cols * rows; this.P = new Float32Array(this.n * 3); this.O = new Float32Array(this.n * 3); this.N = new Float32Array(this.n * 3); this.out = new Float32Array(cols * 3); this.w = new Float32Array(rows); const base = pins.length > 1 ? pins[0].o.distanceTo(pins[1].o) : 0.04; for (let r = 0; r < rows; r++) this.w[r] = base * widths(r); this.rest = this.w;
-    const C = (this.fc = (cols - 1) * fine[0] + 1), R = (this.fr = (rows - 1) * fine[1] + 1), M = C * R, uv = new Float32Array(M * 2), col = new Float32Array(M * 4), idx: number[] = []; this.T = new Float32Array(rows * C * 3); for (let r = 0; r < R; r++) for (let q = 0; q < C; q++) { const i = r * C + q; uv[i * 2] = (q / (C - 1)) * uvAspect; uv[i * 2 + 1] = r / (R - 1); col.set([0.8, 0.02, 0, 1], i * 4); if (r && q) idx.push(i - C - 1, i - 1, i, i - C - 1, i, i - C); }
+    const C = (this.fc = (cols - 1) * fine[0] + 1), R = (this.fr = (all - 1) * fine[1] + 1), M = C * R, uv = new Float32Array(M * 2), col = new Float32Array(M * 4), idx: number[] = []; this.T = new Float32Array(all * C * 3); this.S = new Float32Array(all * cols * 3); for (let r = 0; r < R; r++) for (let q = 0; q < C; q++) { const i = r * C + q; uv[i * 2] = (q / (C - 1)) * uvAspect; uv[i * 2 + 1] = r / (R - 1); col.set([0.8, 0.02, 0, 1], i * 4); if (r && q) idx.push(i - C - 1, i - 1, i, i - C - 1, i, i - C); }
     this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(M * 3), 3).setUsage(THREE.DynamicDrawUsage)); this.geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(M * 3), 3).setUsage(THREE.DynamicDrawUsage)); this.geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); this.geo.setAttribute('color', new THREE.BufferAttribute(col, 4)); this.geo.setIndex(idx);
   }
   reset() { this.fresh = true; }
-  private pin(i: number, out: THREE.Vector3) { const p = this.pins[i]; return out.copy(p.o).applyMatrix4(p.bone.matrixWorld); }
+  private pin(i: number, out: THREE.Vector3) { return this.where(this.pins[i], out); }
+  private where(p: Pin, out: THREE.Vector3) { if (!p.more) return out.copy(p.o).applyMatrix4(p.bone.matrixWorld); out.set(0, 0, 0); for (const m of p.more) out.addScaledVector(e0.copy(m.o).applyMatrix4(m.bone.matrixWorld), m.w); return out; }
   update(dt: number, time: number) {
     const { cols, rows, P, O } = this, Wd = G.wind.value as THREE.Vector3;
     for (const k of this.caps) { k.A.setFromMatrixPosition(k.a.matrixWorld); k.B.setFromMatrixPosition(k.b.matrixWorld); if (k.oa) k.A.copy(k.oa).applyMatrix4(k.a.matrixWorld); if (k.ob) k.B.copy(k.ob).applyMatrix4(k.b.matrixWorld); }
@@ -77,12 +87,14 @@ export class Cloth {
     for (let i = cols * 3 + 1; i < this.n * 3; i += 3) if (P[i] < this.floor + 0.012) { P[i] = this.floor + 0.012; /* what lies on the ground drags */ O[i - 1] += (P[i - 1] - O[i - 1]) * 0.55; O[i + 1] += (P[i + 1] - O[i + 1]) * 0.55; O[i] = P[i]; } this.normals();
   }
   private mesh() {
-    const { cols, rows, P, T, fc: C, fr: R } = this, [sc, sr] = this.fine, p = this.geo.attributes.position as THREE.BufferAttribute, nr = this.geo.attributes.normal as THREE.BufferAttribute, Q = p.array as Float32Array, N = nr.array as Float32Array;
+    const { cols, S, T, fc: C, fr: R, lead } = this, rows = this.rows + lead.length, [sc, sr] = this.fine, p = this.geo.attributes.position as THREE.BufferAttribute, nr = this.geo.attributes.normal as THREE.BufferAttribute, Q = p.array as Float32Array, N = nr.array as Float32Array;
+    lead.forEach((l, r) => l.forEach((x, q) => { this.where(x, a); S[(r * cols + q) * 3] = a.x; S[(r * cols + q) * 3 + 1] = a.y; S[(r * cols + q) * 3 + 2] = a.z; })); S.set(this.P, lead.length * cols * 3);
     // a curve through the points, across and then along
     const cr = (S: Float32Array, a0: number, a1: number, a2: number, a3: number, t: number, D: Float32Array, o: number) => { const t2 = t * t, t3 = t2 * t, w0 = -0.5 * t3 + t2 - 0.5 * t, w1 = 1.5 * t3 - 2.5 * t2 + 1, w2 = -1.5 * t3 + 2 * t2 + 0.5 * t, w3 = 0.5 * t3 - 0.5 * t2; for (let j = 0; j < 3; j++) D[o + j] = S[a0 + j] * w0 + S[a1 + j] * w1 + S[a2 + j] * w2 + S[a3 + j] * w3; };
-    for (let r = 0; r < rows; r++) for (let q = 0; q < C; q++) { const k = Math.min(cols - 2, Math.floor(q / sc)), t = q / sc - k, g = (j: number) => (r * cols + Math.min(cols - 1, Math.max(0, j))) * 3; cr(P, g(k - 1), g(k), g(k + 1), g(k + 2), t, T, (r * C + q) * 3); }
+    for (let r = 0; r < rows; r++) for (let q = 0; q < C; q++) { const k = Math.min(cols - 2, Math.floor(q / sc)), t = q / sc - k, g = (j: number) => (r * cols + Math.min(cols - 1, Math.max(0, j))) * 3; cr(S, g(k - 1), g(k), g(k + 1), g(k + 2), t, T, (r * C + q) * 3); }
     for (let r = 0; r < R; r++) { const k = Math.min(rows - 2, Math.floor(r / sr)), t = r / sr - k, r0 = Math.max(0, k - 1), r3 = Math.min(rows - 1, k + 2); for (let q = 0; q < C; q++) cr(T, (r0 * C + q) * 3, (k * C + q) * 3, ((k + 1) * C + q) * 3, (r3 * C + q) * 3, t, Q, (r * C + q) * 3); }
-    for (let r = 0; r < R; r++) for (let q = 0; q < C; q++) { const i0 = (r * C + (q ? q - 1 : 0)) * 3, i1 = (r * C + (q < C - 1 ? q + 1 : q)) * 3, j0 = ((r ? r - 1 : 0) * C + q) * 3, j1 = ((r < R - 1 ? r + 1 : r) * C + q) * 3, ax = Q[i1] - Q[i0], ay = Q[i1 + 1] - Q[i0 + 1], az = Q[i1 + 2] - Q[i0 + 2], bx = Q[j1] - Q[j0], by = Q[j1 + 1] - Q[j0 + 1], bz = Q[j1 + 2] - Q[j0 + 2], x = by * az - bz * ay, y = bz * ax - bx * az, z = bx * ay - by * ax, l = Math.sqrt(x * x + y * y + z * z) || 1, k = (r * C + q) * 3; N[k] = x / l; N[k + 1] = y / l; N[k + 2] = z / l; }
+    const facing = () => { for (let r = 0; r < R; r++) for (let q = 0; q < C; q++) { const i0 = (r * C + (q ? q - 1 : 0)) * 3, i1 = (r * C + (q < C - 1 ? q + 1 : q)) * 3, j0 = ((r ? r - 1 : 0) * C + q) * 3, j1 = ((r < R - 1 ? r + 1 : r) * C + q) * 3, ax = Q[i1] - Q[i0], ay = Q[i1 + 1] - Q[i0 + 1], az = Q[i1 + 2] - Q[i0 + 2], bx = Q[j1] - Q[j0], by = Q[j1 + 1] - Q[j0 + 1], bz = Q[j1 + 2] - Q[j0 + 2], x = by * az - bz * ay, y = bz * ax - bx * az, z = bx * ay - by * ax, l = Math.sqrt(x * x + y * y + z * z) || 1, k = (r * C + q) * 3; N[k] = x / l; N[k + 1] = y / l; N[k + 2] = z / l; } };
+    facing(); if (this.fold) { for (let r = 0; r < R; r++) for (let q = 0; q < C; q++) { const f = this.fold(q / (C - 1), r / (R - 1)), k = (r * C + q) * 3; Q[k] += N[k] * f; Q[k + 1] += N[k + 1] * f; Q[k + 2] += N[k + 2] * f; } facing(); }
     p.needsUpdate = nr.needsUpdate = true;
   }
 }

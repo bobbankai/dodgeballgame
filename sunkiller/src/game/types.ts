@@ -26,7 +26,7 @@ export interface IHud { /** show or hide what only a fighter needs */ arm(on: bo
   /** everything (health, Lights, prompts), faded */ show(on: boolean): void;
   hp(k: number): void; /** radiance 0..3 and how many Lights he knows (0..3) */ light(pips: number, known: number): void;
   /** null hides it */ boss(b: { name: string; under: string; hp: number; /** can be hurt right now */ open?: boolean } | null): void;
-  sub(who: string | null, text?: string, dur?: number): void; prompt(text: string | null, action?: Action): void; objective(text: string | null): void;
+  sub(who: string | null, text?: string, dur?: number): void; /** 'move' shows how to walk */ prompt(text: string | null, action?: Action | 'move'): void; objective(text: string | null): void;
   /** full-screen chapter card */ chapter(over: string, name: string): Promise<void>; toast(text: string): void; hurt(k: number): void; /** hold to skip, shown over cutscenes */ skip(k: number | null): void;
   lock(at: { x: number; y: number } | null): void; choose(title: string, options: Choice[]): Promise<string>; gameOver(): Promise<'retry' | 'quit'>; beads(have: string): void;
 }

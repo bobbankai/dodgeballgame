@@ -27,7 +27,7 @@ export const ch0: Chapter = {
     // ── up out of the clouds ──
     if (t.before('climb')) {
       if (await t.scene('climb', () => scenes.climb(g, W, K), { yaw: 0, blend: 1.4 })) g.keep();
-      t.music('prologue'); t.goal('The sun|Carry her up', 'gate'); const z0 = P.pos.z; void t.tip('Walk', 'interact', () => P.pos.z > z0 + 2, 8);
+      t.music('prologue'); t.goal('The sun|Carry her up', 'gate'); const z0 = P.pos.z; void t.tip('Walk', 'move', () => P.pos.z > z0 + 2, 8);
       await t.past(14.2); await t.talk('p40'); await t.past(28.5); await t.talk('p45', 'p46'); await t.past(42.4); t.point('bench');
     }
     if (t.before('bench')) { t.music('prologue'); t.goal('The sun|Carry her up', 'gate'); await t.past(63); await t.talk('p47', 'p48'); await t.past(70.2); await t.talk('p05', 'p06', 'p07', 'p08'); await t.past(77); t.point('gate'); }
@@ -37,14 +37,14 @@ export const ch0: Chapter = {
 };
 /** the climb itself: she slides, he slows down, he hitches her up again */
 function carry(t: Teller, W: Sunstair) {
-  const g = t.g, { boy, girl, P, ride } = K; let asked = false, late = 0, told = 0, pace = 1.15; void W;
+  const g = t.g, { boy, P } = K, ride = K.ride; let asked = false, late = 0, told = 0, pace = 1.15; void W;
   ride.onHitch = (b) => { if (b === 'dip') g.audio.sfx('cloth', { pos: P.pos, v: 0.4 }); if (b === 'up') { g.audio.sfx('breath', { pos: P.pos, v: 0.35, rate: 1.25 }); g.input.rumble(0.12, 0.3, 90); } if (b === 'land') { g.audio.step('stone', 1.6, P.pos); g.shake(0.10); boy.feel('resolve', 0.35, 0.3); } };
   const hoist = () => { if (!ride.hitch()) return; told++; asked = false; late = 0; g.hud.prompt(null); };
   g.on.push((dt) => {
     if (g.cut || !ride.on) return; const up = steep(P.pos.z), v = P.mover.speed; if (!ride.hitching) ride.sag = Math.min(1, ride.sag + dt * v * (up ? 0.062 : 0.026));
     pace = damp(pace, ride.hitching ? 0.35 : (up ? 1.12 : 1.28) * (1 - 0.42 * clamp((ride.sag - 0.45) / 0.55)), 6, dt); P.runV = P.dashV = pace; P.walkV = Math.min(0.8, pace); boy.breath = 1 + 1.6 * ride.sag + (up ? 0.5 : 0);
     if (ride.sag > 0.55 && !ride.hitching && !P.near && !P.locked) { if (!asked) { asked = true; g.hud.prompt('Hold her up', 'interact'); if (told < 1) boy.feel('pain', 0.35, 0.6); } if (g.input.pressed('interact')) hoist(); } else if (asked && (P.near || P.locked)) asked = false;
-    if (ride.sag >= 1 && (late += dt) > 1.8) hoist(); void girl;
+    if (ride.sag >= 1 && (late += dt) > 1.8) hoist();
   });
 }
 void V;

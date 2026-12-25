@@ -30,7 +30,7 @@ export const ch1: Chapter = {
     // ── the field ──
     if (t.before('wake')) {
       if (await t.scene('wake', () => scenes.wake(g, W), { yaw: rad(12) })) g.keep();
-      t.music('surface'); t.goal('The dead sun|Follow the road', 'tree'); const x0 = p.pos.clone(); await t.tip('Walk', 'interact', () => p.pos.distanceTo(x0) > 3); await t.past(-90); void t.talk('a04');
+      t.music('surface'); t.goal('The dead sun|Follow the road', 'tree'); const x0 = p.pos.clone(); await t.tip('Walk', 'move', () => p.pos.distanceTo(x0) > 3); await t.past(-90); void t.talk('a04');
       await t.past(-69); void t.talk('a05'); t.goal('The dead sun|Light the lamp', 'lamp:field'); await g.until(() => lit('field')); void t.talk('a06'); await g.wait(1.1);
       if (g.once('fight:field')) { const L = lamp('field').p; const f = t.battle([() => [S(L.x + 7, L.z + 5), S(L.x - 6, L.z + 7, 0.7)], () => [S(L.x + 5, L.z + 8), S(L.x - 7, L.z + 2, 0.4), S(L.x + 1, L.z + 9, 1.1, true)]]); void t.tip('Cut', 'attack', () => p.state === 'swing'); await g.wait(5); void t.tip('Blink, just before they land', 'dodge', () => p.state === 'blink'); await f; await t.talk('a55'); }
       t.point('village');

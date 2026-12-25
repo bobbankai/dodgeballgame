@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Actor } from './actor';
 import { loadGlb } from '../core/assets';
-import { Cloth, type Capsule } from '../anim/dynamics';
+import { Cloth, skinPin, type Capsule, type Pin } from '../anim/dynamics';
 import { CelMaterial } from '../render/cel';
 import { noise } from '../render/noise';
 import { abs, float, floor, fract, max, mix, smoothstep, step, uv, vec2, vec3, type N } from '../render/tsl';
@@ -18,8 +18,14 @@ export const cloakCloth = (glow: any) => new CelMaterial({ kind: 'char', side: T
   mask: (() => { const u: N = uv(), n = noise(vec2(u.x.mul(0.9), 0.17)).r.mul(0.07).add(noise(vec2(u.x.mul(4.3), 0.61)).a.mul(0.035)); return u.y.add(n).lessThan(1.045); })() });
 
 export async function makeLior(file = 'chars/lior.glb') {
-  const a = new Actor(await loadGlb(file), { name: 'Lior', walk: true }), caps = bodyCaps(a), nk = a.bone('neck'), uc = a.bone('upperChest'), sh = a.bone('shoulderL'), wp = (b: THREE.Object3D, x: number, y: number, z: number) => b.worldToLocal(V(x, y, z)); a.root.updateMatrixWorld(true); const ny = a.worldPos('neck').y;
-  for (const [x, len, s] of [[0.075, 15, 0], [0.035, 12, 1]] as const) { const pins = [0, 1, 2, 3].map((k) => ({ bone: nk, o: wp(nk, x + (s ? -0.045 : 0.045) + (k - 1.5) * 0.030 * (s ? 1 : 1), ny + 0.020 + s * 0.008, -0.118 - s * 0.004) })); const c = new Cloth(4, len, pins, 0.072, (r) => 1 + Math.min(r, 4) * 0.07, caps, V((s ? -1 : 1) * 0.15, 0, -0.55)); c.wind = 1.1; c.rise = -0.10; a.addCloth(c, scarfCloth(a.glow, 0.045), 1.0, 0.045).name = 'scarf' + s; }
+  const a = new Actor(await loadGlb(file), { name: 'Lior', walk: true }), caps = bodyCaps(a), nk = a.bone('neck'), uc = a.bone('upperChest'), sh = a.bone('shoulderL'), wp = (b: THREE.Object3D, x: number, y: number, z: number) => b.worldToLocal(V(x, y, z)); if (a.hair) a.hair.limit = 0.42; a.root.updateMatrixWorld(true); const ny = a.worldPos('neck').y;
+  // the two ends of the scarf come out over the rim of the hood, gathered, and open as they fall
+  const body = a.model.getObjectByName('body') as THREE.SkinnedMesh, rim = (x: number) => 1.610 - 4.6 * x * x, out = (x: number, y: number) => (y > 1.52 ? -0.151 + (y - 1.52) * 0.27 : -0.151 + (1.52 - y) * 0.25) + (6.2 + 35 * Math.max(0, y - 1.52)) * x * x;
+  for (const [x, len, s] of [[0.050, 15, 0], [-0.040, 12, 1]] as const) {
+    const K = [0, 1, 2, 3], e = s * 0.003, g = s ? -1 : 1, mid = V(x, 1.572, out(x, 1.572)), row = (gap: number, dx: number, y: (x: number) => number, up: number) => { const at = (q: number) => V(q, y(q), out(q, y(q)) - up); return K.map((k) => skinPin(body, at(x + dx + (k - 1.5) * gap), mid, /neck|head/i)); };
+    const lead = [row(0.012, 0, (q) => rim(q) - 0.055, -0.036), row(0.0135, 0, (q) => rim(q) + 0.001, -0.018), row(0.0145, 0, (q) => rim(q) + 0.005 + e, 0.006 + e), row(0.0175, 0.002 * g, (q) => rim(q) - 0.036, 0.013 + e), row(0.021, 0.006 * g, () => 1.545, 0.014 + e)];
+    const c = new Cloth(4, len, row(0.023, 0.011 * g, () => 1.505, 0.014 + e), 0.072, (r) => 1 + Math.min(r, 7) * 0.085, caps, V(g * 0.15, 0, -0.55), 1, [4, 3], { lead, fold: (u, v) => (0.0105 - 0.0065 * v) * (0.22 + 0.78 * Math.min(1, Math.max(0, (v - 0.05) / 0.16))) * Math.cos(6.283 * (1.5 * u + 0.16 * Math.sin(v * 7 + s * 2.1) + s * 0.25)) }); c.wind = 1.1; c.rise = -0.10; a.addCloth(c, scarfCloth(a.glow, 0.045), 1.0, 0.045).name = 'scarf' + s;
+  }
   const arc: [number, number, number, THREE.Object3D][] = [[0.055, 1.395, 0.135, uc], [0.088, 1.425, 0.122, uc], [0.122, 1.458, 0.092, uc], [0.150, 1.480, 0.048, sh], [0.158, 1.486, 0.000, sh], [0.146, 1.482, -0.048, sh], [0.112, 1.462, -0.092, uc], [0.066, 1.440, -0.124, uc], [0.016, 1.420, -0.140, uc], [-0.034, 1.405, -0.142, uc]];
   const cl = new Cloth(arc.length, 11, arc.map(([x, y, z, b]) => ({ bone: b, o: wp(b, x, y, z) })), 0.066, (r) => 1 + r * 0.085, caps, V(0.10, 0, -0.10), 1, [3, 3]); cl.wind = 0.5; cl.rise = -0.42; cl.leash = 0.78; cl.slope = 0.24; cl.margin = 0.022; cl.stiff = 1.4; a.addCloth(cl, cloakCloth(a.glow), 1.2).name = 'cloak'; return a;
 }

@@ -26,7 +26,7 @@ export class Teller {
   /** lines wait their turn, so nobody talks over themselves */
   talk(...ids: (LineId | number)[]) { const g = this.g; this.queue = this.queue.then(async () => { for (const id of ids) { if (typeof id === 'number') await g.wait(id); else { await g.until(() => !g.cut); const who = (LINES as any)[id][0] as string; await g.say(id, id[0] === 'm' ? undefined : this.cast[who] ?? g.lior); } } }); return this.queue; }
   /** show which button does it, until it has been done */
-  async tip(text: string, a: Action, done: () => boolean, max = 16) { const g = this.g; let t = 0; await g.until(() => !g.cut); g.hud.prompt(text, a); const f = (dt: number) => { t += dt; }; g.on.push(f); await g.until(() => done() || t > max); const i = g.on.indexOf(f); if (i >= 0) g.on.splice(i, 1); if (!this.p.near) g.hud.prompt(null); }
+  async tip(text: string, a: Action | 'move', done: () => boolean, max = 16) { const g = this.g; let t = 0; await g.until(() => !g.cut); g.hud.prompt(text, a); const f = (dt: number) => { t += dt; }; g.on.push(f); await g.until(() => done() || t > max); const i = g.on.indexOf(f); if (i >= 0) g.on.splice(i, 1); if (!this.p.near) g.hud.prompt(null); }
   /** a scene, once per save */
   async scene(id: string, make: () => Cut | Promise<Cut>, o: { blend?: number; yaw?: number; keepHud?: boolean; first?: boolean } = {}) { const g = this.g; if (g.done.has('s:' + id)) return false; const c = await make(), seen = g.data.seen.includes(id); await g.scene(id, c, { ...o, skippable: seen || !o.first }); g.done.add('s:' + id); this.glim.fresh(); return true; }
   /** waves, with the drums under them */

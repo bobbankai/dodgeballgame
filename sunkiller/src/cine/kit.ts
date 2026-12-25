@@ -4,6 +4,7 @@ import { Cut, type P3 } from './cut';
 import type { Game } from '../game/game';
 import type { Actor } from '../chars/actor';
 import type { Clip } from '../anim/clip';
+import { handRot } from '../anim/pose';
 import { clamp, ease, lerp, rad, wrapPi, type EaseName } from '../core/math';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -20,7 +21,17 @@ export function stroll(c: Cut, g: Game, t0: number, t1: number, who: Actor, to: 
 /** turn on the spot */
 export function turn(c: Cut, t0: number, t1: number, who: Actor, yaw: number, e: EaseName = 'io') { let y0 = 0, d = 0; c.actors.add(who); return c.at(t0, () => { y0 = who.root.rotation.y; d = wrapPi(c.anchor.rotation.y + rad(yaw) - y0); }).tween(t0, t1, (u) => { who.root.rotation.y = y0 + d * u; }, e); }
 /** a hand goes to a place in the world, stays, and comes back */
-export function reach(c: Cut, t0: number, t1: number, who: Actor, side: 'L' | 'R', at: () => THREE.Vector3, o: { in?: number; out?: number; rot?: THREE.Quaternion } = {}) { const a = o.in ?? 0.7, b = o.out ?? 0.7, h = { pos: V(), rot: o.rot, w: 0, world: true }; c.at(t0, () => { h.pos.copy(at()); who.hands[side] = h as any; }).tween(t0, t1, () => { h.pos.copy(at()); }, 'linear').tween(t0, t0 + a, (u) => { h.w = u; }, 'io').tween(t1 - b, t1, (u) => { h.w = 1 - u; }, 'io').at(t1 + 0.01, () => { if (who.hands[side] === (h as any)) delete who.hands[side]; }); c.clean.push(() => { if (who.hands[side] === (h as any)) delete who.hands[side]; }); return c; }
+export function reach(c: Cut, t0: number, t1: number, who: Actor, side: 'L' | 'R', at: () => THREE.Vector3, o: { in?: number; out?: number; rot?: THREE.Quaternion | (() => THREE.Quaternion); fingers?: string; pole?: THREE.Vector3 } = {}) { const a = o.in ?? 0.7, b = o.out ?? 0.7, r = o.rot, h: any = { pos: V(), rot: typeof r === 'function' ? undefined : r, w: 0, world: true, fingers: o.fingers, pole: o.pole }, go = () => { h.pos.copy(at()); if (typeof r === 'function') h.rot = r(); }; c.at(t0, () => { go(); who.hands[side] = h as any; }).tween(t0, t1, go, 'linear').tween(t0, t0 + a, (u) => { h.w = u; }, 'io').tween(t1 - b, t1, (u) => { h.w = 1 - u; }, 'io').at(t1 + 0.01, () => { if (who.hands[side] === (h as any)) delete who.hands[side]; }); c.clean.push(() => { if (who.hands[side] === (h as any)) delete who.hands[side]; }); return c; }
+/** eyes on something that moves (or on something ahead of someone who is walking) */
+export function track(c: Cut, t0: number, t1: number, who: Actor, at: () => THREE.Vector3, w = 1, chest = 0.1, speed = 7) { const p = V(); c.actors.add(who); return c.at(t0, () => { p.copy(at()); who.look.at = p; who.look.w = w; who.look.chest = chest; who.look.speed = speed; }).tween(t0, t1, () => { p.copy(at()); }, 'linear').at(t1, () => { if (who.look.at === p) who.look.at = null; }); }
+/** 'fingers/palm' in someone's own directions, as a rotation in the world */
+export const palm = (who: Actor, o: string, side: 'L' | 'R') => who.root.getWorldQuaternion(new THREE.Quaternion()).multiply(handRot(o, side, new THREE.Quaternion()));
+/** a fingertip goes to a place and rests there: the hand is put wherever the finger needs it */
+export function touch(c: Cut, t0: number, t1: number, who: Actor, side: 'L' | 'R', at: () => THREE.Vector3, o: { in?: number; out?: number; rot?: () => THREE.Quaternion; tip?: string; len?: number; fingers?: string; pole?: THREE.Vector3 } = {}) {
+  const a = o.in ?? 0.5, b = o.out ?? 0.4, k = who.body.hipH / 1.043, tip = V(), hand = V(), off = V(), h: any = { pos: V(), rot: undefined, w: 0, world: true, fingers: o.fingers ?? 'point', pole: o.pole }, mine = () => who.hands[side] === h; c.actors.add(who);
+  const go = () => { if (o.rot) h.rot = o.rot(); who.worldPos((o.tip ?? 'index3') + side, tip, V((side === 'L' ? 1 : -1) * (o.len ?? 0.024) * k, 0, 0)); who.worldPos('hand' + side, hand); off.subVectors(tip, hand); h.pos.copy(at()).sub(off); };
+  c.at(t0, () => { who.hands[side] = h; go(); }).tween(t0, t1, go, 'linear').tween(t0, t0 + a, (u) => { h.w = u; }, 'io').tween(t1 - b, t1, (u) => { h.w = 1 - u; }, 'io').at(t1 + 0.01, () => { if (mine()) delete who.hands[side]; }); c.clean.push(() => { if (mine()) delete who.hands[side]; }); return c;
+}
 /** everybody stops acting and stands as themselves again */
 export function calm(...L: Actor[]) { for (const a of L) { a.look.at = null; a.loco.speed = 0; a.loco.dir = 0; a.lean.pitch = a.lean.roll = a.lean.twist = 0; a.tilt.set(0, 0); a.crouch = 0; a.hands = {}; if (a.hair) a.hair.lift = 0; for (const x of a.cloths) x.push.set(0, 0, 0); if (a.face) a.face.auto = true; } }
 /** wind on one person: hair, scarf, coat */
