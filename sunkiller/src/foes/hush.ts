@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { Foe, type Hit, type IGame, type Lamp } from '../game/types';
 import { walk } from '../game/bodies';
 import type { Glow } from '../render/cel';
+import { emerge, omen, slit, unmake } from '../vfx/acts';
 import { Fn, cameraPosition, dot, float, normalWorld, normalize, positionWorld, saturate, smoothstep, uniform, vec3, vec4, type N } from '../render/tsl';
 import { clamp, damp, wrapPi } from '../core/math';
 
@@ -34,19 +35,29 @@ export abstract class Hushborn extends Foe {
     const x0 = o.x, z0 = o.z, h = walk(g.world, o, mx, mz, this.radius * 0.8, this.height, 0.7, 1.6); o.x = h.x; o.z = h.z; o.y = damp(o.y, h.floor, 14, dt); this.vx = (o.x - x0) / Math.max(dt, 1e-4); this.vz = (o.z - z0) / Math.max(dt, 1e-4); return h.wall;
   }
   /** a glint, a held breath: this is about to hurt */
-  protected tell(sound: string, big = false) { const g = this.g; g.fx.flare({ p: () => this.eyes(V()), size: big ? 1.9 : 1.1, life: 0.34, color: '#e4edff', i: big ? 2.4 : 1.9, streak: 2.6, spikes: 2 }); g.audio.sfx(sound, { pos: this.pos, rate: 0.94 + Math.random() * 0.12 }); g.audio.sfx('glint', { pos: this.pos, v: 0.35, rate: big ? 0.6 : 0.8 }); }
+  protected tell(sound: string, big = false) { const g = this.g; slit(g.fx, () => this.eyes(V()), big); g.audio.sfx(sound, { pos: this.pos, rate: 0.94 + Math.random() * 0.12 }); g.audio.sfx('glint', { pos: this.pos, v: 0.35, rate: big ? 0.6 : 0.8 }); }
   /** is he in front of it, near enough? then he feels it */
   protected strike(range: number, arc: number, dmg: number, o: { heavy?: boolean; knock?: number } = {}) { this.see(); if (this.d > range || Math.abs(this.a) > arc || Math.abs(this.g.player.pos.y - this.pos.y) > 2) return null; return this.g.player.hurt(dmg, this.pos, o); }
   protected shoved(h: Hit, k = 1) { const x = this.pos.x - h.from.x, z = this.pos.z - h.from.z, L = Math.hypot(x, z) || 1, v = (h.knock ?? 0.6) * 5.2 * k; this.kx = (x / L) * v; this.kz = (z / L) * v; }
   protected ground0() { const y = this.g.world.ground(this.pos.x, this.pos.z, this.pos.y + 2); if (Number.isFinite(y)) this.pos.y = y; }
   /** the ground opens and it is there */
-  protected arrive(r = 0.7) { const g = this.g, p = this.pos.clone(); g.audio.sfx('foe_spawn', { pos: this.pos }); g.fx.crack({ p, r: r * 2.2, life: 2.2, color: '#8fa9d8', i: 0.9, speed: 3 }); g.fx.dust({ p, r, n: 9, size: 0.28, life: 1.3, dark: '#0c0c14', light: '#3b3c4c' }); g.fx.burst({ n: 26, p, r, dir: V(0, 1, 0), cone: 0.5, speed: [1.5, 5], life: [0.5, 1.1], size: [0.02, 0.07], color: ['#0b0a12', '#2f2b3c'], add: 0, bright: 1, grav: 9, spr: 'shard', spin: [2, 8] }); }
+  protected arrive(r = 0.7) { const g = this.g, p = this.pos.clone(); g.audio.sfx('foe_spawn', { pos: this.pos }); if (!this.sign) omen(g.fx, p, r); emerge(g.fx, p, r); }
+  /** waiting under the ground. The ground goes dark first; true while there is nothing to see yet */
+  protected waits(dt: number, r = 0.7) { if (this.delay <= 0) return false; this.delay -= dt; if (!this.sign && this.delay < 0.55 && this.st === 'wait') { this.sign = true; omen(this.g.fx, this.pos.clone(), r); } return this.delay > 0; }
+  private sign = false;
+  /** points along it, in order, for the light to run between when it dies */ protected spine(): THREE.Vector3[] { const a = this.eyes(V()), b = this.aim(V()); return [a, b, V(this.pos.x, this.pos.y + 0.2, this.pos.z)]; }
+  /** what it is made of */ protected abstract skins(): THREE.Mesh[];
   /** what it was is let go: a small light finds its way up, and a little of it to him */
   protected end(motes = 16) {
-    const g = this.g, p = this.eyes(V()); this.alive = false; this.fade = 0; turns.end(this); this.go('dead'); g.audio.sfx('foe_die', { pos: this.pos }); const chest = g.player.actor.worldPos('chest', V()); g.fx.burst({ n: motes, p: p.clone(), r: 0.35, to: chest, speed: [0.6, 2.2], life: [0.55, 1.0], size: [0.012, 0.028], bright: 5, spr: 'ember', color: ['#ffe6b0', '#ffb648'] } as any); g.player.give(0.22); g.player.heal(3);
+    const g = this.g, p = this.eyes(V()); this.alive = false; this.fade = 0; turns.end(this); this.go('dead'); g.audio.sfx('foe_die', { pos: this.pos }); this.motes = motes; g.player.give(0.22); g.player.heal(3);
   }
+  private motes = 0; private undone = false;
+  /** the light it was holding goes home: most of it up, a little of it to him */
+  private free(p: THREE.Vector3) { const g = this.g, motes = this.motes, chest = g.player.actor.worldPos('chest', V()); g.fx.burst({ n: motes, p: p.clone(), r: 0.35, to: chest, speed: [0.6, 2.2], life: [0.55, 1.0], size: [0.012, 0.028], bright: 5, spr: 'ember', color: ['#ffe6b0', '#ffb648'], delay: [0, 0.3] } as any); }
   /** runs while it is dead: hide(k) as it goes, then gone */
-  protected fading(dt: number, after: number, dur: number, hide: (k: number) => void) { if (this.t < after) return; if (this.fade === 0) { const p = this.eyes(V()), g = this.g; g.fx.burst({ n: 30, p: this.aim(V()), r: this.radius * 0.8, speed: [0.2, 1.1], life: [0.8, 1.9], size: [0.012, 0.04], color: ['#0b0a12', '#3b3448'], add: 0, bright: 1, grav: -0.9, drag: 1.2, swirl: 1.2, spr: 'smoke' }); let t = 0; const q = p.clone(); g.fx.flare({ p: () => { t += 1 / 60; return q.setY(p.y + t * t * 1.1 + t * 0.4); }, size: 0.55, life: 2.4, i: 1.5, color: '#ffd58a', spikes: 1, streak: 0.4 }); } this.fade = Math.min(1, this.fade + dt / dur); hide(this.fade); if (this.fade >= 1) this.gone = true; }
+  protected fading(dt: number, after: number, dur: number, hide: (k: number) => void) {
+    const g = this.g; if (!this.undone) { this.undone = true; unmake(g.fx, { pts: () => this.spine(), meshes: this.skins(), glow: this.glow, after, w: 0.012 + this.height * 0.002, size: [0.022 * Math.sqrt(this.height), 0.065 * Math.sqrt(this.height)] }); } if (this.t < after) return;
+    if (this.fade === 0) { const p = this.aim(V()), q = p.clone(), t0 = g.time, up = () => { const t = Math.max(0, g.time - t0); return q.set(p.x + Math.sin(t * 2.1 + this.seed) * 0.10 * t, p.y + t * t * 0.9 + t * 0.35, p.z + Math.cos(t * 1.7 + this.seed) * 0.10 * t).clone(); }; this.free(p); g.fx.flare({ p: up, size: 0.34, life: 2.6, i: 1.5, color: '#ffd58a', spikes: 4, streak: 0.25, curve: (u) => Math.min(1, u * 9) * (1 - u) }); g.fx.light({ p: up, i: 1.3, r: 4, life: 2.4, haze: 0.2, curve: (u) => Math.min(1, u * 8) * (1 - u) }); } this.fade = Math.min(1, this.fade + dt / dur); hide(this.fade); if (this.fade >= 1) this.gone = true; }
   /** smoke comes off it where a lamp reaches */
   protected scorch(dt: number) { if (!this.lit()) { this.burnt = 0; return; } this.burnt += dt * 9; while (this.burnt > 1) { this.burnt -= 1; const p = this.aim(V()); p.x += (Math.random() - 0.5) * this.radius * 1.6; p.y += (Math.random() - 0.5) * this.height * 0.5; p.z += (Math.random() - 0.5) * this.radius * 1.6; this.g.fx.burst({ n: 1, p, dir: V(0, 1, 0), cone: 0.4, speed: [0.3, 0.9], life: [0.4, 0.9], size: [0.02, 0.06], color: ['#16141d', '#514a5c'], add: 0, bright: 1, grav: -0.8, spr: 'smoke' }); } }
 }

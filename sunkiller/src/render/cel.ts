@@ -15,7 +15,7 @@ export class Glow {
   /** how far the light has climbed: 0 none, 1 shoulder, 1.5 jaw */ power = uniform(0) as N;
   /** brightness of the cracks */ heat = uniform(1) as N; col = uniform(new THREE.Color('#ffb53a')) as N; hot = uniform(new THREE.Color('#fff3cf')) as N;
   /** iris ring 0..1 (above 1 the pupil burns too) */ eye = uniform(0) as N;
-  /** hit flash */ flash = uniform(0) as N; flashCol = uniform(new THREE.Color('#ffffff')) as N;
+  /** struck by light: how hard, its colour, and where it went in (xyz, w = how far it reaches at full strength, metres; 0 = everywhere) */ flash = uniform(0) as N; flashCol = uniform(new THREE.Color('#ffdca0')) as N; at = uniform(new THREE.Vector4(0, 0, 0, 0)) as N;
   /** 0 solid .. 1 gone, burning away along noise */ dissolve = uniform(0) as N; edge = uniform(new THREE.Color('#ffc45a')) as N;
   /** made of light: 0 flesh .. 1 spirit */ spirit = uniform(0) as N; spiritCol = uniform(new THREE.Color('#ffd98a')) as N;
   /** extra ambient, so a face can be kept readable */ fill = uniform(1) as N; tint = uniform(new THREE.Color(1, 1, 1)) as N; wet = uniform(0) as N; opacity = uniform(1) as N;
@@ -94,7 +94,8 @@ class CelModel extends THREE.LightingModel {
           c = c.add(mix(g.col, g.hot, front.mul(0.8).add(saturate(g.heat.sub(1.5).mul(0.4)))).mul(e.r).mul(on.mul(pulse.mul(nn.mul(0.7).add(0.6))).add(front.mul(1.5))).mul(g.heat).mul(3.0));
         }
       }
-      c = mix(c, g.flashCol.mul(2.2), saturate(g.flash).mul(0.85));
+      { // it burns white round the wound, and from there the light runs along every edge of the body
+        const fk = saturate(g.flash), near = select(g.at.w.greaterThan(0.01), exp(distance(P, g.at.xyz).div(max(g.at.w, 0.01)).pow(2).negate()), float(1)), ed = pow(float(1).sub(saturate(dot(Nw, V))), 2.2), lines = triNoise(P, Nw, 0.9).b; c = mix(c, mix(g.flashCol.mul(1.1), vec3(3.0, 2.75, 2.2), near.mul(near)), fk.mul(near).mul(0.92)); c = c.add(g.flashCol.mul(fk).mul(near.oneMinus()).mul(ed.mul(1.5).add(smoothstep(0.62, 0.70, lines).mul(0.20)))); }
       const fr = pow(float(1).sub(saturate(dot(Nw, V))), 1.6), sw = noise(P.xy.mul(0.55).add(vec2(0, G.time.mul(-0.10)))).r.mul(0.5).add(0.75);
       c = mix(c, base.mul(0.25).add(0.12).mul(g.spiritCol).add(g.spiritCol.mul(fr.mul(2.0).add(0.16)).mul(sw)), g.spirit);
       const dn = triNoise(P, Nw, 0.55).r.mul(0.6).add(triNoise(P, Nw, 1.7).g.mul(0.4)), cut = g.dissolve.mul(1.15).sub(0.08); c = c.add(g.edge.mul(smoothstep(cut.add(0.09), cut, dn)).mul(step(0.001, g.dissolve)).mul(6));

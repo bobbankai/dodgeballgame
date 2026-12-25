@@ -1,5 +1,6 @@
 // Fire that means something. `Flames` draws every flame of a place in one go (candles, bowls, torches, hearths);
 // `SunLamp` is the brass sun-ring lamp of the Vigil: a checkpoint, a place to heal, the edge of safety.
+import { CATCH, ignite, snuffed } from '../vfx/acts';
 import * as THREE from 'three/webgpu';
 import { G, PointLight } from '../render/globals';
 import { noise, shoved } from '../render/noise';
@@ -61,14 +62,12 @@ export class SunLamp implements Lamp {
   /** set it burning (it catches, flares up, settles) or put it out. quiet: no show, straight to the end */
   light(on: boolean, quiet = false) {
     if (on === this.lit && !quiet) return; this.lit = on; this.to = on ? 1 : 0; this.t = 0; if (quiet) { this.k = this.to; this.vel = 0; this.wave = on ? 9 : 0; return; } const f = this.flame, fx = this.fx;
-    if (on) {
-      this.wave = 0; this.vel = 9; fx.burst({ n: 46, p: f, r: 0.1, dir: V.set(0, 1, 0).clone(), cone: 0.75, speed: [1.2, 5.2], life: [0.5, 1.5], size: [0.012, 0.035], color: ['#ffe2a0', '#ffb23a', '#ff7a1a'], bright: 5, drag: 1.6, grav: 2.4, stretch: 1.6, spr: 'dot', cool: 1 }); fx.burst({ n: 14, p: f, r: 0.2, speed: [0.2, 0.7], life: [1.6, 3.4], size: [0.02, 0.04], color: '#ffc860', bright: 4, drag: 0.8, grav: -0.5, swirl: 0.3, spr: 'ember', cool: 1 });
-      fx.flare({ p: f, size: 2.6, life: 0.55, i: 2.2, color: '#ffc25a', streak: 1.2 }); fx.ring({ p: V.copy(this.p).setY(this.p.y + 0.08).clone(), r: [0.4, this.radius], life: 0.9, i: 1.7, w: 0.12, n: 7 });
-    } else { this.wave = 0; fx.burst({ n: 10, p: f, r: 0.12, speed: [0.1, 0.5], life: [1.2, 2.6], size: [0.10, 0.2], grow: 3, color: '#3a3f4a', alpha: 0.35, add: 0, bright: 1, drag: 0.6, grav: -0.6, spr: 'smoke', spin: 0.4, fadeIn: 0.2 }); fx.burst({ n: 12, p: f, r: 0.15, speed: [0.3, 1.4], life: [0.5, 1.2], size: [0.012, 0.02], color: '#ff7a2a', bright: 3, drag: 1, grav: 3, cool: 1 }); }
+    this.wave = on ? -CATCH : 0; this.wait = on ? CATCH : 0; if (on) ignite(fx, { flame: f, foot: this.p, radius: this.radius }); else snuffed(fx, { flame: f, foot: this.p, radius: this.radius });
   }
+  /** the breath before it catches */ private wait = 0;
   update(dt: number) {
     this.t += dt; this.wave += dt; const h = Math.min(dt, 0.05); // a stiff little spring: catches, overshoots, settles; dies without a bounce
-    if (this.lit) { this.vel += ((this.to - this.k) * 60 - this.vel * 7.5) * h; this.k = Math.max(0, this.k + this.vel * h); } else { this.vel = 0; this.k = damp(this.k, 0, 5, dt); if (this.k < 0.01) this.k = 0; }
+    if (this.wait > 0) { this.wait -= dt; if (this.wait <= 0) this.vel = 9; } else if (this.lit) { this.vel += ((this.to - this.k) * 60 - this.vel * 7.5) * h; this.k = Math.max(0, this.k + this.vel * h); } else { this.vel = 0; this.k = damp(this.k, 0, 5, dt); if (this.k < 0.01) this.k = 0; }
     const tt = this.place.time, br = 1 + noise1(tt * 1.3, this.seed) * 0.08 + noise1(tt * 6.1, this.seed + 3) * 0.05, k = this.k; this.flames.set(this.fi, k > 0.01 ? k * br : 0);
     this.pt.on = k > 0.01; this.pt.intensity = this.amp * Math.min(2.2, k) * br; this.pt.pos.set(this.flame.x + noise1(tt * 2.1, this.seed + 8) * 0.05, this.flame.y + 0.28 + noise1(tt * 2.7, this.seed + 5) * 0.05, this.flame.z + noise1(tt * 1.9, this.seed + 6) * 0.05);
     if (this.ring) { const e = this.lit ? ease('out3', clamp(this.wave / 1.1)) : 1, a = this.lit ? clamp(this.wave * 2) : Math.max(0, 1 - this.wave * 2.2); this.ring.visible = a > 0.002 && (this.lit || this.wave < 0.6); (this.ring.userData.k as THREE.Vector4).set(a * (1 + 2.5 * Math.max(0, 1 - this.wave * 0.9)), e, 0, 0); }

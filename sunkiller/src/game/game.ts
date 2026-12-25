@@ -25,7 +25,7 @@ export class Game implements IGame {
   onLamp?: IGame['onLamp']; onDeath?: () => void; done = new Set<string>(); private waits: Wait[] = []; private rate = 1; private slows: { k: number; t: number; dur: number; out: number }[] = []; private stopT = 0; private skipK = 0; private dying = 0; epoch = 0; fps = 60; private slowFrames = 0; private lastHp = -1; private lastLight = -1; frames = 0; private ambient = 0;
   get data(): SaveData { return this.saves.data; }
   async init(host: HTMLElement, parts: Parts, o: { quality?: any; gl?: boolean } = {}) {
-    Object.assign(this, parts); await this.stage.init(host, { quality: o.quality, gl: o.gl }); this.fx = new Fx(this.stage); await this.fx.load(); this.title = new Title(this.stage); return this;
+    Object.assign(this, parts); await this.stage.init(host, { quality: o.quality, gl: o.gl }); this.fx = new Fx(this.stage); await this.fx.load(); this.fx.floor = (x, z, y) => { const h = this.world?.ground(x, z, y + 1); return Number.isFinite(h) && h > -50 ? h : y; }; this.fx.onBlast.push((p, r, v, k) => this.gust(p, r, v, k)); this.title = new Title(this.stage); return this;
   }
   async cast() { this.lior = await makeLior(); this.lior.addTo(this.stage.scene); this.lior.show(false); this.blade = new Blade(this.lior); this.blade.show(0); this.hero = this.player = new Player(this, this.lior); this.rig = new Rig(this, this.hero); }
   /** put this person in the player's hands */
@@ -42,8 +42,8 @@ export class Game implements IGame {
       this.input.enabled = false; const canSkip = c.skippable; if (canSkip && this.input.down('skip')) { this.skipK = Math.min(1, this.skipK + dt / 0.7); this.hud.skip(this.skipK); if (this.skipK >= 1) { this.skipK = 0; this.hud.skip(null); c.skip(); } } else if (this.skipK > 0) { this.skipK = Math.max(0, this.skipK - dt * 3); this.hud.skip(this.skipK > 0 ? this.skipK : null); }
       if (!c.done) wd = c.update(dt); this.world?.update(wd); for (const f of this.always) f(wd); this.stage.tick(wd);
     } else {
-      this.input.enabled = !this.player?.locked; let k = this.rate; this.slows = this.slows.filter((s) => (s.t += dt) < s.dur + s.out); for (const s of this.slows) k = Math.min(k, s.t < s.dur ? s.k : lerp(s.k, 1, (s.t - s.dur) / Math.max(1e-3, s.out))); if (this.stopT > 0) { this.stopT -= dt; k = Math.min(k, 0.03); } wd = dt * k;
-      if (this.world) { this.player.update(wd); this.caster.update(); for (const f of this.foes) f.update(wd); if (this.foes.some((f) => f.gone)) this.foes = this.foes.filter((f) => { if (f.gone) f.remove(); return !f.gone; }); for (const f of this.on) f(wd); for (const f of this.always) f(wd); this.world.update(wd); this.fx.update(wd); this.rig.update(dt); this.stage.tick(wd); this.glass(dt); }
+      this.input.enabled = !this.player?.locked; let k = this.rate; this.slows = this.slows.filter((s) => (s.t += dt) < s.dur + s.out); for (const s of this.slows) k = Math.min(k, s.t < s.dur ? s.k : lerp(s.k, 1, (s.t - s.dur) / Math.max(1e-3, s.out))); let kf = k; if (this.stopT > 0) { this.stopT -= dt; k = Math.min(k, 0.03); kf = Math.min(kf, 0.42); } wd = dt * k; const wf = dt * kf; /* on a hit the bodies stop dead for a moment; light, sparks and dust only slow down, or nobody would see them */
+      if (this.world) { this.player.update(wd); this.caster.update(); for (const f of this.foes) f.update(wd); if (this.foes.some((f) => f.gone)) this.foes = this.foes.filter((f) => { if (f.gone) f.remove(); return !f.gone; }); for (const f of this.on) f(wd); for (const f of this.always) f(wd); this.world.update(wf); this.winds(wf); this.fx.update(wf); this.rig.update(dt); this.stage.tick(wf); this.glass(dt); }
       if (!this.player.alive && this.dying >= 0) { this.dying += dt; look.fade.value = clamp((this.dying - 1.2) / 1.4); if (this.dying > 2.9) { this.dying = -1; this.onDeath?.(); } }
     }
     this.audio.update(dt, this.stage.cam); if (this.waits.length) { const W = this.waits; this.waits = []; const go: (() => void)[] = []; for (const w of W) { if ('t' in w ? (w.t -= wd) <= 0 : w.f()) go.push(w.ok); else this.waits.push(w); } for (const f of go) f(); } return !c?.done; // the last frame of a scene is held: whoever comes next has not posed yet
@@ -58,6 +58,10 @@ export class Game implements IGame {
   slow(k: number, dur: number, out = 0.2) { this.slows.push({ k, t: 0, dur, out }); }
   shake(k: number, at?: THREE.Vector3) { this.rig.kick(k, at); }
   stopFrames(t: number) { this.stopT = Math.max(this.stopT, t); }
+  /** a blast reaches people: cloaks, scarves and hair answer when the front gets to them, and settle by themselves */
+  private gusts: { a: Actor; d: THREE.Vector3; k: number; t: number }[] = [];
+  private gust(p: THREE.Vector3, r: number, v: number, k: number) { if (this.cut || !this.player) return; for (const a of [this.player.actor]) { const d = a.root.position.clone().sub(p); d.y = 0; const D = d.length(); if (D > r) continue; if (D < 0.3) d.set(-Math.sin(a.yaw), 0, -Math.cos(a.yaw)); d.normalize().setY(0.45); this.gusts.push({ a, d, k: 30 * k * (1 - (D / r) * 0.8), t: -D / v }); } }
+  private winds(dt: number) { if (!this.gusts.length) return; const L = this.gusts, who = new Set(L.map((g) => g.a)); for (const a of who) { for (const c of a.cloths) c.push.set(0, 0, 0); if (a.hair) a.hair.lift = 0; } for (const g of L) { g.t += dt; if (g.t < 0) continue; const f = g.k * Math.min(1, g.t * 30) * Math.exp(-g.t * 7); if (g.t > 0.8) { g.k = 0; continue; } for (const c of g.a.cloths) c.push.addScaledVector(g.d, f); if (g.a.hair) g.a.hair.lift = Math.min(1, g.a.hair.lift + f * 0.03); } this.gusts = L.filter((g) => g.k > 0); }
 
   // ── the vocabulary of stories ──
   wait(sec: number) { return new Promise<void>((ok) => this.waits.push({ t: sec, ok })); }
@@ -66,7 +70,7 @@ export class Game implements IGame {
   async say(id: string, who?: Actor, gap = 0.25) { const d = this.audio.say(id, who); await this.wait(d + gap); }
   /** hand the picture to a scene, and take it back without a cut */
   async scene(id: string, c: Cut, o: { blend?: number; yaw?: number; keepHud?: boolean; skippable?: boolean } = {}) {
-    const p = this.player; this.hud.prompt(null); if (!o.keepHud) this.hud.show(false); this.hud.lock(null); const lk = p.locked; p.locked = true; p.lances.length = 0; c.skippable = o.skippable ?? true; this.cut = c.begin(); G.peek.value.w = 0; this.slows = []; this.stopT = 0; look.letterbox.value = 1;
+    const p = this.player; this.hud.prompt(null); if (!o.keepHud) this.hud.show(false); this.hud.lock(null); const lk = p.locked; p.locked = true; p.lances.length = 0; c.skippable = o.skippable ?? true; this.cut = c.begin(); G.peek.value.w = 0; this.slows = []; this.stopT = 0; for (const x of this.gusts) for (const q of x.a.cloths) q.push.set(0, 0, 0); this.gusts = []; look.letterbox.value = 1;
     await this.until(() => c.done); this.saves.seen(id); this.cut = null; this.hud.skip(null); this.skipK = 0; silhouette(0); p.locked = lk; p.mover.halt(); look.letterbox.value = 0; look.aperture.value = 0; this.stage.shadowRange = 15; this.rig.take(o.blend ?? 1.1, o.yaw); if (!o.keepHud) this.hud.show(true); this.lastHp = this.lastLight = -1;
   }
   /** kill everything in `make` (waves), then go on */
