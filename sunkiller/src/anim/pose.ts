@@ -25,7 +25,7 @@ export interface Key {
   /** fingers only */ gl?: string; gr?: string; /** knees outward, degrees */ kl?: number; kr?: number; /** shrug: [up, forward] degrees */ sl?: number[]; sr?: number[];
   e?: 'auto' | 'fast' | 'lin' | 'hold';
 }
-export interface Move { keys: Key[]; dur?: number; loop?: boolean; drag?: number; alive?: number; fps?: number; ev?: [number, string][]; /** how loosely the body follows its keys: 1 = overshoots and settles like flesh, 0 = exactly as keyed */ soft?: number; /** false: feet glide between keys instead of stepping (skids) */ step?: boolean }
+export interface Move { keys: Key[]; dur?: number; loop?: boolean; drag?: number; alive?: number; fps?: number; ev?: [number, string][]; /** how loosely the body follows its keys: 1 = overshoots and settles like flesh, 0 = exactly as keyed */ soft?: number; /** false: feet glide between keys instead of stepping (skids) */ step?: boolean; /** knees go with the pelvis, not with the ground: somersaults */ tumble?: boolean }
 
 /** curls in degrees [index, middle, ring, little] x [knuckle, middle, tip], spread, thumb [across, bend, tip] */
 const F: Record<string, { c: number[][]; s: number; th: number[] }> = {
@@ -92,6 +92,12 @@ function spline(ch: Ch, t: number, out: number[], get: (k: number) => ArrayLike<
 }
 const copy = (v: ArrayLike<number>, o: number[]) => { for (let i = 0; i < v.length; i++) o[i] = v[i]; return o; };
 const DEF_ELBOW = 'ddbo';
+const WR0 = rad(72), WR1 = rad(88), wq = new THREE.Quaternion(), wd = new THREE.Quaternion(), wx = new THREE.Vector3(), wn = new THREE.Vector3();
+/** a wrist never folds further than a wrist can, whatever the keys ask for on the way: past 72 degrees it stiffens, at 88 it stops */
+function wrist(pose: Pose, s: Side) {
+  const i = B['hand' + s] * 4, g = s === 'L' ? 1 : -1; wq.fromArray(pose.q as any, i); wx.set(g, 0, 0).applyQuaternion(wq); const bend = Math.acos(Math.max(-1, Math.min(1, wx.x * g))); if (bend <= WR0) return;
+  wn.set(g, 0, 0).cross(wx); if (wn.lengthSq() < 1e-8) return; wd.setFromAxisAngle(wn.normalize(), WR0 + (WR1 - WR0) * Math.tanh((bend - WR0) / (WR1 - WR0)) - bend); wq.premultiply(wd).toArray(pose.q as any, i);
+}
 
 export function bakeMove(m: Move, body: Body, name = 'move'): Clip {
   const K = m.keys, dur = m.dur ?? K[K.length - 1].t, fps = m.fps ?? 60, n = Math.max(2, Math.round(dur * fps) + 1), drag = m.drag ?? 0.035, fk = new Fk(body), pose = new Pose(), hipH = body.hipH, sc = hipH / 1.043; // moves are authored on the hero
@@ -120,7 +126,7 @@ export function bakeMove(m: Move, body: Body, name = 'move'): Clip {
     for (const s of ['L', 'R'] as Side[]) {
       const g = s === 'L' ? 1 : -1; footAt(s, t, v); const [fx, fz, yaw, lift, heel] = v; euler([heel, g * yaw, 0], q0); euler([0, g * yaw, 0], q1); // pivot on the ball (or the heel)
       a.copy(body.ball); a.y = -body.ankle; if (heel < 0) a.z = -0.05 * sc; b.copy(a).applyQuaternion(q1); c.copy(a).negate().applyQuaternion(q0); tmp.set(g * fx * sc, body.ankle + lift * sc, fz * sc).add(b).add(c); spline(knee[s], w(0), v); d.set(0, 0, 1).applyQuaternion(q1.setFromAxisAngle(b.set(0, 1, 0), rad(g * (yaw + v[0]))));
-      fk.bone(pose, B['upperLeg' + s]); b.subVectors(tmp, fk.pos(B['upperLeg' + s], a)).normalize(); d.y += 0.02 - 0.65 * Math.min(1, Math.max(0, (-b.dot(d) - 0.08) / 0.4)); /* the further the foot is behind him, the more the knee points at the floor: kneeling, it never flips over */ fk.leg(pose, s, tmp, d, q0); const toe = heel > 0 && lift < 0.05 ? -Math.min(heel, 55) : heel > 0 ? Math.min(heel * 0.2, 14) : 0; euler([toe, 0, 0], q1).toArray(pose.q as any, B['toes' + s] * 4); fk.bone(pose, B['toes' + s]);
+      fk.bone(pose, B['upperLeg' + s]); b.subVectors(tmp, fk.pos(B['upperLeg' + s], a)).normalize(); if (m.tumble) d.applyQuaternion(q2.fromArray(pose.q as any, 0)); else d.y += 0.02 - 0.65 * Math.min(1, Math.max(0, (-b.dot(d) - 0.08) / 0.4)); /* the further the foot is behind him, the more the knee points at the floor: kneeling, it never flips over */ fk.leg(pose, s, tmp, d, q0); const toe = heel > 0 && lift < 0.05 ? -Math.min(heel, 55) : heel > 0 ? Math.min(heel * 0.2, 14) : 0; euler([toe, 0, 0], q1).toArray(pose.q as any, B['toes' + s] * 4); fk.bone(pose, B['toes' + s]);
     }
     // arms: shoulders first, because the chest frame sits between them
     const origin = () => { fk.bone(pose, B.shoulderL); fk.bone(pose, B.upperArmL); fk.bone(pose, B.shoulderR); fk.bone(pose, B.upperArmR); fk.pos(B.upperArmL, a); fk.pos(B.upperArmR, b); mid.copy(a).add(b).multiplyScalar(0.5); };
@@ -139,7 +145,7 @@ export function bakeMove(m: Move, body: Body, name = 'move'): Clip {
     const first: Side = hands.L.some((k) => k.h[0] === 'o') ? 'R' : 'L', order: Side[] = first === 'L' ? ['L', 'R'] : ['R', 'L'], pole: Record<string, THREE.Vector3> = {};
     for (const s of order) {
       pole[s] = place(s, w(drag * 1.3)); const g = s === 'L' ? 1 : -1; tmp.copy(hp[s].p).sub(cm).applyQuaternion(q2.copy(cq).invert()); const up = Math.max(0, Math.min(1, (tmp.y + 0.1) / 0.5)) * 24 - Math.max(0, -tmp.y - 0.45) * 12, fw = Math.max(-14, Math.min(22, (tmp.z - 0.15) * 38)) + Math.max(0, 0.05 - g * tmp.x) * 40; spline(shr[s], w(drag), v);
-      q0.setFromEuler(e0.set(0, rad(-g * (fw + v[1])), rad(g * (up + v[0])), 'YXZ')).toArray(pose.q as any, B['shoulder' + s] * 4); fk.bone(pose, B['shoulder' + s]); fk.bone(pose, B['upperArm' + s]); fk.arm(pose, s, hp[s].p, pole[s], hp[s].q); fk.pos('hand' + s, hp[s].p); spline(fch[s], w(drag * 2), v); for (let i = 1; i < 4; i++) { const u: number[] = []; spline(fch[s], w(drag * 2 + i * 0.017), u); for (let j = 0; j < 3; j++) v[i * 3 + j] = u[i * 3 + j]; } setFingers(pose, s, v);
+      q0.setFromEuler(e0.set(0, rad(-g * (fw + v[1])), rad(g * (up + v[0])), 'YXZ')).toArray(pose.q as any, B['shoulder' + s] * 4); fk.bone(pose, B['shoulder' + s]); fk.bone(pose, B['upperArm' + s]); fk.arm(pose, s, hp[s].p, pole[s], hp[s].q); wrist(pose, s); fk.bone(pose, B['hand' + s]); fk.pos('hand' + s, hp[s].p); spline(fch[s], w(drag * 2), v); for (let i = 1; i < 4; i++) { const u: number[] = []; spline(fch[s], w(drag * 2 + i * 0.017), u); for (let j = 0; j < 3; j++) v[i * 3 + j] = u[i * 3 + j]; } setFingers(pose, s, v);
     }
     if (f < 0) continue;
     // keep every quaternion on the same side as the frame before

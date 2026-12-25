@@ -60,7 +60,7 @@ export class Cloth {
     const gust = 3.1 * (0.92 + 0.5 * noise1(t * 0.45, 3)), wx = Wd.x * gust, wz = Wd.z * gust, top = 0.42 / h, kn = 1.7 * this.wind, kt = 0.55 * this.wind + 0.25;
     for (let r = 1; r < rows; r++) { const f = r / rows, e1 = noise1(t * 2.6 - r * 0.42, 5), e2 = noise1(t * 3.7 - r * 0.55, 8);
       for (let q = 0; q < cols; q++) {
-        const i = (r * cols + q) * 3, x = P[i], y = P[i + 1], z = P[i + 2], vx = (x - O[i]) * vr, vy = (y - O[i + 1]) * vr, vz = (z - O[i + 2]) * vr; let ux = wx - vx / h, uy = -vy / h, uz = wz - vz / h; const U = Math.sqrt(ux * ux + uy * uy + uz * uz), s = Math.min(U, 7) * 0.34 * (0.25 + 0.75 * f), e = e1 + noise1(t * 2.1 - r * 0.3 + q * 0.5, 11) * 0.5; const l = Math.hypot(ux, uz) || 1; ux += (-uz / l) * e * s; uz += (ux / l) * e * s; uy += e2 * s * 0.6;
+        const i = (r * cols + q) * 3, x = P[i], y = P[i + 1], z = P[i + 2], vx = (x - O[i]) * vr, vy = (y - O[i + 1]) * vr, vz = (z - O[i + 2]) * vr, low = Math.min(1, Math.max(0.1, (y - this.floor) * 2.2)); /* there is hardly any wind down on the ground */ let ux = wx * low - vx / h, uy = -vy / h, uz = wz * low - vz / h; const U = Math.sqrt(ux * ux + uy * uy + uz * uz), s = Math.min(U, 7) * 0.34 * (0.25 + 0.75 * f), e = e1 + noise1(t * 2.1 - r * 0.3 + q * 0.5, 11) * 0.5; const l = Math.hypot(ux, uz) || 1; ux += (-uz / l) * e * s; uz += (ux / l) * e * s; uy += e2 * s * 0.6;
         const nx = N[i], ny = N[i + 1], nz = N[i + 2], un = ux * nx + uy * ny + uz * nz, k = Math.min(kn * Math.abs(un), top) * un; P[i] += vx * keep + (nx * k + ux * kt + this.push.x) * h2; P[i + 1] += vy * keep + (ny * k + uy * kt - this.grav + this.push.y) * h2; P[i + 2] += vz * keep + (nz * k + uz * kt + this.push.z) * h2; O[i] = x; O[i + 1] = y; O[i + 2] = z;
       } }
     const link = (i: number, j: number, L: number, wi: number, wj: number, s: number) => { i *= 3; j *= 3; const x = P[j] - P[i], y = P[j + 1] - P[i + 1], z = P[j + 2] - P[i + 2], D = Math.sqrt(x * x + y * y + z * z) || 1e-6, m = ((D - L) / D / (wi + wj)) * s; P[i] += x * m * wi; P[i + 1] += y * m * wi; P[i + 2] += z * m * wi; P[j] -= x * m * wj; P[j + 1] -= y * m * wj; P[j + 2] -= z * m * wj; };
@@ -74,7 +74,7 @@ export class Cloth {
       }
       if (it > 1) for (const k of this.caps) { b.subVectors(k.B, k.A); const LL = b.lengthSq() || 1e-6, R = k.r + this.margin; for (let i = cols * 3; i < this.n * 3; i += 3) { d.set(P[i], P[i + 1], P[i + 2]).sub(k.A); const t = Math.min(1, Math.max(0, d.dot(b) / LL)); d.addScaledVector(b, -t); const D = d.lengthSq(); if (D < R * R && D > 1e-10) { const m = R / Math.sqrt(D) - 1; P[i] += d.x * m; P[i + 1] += d.y * m; P[i + 2] += d.z * m; O[i] += (P[i] - O[i]) * 0.25; O[i + 1] += (P[i + 1] - O[i + 1]) * 0.25; O[i + 2] += (P[i + 2] - O[i + 2]) * 0.25; } } }
     }
-    for (let i = cols * 3 + 1; i < this.n * 3; i += 3) if (P[i] < this.floor + 0.01) P[i] = this.floor + 0.01; this.normals();
+    for (let i = cols * 3 + 1; i < this.n * 3; i += 3) if (P[i] < this.floor + 0.012) { P[i] = this.floor + 0.012; /* what lies on the ground drags */ O[i - 1] += (P[i - 1] - O[i - 1]) * 0.55; O[i + 1] += (P[i + 1] - O[i + 1]) * 0.55; O[i] = P[i]; } this.normals();
   }
   private mesh() {
     const { cols, rows, P, T, fc: C, fr: R } = this, [sc, sr] = this.fine, p = this.geo.attributes.position as THREE.BufferAttribute, nr = this.geo.attributes.normal as THREE.BufferAttribute, Q = p.array as Float32Array, N = nr.array as Float32Array;

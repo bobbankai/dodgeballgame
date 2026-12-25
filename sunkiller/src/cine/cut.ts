@@ -46,6 +46,7 @@ export class Cut {
   sfx(t: number, n: string, o?: any) { return this.at(t, () => this.snd?.sfx(n, o)); }
   music(t: number, n: string | null, o?: any) { return this.at(t, () => this.snd?.music(n, o)); }
   /** slow or stop the world (not the clock) between a and b */ slow(a: number, b: number, k: number, out = 0) { return this.at(a, () => { this.rate = k; }).at(b, () => { if (!out) this.rate = 1; }).tween(b, b + Math.max(out, 0.0001), (u) => { this.rate = out ? lerp(k, 1, u) : 1; }, 'io'); }
+  /** the same, at once: for things that happen when they happen */ jolt(a: number, d = 0.5, f = 18) { this.kicks.push({ t: this.t, a, d, f }); }
   /** a knock to the camera */ kick(t: number, a: number, d = 0.5, f = 18) { return this.at(t, () => { this.kicks.push({ t: this.t, a, d, f }); }); }
   /** printed frames: 1 = light is paper, 2 = inverted. `n` is how long, in seconds */ impact(t: number, seq: [mode: number, len: number, ink?: string, paper?: string][]) { let x = t; for (const [m, n, i, p] of seq) { this.at(x, () => { look.impact.value = m; if (i) look.ink.value.set(i); if (p) look.paper.value.set(p); }); x += n; } return this.at(x, () => { look.impact.value = 0; }); }
 

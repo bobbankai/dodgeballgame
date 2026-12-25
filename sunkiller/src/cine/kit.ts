@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { Cut, type P3 } from './cut';
 import type { Game } from '../game/game';
 import type { Actor } from '../chars/actor';
+import type { Clip } from '../anim/clip';
 import { clamp, ease, lerp, rad, wrapPi, type EaseName } from '../core/math';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -28,4 +29,6 @@ export const blow = (a: Actor, d: THREE.Vector3, k: number, hair = Math.min(1, k
 export const faceOf = (a: Actor) => a.worldPos('head', V(), V(0, 0.075, 0.08));
 /** breath in cold air */
 export function mist(c: Cut, t: number, a: Actor, k = 1) { return c.at(t, () => { const f = a.bone('head'), d = V(0, -0.12, 1).transformDirection(f.matrixWorld); c.fx.emit(12, 0.6, () => ({ n: 1, p: a.worldPos('head', V(), V(0, 0.02, 0.10)), dir: d, cone: 0.18, speed: [0.18 * k, 0.4 * k], life: [0.7, 1.2], size: [0.018, 0.03], grow: 4.5, spr: 'smoke', add: 0.1, alpha: 0.15, bright: 1.1, color: '#cfd8ea', drag: 1.2 })); }); }
+/** a move written facing ahead from its own hips, set down inside another clip's space: turned (degrees) and moved (metres) */
+export function spun(c: Clip, deg: number, x = 0, z = 0, H = 1.043): Clip { const q = c.q.slice(), p = c.p.slice(), r = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), rad(deg)), a = new THREE.Quaternion(), v = V(), nb = q.length / 4 / c.n; for (let f = 0; f < c.n; f++) { a.fromArray(q, f * nb * 4).premultiply(r).toArray(q, f * nb * 4); v.fromArray(p, f * 3).applyQuaternion(r); p[f * 3] = v.x + x / H; p[f * 3 + 2] = v.z + z / H; } return { ...c, name: c.name + '~', q, p }; }
 export type { P3 };

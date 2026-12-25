@@ -3,10 +3,10 @@ import type { Move } from '../src/anim/pose';
 import { DAYBREAK_MOVES } from '../src/cine/daybreak';
 import { PLAY_MOVES } from '../src/game/moves';
 import { CLIMB, FALL, REEL, SLAM, SWEEP } from '../src/foes/husk';
-import { BRACE } from '../src/cine/above';
+import { BRACE, RISE, SIT, THROWN } from '../src/cine/above';
 import { CARRY, DOZE, RIDE } from '../src/chars/ride';
 export const MOVES: Record<string, Move> = {
-  ...DAYBREAK_MOVES, ...PLAY_MOVES, CLIMB, FALL, REEL, SLAM, SWEEP, BRACE, CARRY, DOZE, RIDE,
+  ...DAYBREAK_MOVES, ...PLAY_MOVES, CLIMB, FALL, REEL, SLAM, SWEEP, BRACE, RISE, SIT, THROWN, CARRY, DOZE, RIDE,
   // calibration
   tHands: { alive: 0, drag: 0, keys: [
     { t: 0, L: ['c', 0.17, 0, 0.42, 'u/f', 'open'], R: ['c', 0.17, 0, 0.42, 'u/f', 'open'], fl: [0.12, 0, 5], fr: [0.12, 0, 5] },
