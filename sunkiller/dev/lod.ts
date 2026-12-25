@@ -1,0 +1,18 @@
+// Makes the lighter versions of every scenery piece that are drawn far away. Only the triangle lists change, the points are shared,
+// so the file is small. Run by tools/world/lod.mjs whenever a .glb in public/world changes.
+import { MeshoptSimplifier as M } from 'meshoptimizer';
+import { PIECES, loadKit, type Geo } from '../src/world/kit';
+/** how far off (metres) each lighter version is first used, and so how wrong it may be: about two pixels */
+const LEVELS = [{ ratio: 0.32, err: 0.045 }, { ratio: 0.09, err: 0.13 }];
+(window as any).__lod = async () => {
+  await M.ready; await loadKit('stone_a', 'stone_b', 'stone_c', 'houses', 'props', 'nature'); const head: any = {}, parts: Uint16Array[] = []; let off = 0; const rows: any[] = [];
+  const one = (g: Geo | null, leaf: boolean) => {
+    if (!g) return null; const n = g.pos.length / 3, idx = Uint32Array.from(g.idx as any), att = new Float32Array(n * 6), out: [number, number][] = []; for (let i = 0; i < n; i++) { att.set(g.nor.subarray(i * 3, i * 3 + 3), i * 6); att.set([g.col[i * 4], g.col[i * 4 + 1], g.col[i * 4 + 2]], i * 6 + 3); }
+    const A = [0.10, 0.10, 0.10, 0.22, 0.22, 0.22]; /* a wrong slope or colour counts like being this many metres out of place */ let last = idx;
+    for (const L of LEVELS) { const want = Math.max(12, Math.floor((idx.length * L.ratio) / 3)) * 3; let [r] = M.simplifyWithAttributes(last, g.pos, 3, att, 6, A, null, want, L.err * (leaf ? 1.6 : 1), ['ErrorAbsolute', 'Prune', 'Permissive']); if (r.length > last.length * 0.8) r = last; const u = Uint16Array.from(r); out.push([off, u.length]); parts.push(u); off += u.length; last = r; }
+    return { nv: n, ni: idx.length, lods: out };
+  };
+  for (const [name, p] of PIECES) { const s = one(p.solid, false), l = one(p.leaf, true); head[name] = { s, l }; rows.push([name, p.tris, ...[0, 1].map((k) => ((s?.lods[k][1] ?? 0) + (l?.lods[k][1] ?? 0)) / 3)]); }
+  const all = new Uint16Array(off); let o = 0; for (const u of parts) { all.set(u, o); o += u.length; } let bin = ''; const by = new Uint8Array(all.buffer); for (let i = 0; i < by.length; i += 32768) bin += String.fromCharCode(...by.subarray(i, i + 32768)); return { head, data: btoa(bin), rows };
+};
+(window as any).__ready = true;

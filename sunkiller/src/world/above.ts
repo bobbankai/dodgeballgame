@@ -44,6 +44,7 @@ export class Above extends Place {
   limit(p: { x: number; z: number }) { const [qx, qz, d] = nearest(p.x, p.z, PATH), m = reach(p.z); if (d > m) { p.x = qx + ((p.x - qx) / d) * m; p.z = qz + ((p.z - qz) / d) * m; } if (this.shut) { const a = Math.hypot(p.x, p.z - 78); if (a > 28.5) { p.x *= 28.5 / a; p.z = 78 + ((p.z - 78) * 28.5) / a; } } p.z = clamp(p.z, -112, 169); }
   /** the stones close round the fight */ shut = false;
   make() {
+    this.fx.earth('#5d6673', '#2f333d'); // what this ground is made of when it breaks
     const at = (x: number, z: number) => this.land.at(x, z), g = this.group, R = new Rng(41), b = new Batch({ ground: at, seed: 11, contact: 0.7, skin: { detail: 0.35, top: { col: '#7d8794', k: 0.55, from: 0.5 }, wash: ['#77808f', 0.18] } }), h = new Batch({ ground: at, seed: 5, contact: 0.9, skin: { detail: 0.3, top: { col: '#66707c', k: 0.7, from: 0.42 }, wet: { y: WATER, h: 1.5, k: 0.9, line: 0.35, col: '#4a5c5e' }, wash: ['#6d7683', 0.42], paint: { Roof: ['#4a5560', 0.75] } } }); this.land.build(g);
     g.add(skyline([{ r: 560, h: [26, 92], f: 0.045, k: 0.72, seed: 3, peaks: [[SUN, 178, 17], [SUN - 22, 92, 16], [SUN + 25, 104, 18]] }, { r: 400, h: [12, 62], f: 0.06, k: 0.5, seed: 17 }, { r: 270, h: [4, 42], f: 0.07, k: 0.33, seed: 29 }])); g.add(this.flames.mesh);
     // ── the field ──

@@ -8,6 +8,7 @@
 //   b.build(place.group); place.solids.push(...b.solids);
 //
 // `Place` is the scaffolding every location stands on (spots, solids, lamps, updates, tidy disposal).
+import { addLod, dropLod, lodsOf } from './lod';
 import * as THREE from 'three/webgpu';
 import { CelMaterial, fogged } from '../render/cel';
 import { triNoise, noise, shoved } from '../render/noise';
@@ -38,7 +39,7 @@ function layer(name: string, img: any) {
 
 // ── pieces ──
 /** flat arrays, one vertex = position 3, normal 3, picture 4 (u, v, layer, sway), colour 4 (linear rgb, occlusion) */
-export interface Geo { pos: Float32Array; nor: Float32Array; tuv: Float32Array; col: Float32Array; idx: Uint32Array | number[]; cloth?: Uint8Array }
+export interface Geo { pos: Float32Array; nor: Float32Array; tuv: Float32Array; col: Float32Array; idx: Uint32Array | number[]; cloth?: Uint8Array; /** the same piece with fewer triangles, for far away */ lods?: Uint16Array[] }
 export interface Piece { name: string; solid: Geo | null; leaf: Geo | null; box: THREE.Box3; tris: number }
 export const PIECES = new Map<string, Piece>();
 const files = new Map<string, Promise<void>>(), srgb = (h: string) => new THREE.Color(h);
@@ -64,7 +65,7 @@ export async function loadKit(...names: KitFile[]) {
   await Promise.all(names.map((f) => { let p = files.get(f); if (!p) files.set(f, (p = (async () => {
     const glb = await loadGlb(`world/${f}.glb`); for (const top of [...glb.scene.children]) {
       const name = String((top as any).userData?.name ?? top.name).replace(/[._]?0\d\d$/, ''), S: Geo[] = [], L: Geo[] = [], ms: THREE.Mesh[] = []; top.traverse((o: any) => o.isMesh && ms.push(o)); const box = new THREE.Box3(); for (const m of ms) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox!); }
-      for (const m of ms) { const r = read(m, box.max.y, f === 'houses' ? 0.5 : f === 'props' ? 0.35 : 0); (r.leaf ? L : S).push(r.g); m.geometry.dispose(); (m.material as THREE.Material).dispose(); } const solid = join(S), leaf = join(L); PIECES.set(name, { name, solid, leaf, box, tris: ((solid?.idx.length ?? 0) + (leaf?.idx.length ?? 0)) / 3 });
+      for (const m of ms) { const r = read(m, box.max.y, f === 'houses' ? 0.5 : f === 'props' ? 0.35 : 0); (r.leaf ? L : S).push(r.g); m.geometry.dispose(); (m.material as THREE.Material).dispose(); } const solid = join(S), leaf = join(L); if (solid) solid.lods = await lodsOf(name, 's', solid.pos.length / 3, solid.idx.length); if (leaf) leaf.lods = await lodsOf(name, 'l', leaf.pos.length / 3, leaf.idx.length); PIECES.set(name, { name, solid, leaf, box, tris: ((solid?.idx.length ?? 0) + (leaf?.idx.length ?? 0)) / 3 });
     }
   })())); return p; }));
   return PIECES;
@@ -170,20 +171,26 @@ export class Batch {
   build(parent: THREE.Object3D) {
     const ground = this.o.ground, con = this.o.contact ?? 0.5, v = new THREE.Vector3();
     for (const [key, c] of this.cells) {
-      const nv = c.list.reduce((a, x) => a + x.g.pos.length / 3, 0), ni = c.list.reduce((a, x) => a + x.g.idx.length, 0), pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), tu = new Float32Array(nv * 4), col = new Uint16Array(nv * 4), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let a = 0, i = 0;
+      const nv = c.list.reduce((a, x) => a + x.g.pos.length / 3, 0), lens = [0, 1, 2].map((k) => c.list.reduce((a, x) => a + (k && x.g.lods ? x.g.lods[k - 1].length : x.g.idx.length), 0)), three = lens[2] < lens[0] * 0.95, ni = three ? lens[0] + lens[1] + lens[2] : lens[0], at = [0, lens[0], lens[0] + lens[1]], pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), tu = new Float32Array(nv * 4), col = new Uint16Array(nv * 4), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let a = 0, i = 0;
       for (const { g, m, tint, cloth, win } of c.list) {
         const n = g.pos.length / 3, flip = m.determinant() < 0; N3.getNormalMatrix(m);
         for (let k = 0; k < n; k++) {
           v.fromArray(g.pos, k * 3).applyMatrix4(m); v.toArray(pos, (a + k) * 3); const y = v.y, sh = ground && con > 0 ? 0.62 + 0.38 * clamp((y - ground(v.x, v.z)) / con) : 1; v.fromArray(g.nor, k * 3).applyMatrix3(N3).normalize(); v.toArray(nor, (a + k) * 3); const isC = cloth && g.cloth?.[k], glass = g.tuv[k * 4 + 2] === GLASS, b = (a + k) * 4;
           for (let q = 0; q < 3; q++) { const t = q === 0 ? 'r' : q === 1 ? 'g' : 'b', x = glass ? (win ? win[t] : 0) : (isC ? cloth[t] : g.col[k * 4 + q]) * (tint ? tint[t] : 1); col[b + q] = clamp(x) * 65535; } col[b + 3] = clamp(g.col[k * 4 + 3] * sh) * 65535;
         }
-        tu.set(g.tuv, a * 4); for (let k = 0; k < g.idx.length; k += 3) { idx[i++] = g.idx[k] + a; idx[i++] = g.idx[k + (flip ? 2 : 1)] + a; idx[i++] = g.idx[k + (flip ? 1 : 2)] + a; } a += n;
+        tu.set(g.tuv, a * 4); for (let q = 0; q < (three ? 3 : 1); q++) { const I = q && g.lods ? g.lods[q - 1] : g.idx; i = at[q]; for (let k = 0; k < I.length; k += 3) { idx[i++] = I[k] + a; idx[i++] = I[k + (flip ? 2 : 1)] + a; idx[i++] = I[k + (flip ? 1 : 2)] + a; } at[q] = i; } a += n;
       }
       const G_ = new THREE.BufferGeometry(); G_.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G_.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); G_.setAttribute('tuv', new THREE.BufferAttribute(tu, 4)); G_.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); G_.setIndex(new THREE.BufferAttribute(idx, 1)); G_.computeBoundingSphere(); if (key[0] === 'l') G_.boundingSphere!.radius += 1;
-      const mesh = new THREE.Mesh(G_, kitMaterial(key[0] === 'l' ? 'leaf' : 'solid', this.o.skin)); mesh.name = 'kit ' + key; mesh.castShadow = this.o.cast ?? true; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; parent.add(mesh); this.meshes.push(mesh);
+      const mesh = new THREE.Mesh(G_, kitMaterial(key[0] === 'l' ? 'leaf' : 'solid', this.o.skin)); mesh.name = 'kit ' + key; mesh.castShadow = this.o.cast ?? true; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; parent.add(mesh); this.meshes.push(mesh); if (three) addLod(mesh, [[0, lens[0]], [lens[0], lens[1]], [lens[0] + lens[1], lens[2]]], G_.boundingSphere!.center, G_.boundingSphere!.radius);
     }
     for (const q of this.inst) {
-      const mesh = new THREE.InstancedMesh(toBuffer(q.geo), kitMaterial(q.leaf ? 'leaf' : 'solid', q.skin ?? this.o.skin, true), q.ms.length); q.ms.forEach((m, i) => mesh.setMatrixAt(i, m)); for (let i = 0; i < q.ms.length; i++) mesh.setColorAt(i, C3.set(q.tints[i] ?? '#ffffff').multiplyScalar(this.vary())); mesh.name = 'kit× ' + q.name; mesh.castShadow = q.cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.computeBoundingSphere(); parent.add(mesh); this.meshes.push(mesh);
+      // by neighbourhood, so what is behind the camera is not drawn at all and what is far is drawn lightly
+      const base = toBuffer(q.geo), L = q.geo.lods, n0 = q.geo.idx.length, CELL = 46, part = new Map<string, number[]>(); q.ms.forEach((m, i) => { const k = Math.floor(m.elements[12] / CELL) + ',' + Math.floor(m.elements[14] / CELL), l = part.get(k); if (l) l.push(i); else part.set(k, [i]); }); if (L) { const u = new (q.geo.pos.length / 3 > 65535 ? Uint32Array : Uint16Array)(n0 + L[0].length + L[1].length); u.set(q.geo.idx as any); u.set(L[0], n0); u.set(L[1], n0 + L[0].length); base.setIndex(new THREE.BufferAttribute(u, 1)); }
+      const small: number[] = []; for (const [k, l] of [...part]) if (l.length < 3 && part.size > 1) { part.delete(k); small.push(...l); } if (small.length) part.set('rest', small);
+      for (const [k, list] of part) {
+        const g = part.size > 1 ? new THREE.BufferGeometry() : base; if (g !== base) { for (const n of ['position', 'normal', 'tuv', 'color']) g.setAttribute(n, base.attributes[n]); g.setIndex(base.index); g.boundingSphere = base.boundingSphere!.clone(); } const mesh = new THREE.InstancedMesh(g, kitMaterial(q.leaf ? 'leaf' : 'solid', q.skin ?? this.o.skin, true), list.length); list.forEach((j, i) => { mesh.setMatrixAt(i, q.ms[j]); mesh.setColorAt(i, C3.set(q.tints[j] ?? '#ffffff').multiplyScalar(this.vary())); });
+        mesh.name = 'kit× ' + q.name + ' ' + k; mesh.castShadow = q.cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.computeBoundingSphere(); if (q.leaf) mesh.boundingSphere!.radius += 1; parent.add(mesh); this.meshes.push(mesh); if (L) addLod(mesh, [[0, n0], [n0, L[0].length], [n0 + L[0].length, L[1].length]], mesh.boundingSphere!.center, mesh.boundingSphere!.radius);
+      }
     }
     this.cells.clear(); this.inst = []; return this;
   }
@@ -241,5 +248,5 @@ export class Place implements World {
   /** the edge of the place: moves a point back inside */ limit?(p: { x: number; z: number }): void;
   update(dt: number) { this.time += dt; for (const l of this.lamps) l.update?.(dt); for (const f of this.on) f(dt, this.time); }
   clear(from: THREE.Vector3, to: THREE.Vector3) { return clearPath(this, from, to); }
-  dispose() { for (const f of this.off) f(); this.group.removeFromParent(); this.group.traverse((o: any) => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); }
+  dispose() { dropLod(this.group); for (const f of this.off) f(); this.group.removeFromParent(); this.group.traverse((o: any) => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); }
 }

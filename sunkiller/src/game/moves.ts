@@ -74,4 +74,26 @@ export const PICKUP: Move = { alive: 0.7, drag: 0.06, step: true, keys: [
   { t: 4.0, p: [0, -0.01, 0.12], r: [1, 0, 0], c: [3, 0, 0], h: [4, 0, 0], R: ['c', 0.03, -0.10, 0.15, 'ui/b', 'fist', 'dob'], L: ['b', 0.24, -0.02, 0.08, 'fd/i', 'relax', 'dob'], fl: [0.10, 0.30, 8], fr: [0.11, 0.14, 14] }] };
 
 
-export const PLAY_MOVES = { BLINK_F, BLINK_B, BLINK_L, BLINK_R, CHARGE, THROW, LAMPLIGHT, PICKUP };
+const HANG_L = ['b', 0.25, -0.04, 0.05, 'fd/i', 'relax', 'dob'], HANG_R = ['b', 0.25, -0.04, 0.05, 'fd/i', 'relax', 'dob'];
+/** left alone, he looks at it: the hand that did it. It opens, it burns, he shuts it. Worn over the way he stands, so only the upper body is his here */
+export const ARM: Move = { alive: 1, drag: 0.07, keys: [
+  { t: 0, p: [0, 0, 0], r: [0, 0, 0], c: [2, 0, 0], h: [2, 0, 0], R: HANG_R, L: HANG_L } as any,
+  { t: 0.55, p: [0, 0, 0], r: [0, 0, 0], c: [4, -3, 0], h: [16, -8, 0], R: ['c', 0.17, -0.24, 0.24, 'fu/ui', 'relax', 'dob'], L: HANG_L } as any,
+  { t: 1.15, p: [0, 0, 0], r: [0, 0, 0], c: [7, -5, 0], h: [27, -14, -3], R: ['c', 0.10, -0.15, 0.29, 'fui/u', 'relax', 'dob'], L: HANG_L } as any,
+  { t: 1.95, p: [0, 0, 0], r: [0, 0, 0], c: [7, -5, 0], h: [29, -15, -5], R: ['c', 0.09, -0.135, 0.30, 'fui/u', 'spread', 'dob'], L: HANG_L } as any,
+  { t: 2.75, p: [0, 0, 0], r: [0, 0, 0], c: [8, -5, 0], h: [30, -14, -5], R: ['c', 0.09, -0.13, 0.295, 'fui/u', 'open', 'dob'], L: HANG_L } as any,
+  { t: 3.20, p: [0, 0, 0], r: [0, 0, 0], c: [9, -4, 0], h: [30, -13, -4], R: ['c', 0.10, -0.14, 0.27, 'fui/u', 'fist', 'dob'], L: HANG_L } as any,
+  { t: 3.85, p: [0, 0, 0], r: [0, 0, 0], c: [8, -3, 0], h: [26, -10, -2], R: ['c', 0.11, -0.16, 0.25, 'fui/ui', 'fist', 'dob'], L: HANG_L } as any,
+  { t: 4.75, p: [0, 0, 0], r: [0, 0, 0], c: [1, 1, 0], h: [-9, 2, 0], R: ['b', 0.26, 0.00, 0.10, 'fd/i', 'fist', 'dob'], L: HANG_L } as any,
+  { t: 5.9, p: [0, 0, 0], r: [0, 0, 0], c: [1, 0, 0], h: [-5, 0, 0], R: HANG_R, L: HANG_L } as any] };
+/** the scarf his mother knitted, up over his nose, and his chin down into it */
+export const SCARF: Move = { alive: 0.9, drag: 0.06, keys: [
+  { t: 0, p: [0, 0, 0], r: [0, 0, 0], c: [2, 0, 0], h: [2, 0, 0], R: HANG_R, L: HANG_L } as any,
+  { t: 0.50, p: [0, 0, 0], r: [0, 0, 0], c: [1, 4, 0], h: [-5, 6, 0], R: HANG_R, L: ['c', 0.11, 0.05, 0.21, 'ui/b', 'relax', 'dob'] } as any,
+  { t: 0.78, p: [0, 0, 0], r: [0, 0, 0], c: [2, 4, 0], h: [-7, 5, 2], R: HANG_R, L: ['c', 0.045, 0.155, 0.155, 'ui/b', 'pinch', 'dob'] } as any,
+  { t: 1.05, p: [0, 0, 0], r: [0, 0, 0], c: [3, 2, 0], h: [2, 1, 4], R: HANG_R, L: ['c', 0.04, 0.215, 0.165, 'ui/b', 'pinch', 'dob'], sl: 0.4, sr: 0.3 } as any,
+  { t: 1.45, p: [0, 0, 0], r: [0, 0, 0], c: [6, 0, 0], h: [15, -3, 0], R: HANG_R, L: ['c', 0.07, 0.17, 0.18, 'ui/b', 'relax', 'dob'], sl: 0.7, sr: 0.7 } as any,
+  { t: 2.15, p: [0, 0, 0], r: [0, 0, 0], c: [4, 0, 0], h: [9, 3, 0], R: HANG_R, L: ['b', 0.24, 0.06, 0.12, 'fd/i', 'relax', 'dob'], sl: 0.4, sr: 0.4 } as any,
+  { t: 3.1, p: [0, 0, 0], r: [0, 0, 0], c: [2, 0, 0], h: [4, 0, 0], R: HANG_R, L: HANG_L } as any] };
+
+export const PLAY_MOVES = { ARM, SCARF, BLINK_F, BLINK_B, BLINK_L, BLINK_R, CHARGE, THROW, LAMPLIGHT, PICKUP };

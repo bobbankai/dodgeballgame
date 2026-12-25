@@ -1,4 +1,5 @@
 // The renderer, the camera, the one shadow-casting key light, and the mood of the place.
+import { pickLod } from '../world/lod';
 import * as THREE from 'three/webgpu';
 import { G, LightRig, lens } from './globals';
 import { A as SKY, B as SKYB, SKY0, burn, dirOf, makeSky, mixSky, writeSky, type SkyDef } from './sky';
@@ -73,7 +74,7 @@ export class Stage {
     s.target.position.copy(f).addScaledVector(x, Math.round(a / tx) * tx - a).addScaledVector(y, Math.round(b / tx) * tx - b); s.position.copy(s.target.position).addScaledVector(d, 80); s.updateMatrixWorld(); s.target.updateMatrixWorld();
   }
   /** tests draw to a texture: a software driver cannot show a canvas */ offscreen = false;
-  render(out: THREE.RenderTarget | null = null) { if (!out && this.offscreen) out = this.grabT ??= new THREE.RenderTarget(this.w, this.h, { type: THREE.UnsignedByteType, depthBuffer: false }); this.fitSun(); this.cam.updateMatrixWorld(); this.lights.update(this.cam.getWorldPosition(d2), this.focus, this.time); this.post.render(this.r, this.scene, this.cam, out); }
+  render(out: THREE.RenderTarget | null = null) { if (!out && this.offscreen) out = this.grabT ??= new THREE.RenderTarget(this.w, this.h, { type: THREE.UnsignedByteType, depthBuffer: false }); this.fitSun(); this.cam.updateMatrixWorld(); pickLod(this.cam, this.q === 'ultra' ? 1.6 : this.q === 'high' ? 1.2 : this.q === 'medium' ? 0.9 : 0.65); this.lights.update(this.cam.getWorldPosition(d2), this.focus, this.time); this.post.render(this.r, this.scene, this.cam, out); }
   /** one finished frame copied to a 2D canvas (software rendering cannot screenshot a WebGPU canvas) */
   async grabCanvas() {
     const { w, h } = this; if (!this.grabT) { this.grabT = new THREE.RenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false }); } this.grabT.setSize(w, h); this.render(this.grabT);
