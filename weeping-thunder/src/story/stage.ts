@@ -162,13 +162,13 @@ export class Stage {
   private nextPressed() { const i = this.g.input; return i.take('next') || i.take('light') || i.take('use') || i.take('jump'); }
   async lines(...ids: string[]) { for (const i of ids) await this.say(i); }
   /** Talk while walking: never stops anyone, waits its turn. */
-  chat(...ids: (string | [string, [number, () => void][]])[]) { const run = async () => { while (this.chatOn) await this.g.wait(.2); this.chatOn = true; try { for (const i of ids) { const [id, cut] = typeof i === 'string' ? [i, undefined] : i; await this.say(id, { chat: true, gap: .4, cut }); } } finally { this.chatOn = false; } }; return run().catch(e => { if (e?.message !== 'cancelled') throw e; }); }
+  chat(...ids: (string | [string, [number, () => void][]])[]) { const run = async () => { if (this.g.prog?.past) return; while (this.chatOn) await this.g.wait(.2); this.chatOn = true; try { for (const i of ids) { const [id, cut] = typeof i === 'string' ? [i, undefined] : i; await this.say(id, { chat: true, gap: .4, cut }); } } finally { this.chatOn = false; } }; return run().catch(e => { if (e?.message !== 'cancelled') throw e; }); }
   async quiet() { await this.g.until(() => !this.chatOn, 30); } resetChat() { this.chatOn = false; }
   // ------------------------------------------------------------------ scenes
   /** Play a scene: bars down, hands off, and at the end put Kaito back in the player's hands. */
   async scene(fn: () => Promise<void>, o: { keep?: boolean; fadeIn?: boolean; armed?: boolean; noskip?: boolean } = {}) { (this.g.hud as any)?.hush?.(); Figure.scene = 1;
     const g = this.g, p = g.player, ep = g.epoch; g.cine = true; p.control = false; p.fig.look = null; g.input.clear(); this.hud.cinema(true); this.skipping = false; this.canSkip = !o.noskip; await this.quiet(); g.player.acting = true; if (!o.armed) p.sheath(true); p.trail.on = false; p.state = 'move'; p.script = null; g.freeze = g.witch = 0; /* a last cut may still be holding its breath */ p.vel.set(0, 0, 0); if (p.air && g.place) { p.air = false; p.pos.y = g.place.smooth(p.pos.x, p.pos.z, g.place.height(p.pos.x, p.pos.z) ?? p.pos.y); }
-    if (this.fast) this.skip(); try { await fn(); } finally { if (ep === g.epoch) { const sk = this.skipping; this.canSkip = false; if (!o.keep) this.release(sk); } /* else the scene was left, and whoever left it has tidied up already */ }
+    const P = g.prog, counts = !!P?.enter(), past = counts && P!.past; if (past) this.canSkip = true; if (this.fast || past) this.skip(); try { await fn(); if (counts && ep === g.epoch) P!.done(); } finally { P?.leave(); if (ep === g.epoch) { const sk = this.skipping; this.canSkip = false; if (!o.keep) this.release(sk); } /* else the scene was left, and whoever left it has tidied up already */ }
   }
   release(cut = false) { const g = this.g, p = g.player; this.unlay(); Figure.scene = 0; this.held = null; this.framed = null; this.skipping = false; this.hud.cinema(false); this.hud.line(null); g.cine = false; p.acting = false; p.control = true; p.sheath(this.unarmed); p.script = null; p.state = 'move'; p.fig.look = null; p.fig.tremor = 0; p.fig.setFace('neutral'); p.fig.anim.overlay(null); if (g.cam.shot) g.cam.set(null, cut ? 0 : .9); g.input.clear(); this.weepers.delete(p.fig); }
   /** Getting up after a defeat: scenes already seen before the fight pass at once. */
@@ -177,5 +177,6 @@ export class Stage {
   names(w: string) { return NAMES[w] || ''; }
   // ------------------------------------------------------------------ the walk between
   /** Until Kaito comes within r of a place. */
-  async reach(m: string | V3, r = 4) { const p = typeof m === 'string' ? this.g.mark(m).p as V3 : m; this.hud.goal(p); await this.g.until(() => Math.hypot(this.g.player.pos.x - p.x, this.g.player.pos.z - p.z) < r && Math.abs(this.g.player.pos.y - p.y) < 3); this.hud.goal(null); }
+  async reach(m: string | V3, r = 4) { const p = typeof m === 'string' ? this.g.mark(m).p as V3 : m, P = this.g.prog; /* coming back to a saved game: a walk already made is not made again */ if (P?.past) { this.put_(p, this.g.player.yaw); return; } const s = P?.take(); if (s) this.put_(V(s[0], s[1], s[2]), s[3]); this.hud.goal(p); await this.g.until(() => Math.hypot(this.g.player.pos.x - p.x, this.g.player.pos.z - p.z) < r && Math.abs(this.g.player.pos.y - p.y) < 3); this.hud.goal(null); }
+  private put_(q: V3, yaw: number) { const g = this.g, p = g.player; p.reset(g.place!.nearest(q.x, q.z, q.y), yaw); p.sheath(this.unarmed); g.cam.set(null); g.cam.behind(yaw); }
 }

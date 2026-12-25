@@ -448,6 +448,14 @@ full screen for the home screen, and `_headers`, so that a browser keeps everyth
 https://weeping-thunder.higgsfield.app is made this way: the finished folder is `app/public` of the site "weeping-thunder" there, with no server code. That
 host puts a badge in the bottom corner, where the thumb fights; it stays, and `--foot` in `style.css` lifts the buttons, subtitles and lists above it.
 
+## Saving
+
+The save holds the chapter, the part (beat) and how far into it (`story/progress.ts`): the scenes, fights and duels already
+behind, the waves beaten of a fight under way, and where he last stood; written after each step, every second of walking,
+and when the game is put away. Continue plays the part again from its start: what is behind passes at once (walks too),
+and he is put back on his spot. So a part must run the same steps in the same order each time, and what a step leaves
+behind must be there when it is only skipped through. Dying and "Start this part again" begin the part afresh.
+
 ## Releasing
 
 The site is built by `.github/workflows/weeping-thunder-pages.yml`, only when `weeping-thunder/RELEASE` changes. It puts Vowbreaker
