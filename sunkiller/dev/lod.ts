@@ -2,6 +2,7 @@
 // so the file is small. Run by tools/world/lod.mjs whenever a .glb in public/world changes.
 import { MeshoptSimplifier as M } from 'meshoptimizer';
 import { PIECES, loadKit, type Geo } from '../src/world/kit';
+import { loadGlb } from '../src/core/assets';
 /** how far off (metres) each lighter version is first used, and so how wrong it may be: about two pixels */
 const LEVELS = [{ ratio: 0.32, err: 0.045 }, { ratio: 0.09, err: 0.13 }];
 (window as any).__lod = async () => {
@@ -13,6 +14,19 @@ const LEVELS = [{ ratio: 0.32, err: 0.045 }, { ratio: 0.09, err: 0.13 }];
     return { nv: n, ni: idx.length, lods: out };
   };
   for (const [name, p] of PIECES) { const s = one(p.solid, false), l = one(p.leaf, true); head[name] = { s, l }; rows.push([name, p.tris, ...[0, 1].map((k) => ((s?.lods[k][1] ?? 0) + (l?.lods[k][1] ?? 0)) / 3)]); }
+  const all = new Uint16Array(off); let o = 0; for (const u of parts) { all.set(u, o); o += u.length; } let bin = ''; const by = new Uint8Array(all.buffer); for (let i = 0; i < by.length; i += 32768) bin += String.fromCharCode(...by.subarray(i, i + 32768)); return { head, data: btoa(bin), rows };
+};
+/** the same for people in a crowd: how many triangles each part of them may keep */
+const KEEP: Record<string, number> = { body: 1350, face: 420, hair: 520 };
+(window as any).__low = async (files: string[]) => {
+  await M.ready; const head: any = {}, parts: Uint16Array[] = []; let off = 0; const rows: any[] = [];
+  for (const f of files) {
+    const glb = await loadGlb(`chars/${f}.glb`), e: any = (head[f] = {}); let full = 0, low = 0;
+    glb.scene.traverse((x: any) => {
+      if (!x.isMesh || !(x.name in KEEP)) return; const g = x.geometry, n = g.attributes.position.count, idx = Uint32Array.from(g.index.array), pos = new Float32Array(n * 3), att = new Float32Array(n * 5), N = g.attributes.normal, U = g.attributes.uv, P = g.attributes.position; for (let i = 0; i < n; i++) { pos.set([P.getX(i), P.getY(i), P.getZ(i)], i * 3); att.set([N.getX(i), N.getY(i), N.getZ(i), U.getX(i), U.getY(i)], i * 5); }
+      const face = x.name === 'face', A = face ? [0.004, 0.004, 0.004, 0.10, 0.10] : [0.012, 0.012, 0.012, 0.05, 0.05], want = Math.min(idx.length, KEEP[x.name] * 3); let [r] = M.simplifyWithAttributes(idx, pos, 3, att, 5, A, null, want, 0.05, ['ErrorAbsolute', 'Prune', 'Permissive']); const u = Uint16Array.from(r); e[x.name] = [off, u.length]; parts.push(u); off += u.length; full += idx.length / 3; low += u.length / 3;
+    }); rows.push([f, full, low]);
+  }
   const all = new Uint16Array(off); let o = 0; for (const u of parts) { all.set(u, o); o += u.length; } let bin = ''; const by = new Uint8Array(all.buffer); for (let i = 0; i < by.length; i += 32768) bin += String.fromCharCode(...by.subarray(i, i + 32768)); return { head, data: btoa(bin), rows };
 };
 (window as any).__ready = true;

@@ -42,3 +42,19 @@ The bar for every movement in the game, human or not:
 
 ### Blending: never set `premultipliedAlpha`
 Three multiplies a node material's colour by its alpha when that flag is on, even with custom blend factors, so an additive effect that writes alpha 0 comes out black. Effects here write colour that is already weighted and choose their own factors (`CustomBlending`, One / One or One / OneMinusSrcAlpha); leave the flag off.
+
+## People and their bodies
+
+- **Hand-made moves** (`src/anim/pose.ts`) are baked once per body. After every arm, `wrist()` stops a hand from folding further than a real wrist (it stiffens from 72° and ends at 88°), so an in-between can never break a hand. `node tools/sim.mjs <dir> clips moves` followed by the joint checker must come out empty before a move is used.
+- **Cloth lies on the ground.** `Actor.update` gives each cloth the height of the ground under the person; near it the wind fades to a tenth and the cloth drags.
+- **Crowds** (`src/chars/crowd.ts`). `reel(actor, file, takes)` records what one person does (skin, hair, cape, lance) into a texture; `new Crowd(reel, n)` draws any number of copies in one call plus their ink line, lamp glow and the light on the ground. Bodies are the light versions in `public/chars/low.bin`; run `node tools/chars/low.mjs` whenever a person's `.glb` changes. Recording the soldiers takes about half a second and happens while the chapter loads.
+
+## The world
+
+- **Lighter scenery with distance** (`src/world/lod.ts`). Every kit piece has two lighter versions in `public/world/lod.bin`; run `node tools/world/lod.mjs` whenever a `.glb` in `public/world` changes. Pieces made in code have none and are always drawn in full.
+- **Still water mirrors the world** by marching through the picture's own depth at half resolution (`post.ts`, pass `wet`; off on `low`). Things that touch water call `fx.ripple` / `fx.splash`; `World.water` says where its surface is.
+- **Giants and the camera** (`src/game/camera.ts`, `giant()`): when a living boss taller than 6 m is near, the view widens, drops and tilts so that Lior and the whole giant stay in the picture, and gives way to the player's own hand on the camera.
+
+## Films with sound
+
+`tools/rec.mjs` films the running game frame by frame. `tools/sound.mjs <url> <clip.mp4> <same json>` plays the same moment again without pictures, runs the game's own mixer in an offline audio context, joins the two, and writes a log of every sound, spoken line, camera shake and effect with its time. The sound has its own random numbers, so what is heard never changes what happens.

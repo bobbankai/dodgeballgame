@@ -8,6 +8,7 @@ import { Husk, husks, stockHusks } from '../foes/husk';
 import { Snuffer, snuffers, stockSnuffers } from '../foes/snuffer';
 import type { SunLamp } from '../world/lamp';
 import { Giant } from '../chars/giant';
+import { Crowd, soldiers } from '../chars/crowd';
 import { person } from '../chars/cast';
 import { MournerFight } from '../foes/mourner';
 import { loadGlb } from '../core/assets';
@@ -21,7 +22,7 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z); let M
 /** the Mourner, ready to be put somewhere */ export const mourner = () => M;
 export const ch1: Chapter = {
   id: 1, over: 'One', name: 'The Dark Above', points: ['wake', 'village', 'road', 'arena', 'climb'], starts: { wake: 'camp', village: 'tree', road: 'gateIn', arena: 'mouth', climb: 'arenaIn' },
-  async load(g: Game) { const W = await above(g.stage, g.fx); g.world = W; g.stage.setMood(W.moods.day); await Promise.all([stockSkulks(4), stockHusks(2), readyLights(), person('hesper'), person('vigil'), person('vigil', 1), loadGlb('giants/mourner.glb').then((x) => { M = new Giant(x, { name: 'mourner', outline: 1.3 }); })]); stockSnuffers(2); g.spare = [M.root, M.lanterns!.mesh, ...(await Promise.all([person('hesper'), person('vigil'), person('vigil', 1)])).map((x) => x.root), ...skulks.map((s) => s.root), ...husks.map((h) => h.a.root), ...snuffers.map((s) => s.root)]; const s = W.spots.camp; g.hero.tp(s.p.clone(), s.yaw); g.rig.snap(rad(s.yaw)); },
+  async load(g: Game) { const W = await above(g.stage, g.fx); g.world = W; g.stage.setMood(W.moods.day); await Promise.all([stockSkulks(4), stockHusks(2), readyLights(), person('hesper'), person('vigil'), person('vigil', 1), soldiers(), loadGlb('giants/mourner.glb').then((x) => { M = new Giant(x, { name: 'mourner', outline: 1.3 }); })]); stockSnuffers(2); g.spare = [M.root, M.lanterns!.mesh, new Crowd(await soldiers(), 1).group, ...(await Promise.all([person('hesper'), person('vigil'), person('vigil', 1)])).map((x) => x.root), ...skulks.map((s) => s.root), ...husks.map((h) => h.a.root), ...snuffers.map((s) => s.root)]; const s = W.spots.camp; g.hero.tp(s.p.clone(), s.yaw); g.rig.snap(rad(s.yaw)); },
   async run(t: Teller, at: string) {
     const g = t.g, W = g.world as Above, p = g.player, lamp = (id: string) => W.lamps.find((l) => l.id === id) as SunLamp, lit = (id: string) => lamp(id).lit; p.dark = 1; g.play(g.hero);
     const S = (x: number, z: number, delay = 0, howl = false) => new Skulk(g, x, z, { delay, howl }), H = (x: number, z: number, delay = 0) => new Husk(g, x, z, { delay }), N = (x: number, z: number, delay = 0) => new Snuffer(g, x, z, { delay, hunts: false });
