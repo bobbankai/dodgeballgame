@@ -73,7 +73,7 @@ export async function loadKit(...names: KitFile[]) {
 
 // ── what the surfaces look like ──
 export interface Skin {
-  /** broad brushy variation, 0..1 */ detail?: number;
+  /** broad brushy variation, 0..1 */ detail?: number; /** worn stone: pits, chisel strokes and a few cracks drawn with a pen, 0..1 */ carve?: number;
   /** something settled on everything that faces up: ash, moss, snow. k = how much */ top?: { col: string; k: number; from?: number };
   /** stained and darkened below this height (a drowned house). `line` = pale tide mark */ wet?: { y: number; h?: number; col?: string; k?: number; line?: number };
   /** repaint by picture: { Roof: ['#3c4a4e', 1] } turns everything whose texture name contains 'Roof' that colour, keeping its light and dark */ paint?: Record<string, [string, number]>;
@@ -96,6 +96,7 @@ export function kitMaterial(kind: 'solid' | 'leaf', s: Skin = {}, inst = false) 
       for (const [k, [col, a]] of Object.entries(s.paint ?? {})) for (const [nm, i] of layerOf) if (nm.includes(k)) c = mix(c, V3(col).mul(dot(c, vec3(0.3, 0.59, 0.11)).mul(3.2)), step(abs(T.z.sub(i)), 0.5).mul(a));
       if (s.tint) c = c.mul(V3(s.tint)); if (s.wash) c = mix(c, V3(s.wash[0]).mul(c.r.add(c.g).add(c.b).mul(0.9).add(0.25)), s.wash[1]);
       if (s.detail) { const d = n.r.mul(0.6).add(triNoise(P, Nw, 1.3).b.mul(0.4)); c = c.mul(mix(float(1), d.mul(1.5).add(0.25), s.detail)); }
+      if (s.carve) { const a = triNoise(P, Nw, 0.31), b = triNoise(P, Nw, 0.93), crack = smoothstep(0.035, 0.012, abs(a.r.sub(0.5))).mul(smoothstep(0.50, 0.62, b.g)), pit = smoothstep(0.60, 0.74, b.r), dab = smoothstep(0.50, 0.56, triNoise(P, Nw, 0.68).r); c = c.mul(float(1).sub(crack.mul(0.62).add(pit.mul(0.24)).mul(s.carve))).mul(float(1).add(dab.sub(0.4).mul(0.26).mul(s.carve))); }
       if (s.top) { const k = smoothstep(s.top.from ?? 0.45, 0.92, Nw.y.add(n.r.sub(0.5).mul(0.9))).mul(s.top.k).mul(glass.oneMinus()); c = mix(c, V3(s.top.col).mul(n.g.mul(0.5).add(0.72)), k); }
       if (s.wet) { const h = P.y.sub(s.wet.y).add(n.r.sub(0.5).mul(0.7)), k = smoothstep(s.wet.h ?? 1.1, 0, h); c = mix(c, c.mul(V3(s.wet.col ?? '#5a6d70')), k.mul(s.wet.k ?? 0.85)); if (s.wet.line) c = mix(c, V3('#9aa7a2'), smoothstep(0.10, 0.02, abs(h.sub((s.wet.h ?? 1.1) * 0.86))).mul(s.wet.line)); }
       return c;

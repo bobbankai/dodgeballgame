@@ -19,7 +19,7 @@ export class Glow {
   /** 0 solid .. 1 gone, burning away along noise */ dissolve = uniform(0) as N; edge = uniform(new THREE.Color('#ffc45a')) as N;
   /** made of light: 0 flesh .. 1 spirit */ spirit = uniform(0) as N; spiritCol = uniform(new THREE.Color('#ffd98a')) as N;
   /** extra ambient, so a face can be kept readable */ fill = uniform(1) as N; tint = uniform(new THREE.Color(1, 1, 1)) as N; wet = uniform(0) as N; opacity = uniform(1) as N;
-  /** multiplies the scene's rim light */ rim = uniform(1) as N;
+  /** multiplies the scene's rim light */ rim = uniform(1) as N; /** how much the air between hides it: below 1 it stays a dark shape however far off it is */ haze = uniform(1) as N;
   /** hair marked at the tip: how much, and what colour it turns (burnt straw; a grey streak) */ tips = uniform(1) as N; tipCol = uniform(new THREE.Color('#e8b45c')) as N;
   /** where his eyes are (world); in close-ups (veil 1) the strands in front of them let them through */ eyeL = uniform(new THREE.Vector3(0, -999, 0)) as N; eyeR = uniform(new THREE.Vector3(0, -999, 0)) as N; veil = uniform(0) as N;
 }
@@ -104,7 +104,7 @@ class CelModel extends THREE.LightingModel {
     }
     // title beats: silhouettes with one burning edge
     const sf = float(1).sub(saturate(dot(Nw, V))), se = smoothstep(0.52, 0.78, sf).mul(smoothstep(0.0, 0.5, dot(Nw, G.rimDir))); const fig = isChar && kind !== 'giant'; if (fig) { const near = pl.r.add(pl.g).add(pl.b).mul(0.16), e2 = smoothstep(0.80, 0.92, sf).mul(0.10); c = mix(c, kind === 'overlay' ? vec3(0) : G.silCol.mul(se.mul(1.7).add(e2).add(near.mul(base.r.add(base.g).add(base.b).mul(0.5).add(0.25)))), G.sil); } else c = mix(c, G.silBg, G.silW);
-    if (o.fog !== false) c = fogged(c, P, (fig ? G.sil : G.silW).oneMinus());
+    if (o.fog !== false) c = fogged(c, P, (fig ? G.sil : G.silW).oneMinus().mul(g ? g.haze : 1));
     (reflectedLight.directDiffuse as N).assign(c);
   }
   indirect() {}
@@ -146,7 +146,7 @@ export class OutlineMaterial extends THREE.NodeMaterial {
     c = mix(c, vec3(0), G.sil); let mask: N = null;
     if (g) { const P = positionWorld, dn = triNoise(P, normalWorld, 0.55).r.mul(0.6).add(triNoise(P, normalWorld, 1.7).g.mul(0.4)); mask = g.dissolve.lessThan(0.001).or(dn.greaterThan(g.dissolve.mul(1.15).add(0.02))); }
     if (o.map && o.data !== false) { const a = texture(o.map, uv()).a.greaterThan(0.5); mask = mask ? mask.and(a) : a; } if (o.mask) mask = mask ? mask.and(o.mask) : o.mask;
-    this.fragmentNode = Fn(() => { if (mask) mask.not().discard(); return vec4(fogged(c, positionWorld, max(G.sil, G.silW).oneMinus()), 1); })();
+    this.fragmentNode = Fn(() => { if (mask) mask.not().discard(); return vec4(fogged(c, positionWorld, max(G.sil, G.silW).oneMinus().mul(g ? g.haze : 1)), 1); })();
     void screenSize;
   }
 }
