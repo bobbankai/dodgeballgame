@@ -11,13 +11,13 @@ from acting import rest, cont, norm, yawq
 FPS = 60
 # name: (takes, options)  v = which strides to use (hip heights a second), sym = how much left and right are evened out, big = swing
 # exaggerated around its average, lean = degrees forward, rate = faster feet
-A = {
-    'WalkM': (['02_01', '16_15'], {'v': (1.2, 1.4), 'sym': 0.5, 'big': 1.06}), 'Stride': (['07_12'], {'v': (2.1, 2.4), 'sym': 0.6, 'big': 1.04}), 'JogM': (['16_35'], {'v': (3.0, 3.2), 'sym': 0.55, 'big': 1.06}), 'JogSoft': (['113_07'], {'v': (2.0, 2.2), 'sym': 0.5, 'big': 1.05}),
-    'RunM': (['09_01', '09_04', '09_05', '09_06'], {'v': (3.6, 4.1), 'sym': 0.6, 'big': 1.08, 'lean': 2}), 'DashM': (['09_01', '09_04', '09_05', '09_06'], {'v': (3.6, 4.1), 'sym': 0.7, 'big': 1.2, 'lean': 9, 'rate': 1.14}), 'Proud': (['82_09'], {'v': (0.9, 1.1), 'sym': 0.4, 'big': 1.05}),
+A = { # the takes were chosen by scoring every candidate with a judge trained on people's choices (tools/motion)
+    'WalkM': (['35_01', '35_05', '35_10', '35_28'], {'v': (0.9, 1.8), 'sym': 0.5, 'big': 1.0}), 'Stride': (['07_12'], {'v': (2.1, 2.4), 'sym': 0.6, 'big': 1.04}), 'JogSoft': (['16_35', '16_36'], {'v': (2.4, 3.6), 'sym': 0.6, 'big': 0.80, 'rate': 0.93}), 'JogM': (['16_35', '16_36'], {'v': (2.4, 3.6), 'sym': 0.6, 'big': 1.12, 'lean': 3}),
+    'RunM': (['09_01', '09_04', '09_05', '09_06'], {'v': (3.6, 4.1), 'sym': 0.6, 'big': 1.2, 'lean': 4, 'rate': 0.95}), 'DashM': (['16_55', '16_56', '16_45', '16_46'], {'v': (3.0, 5.2), 'sym': 0.7, 'big': 1.24, 'lean': 8}), 'Proud': (['82_09'], {'v': (0.9, 1.1), 'sym': 0.4, 'big': 1.05}),
     'BackM': (['113_01', '136_26'], {'v': (0.83, 0.97), 'sym': 0.55, 'back': 1, 'big': 1.05}), 'BackJog': (['143_39'], {'v': (1.68, 1.92), 'sym': 0.55, 'back': 1, 'big': 1.08}),
 }
 # whole pieces with their travel kept: running to a stop, setting off. name: (take, from, to, how much of the lean to keep)
-T = {'Stop': ('143_02', 0.42, 1.66, {}), 'StopB': ('127_05', 0.70, 2.0, {}), 'StopJog': ('16_57', 0.45, 2.15, {}), 'Start': ('143_03', 0.72, 1.6, {})}
+T = {'Stop': ('143_02', 0.42, 1.66, {}), 'StopB': ('127_05', 0.70, 2.0, {}), 'StopJog': ('16_57', 0.45, 2.15, {}), 'Start': ('143_03', 0.72, 1.6, {}), 'StartB': ('104_54', 0.0, 9.0, {})}
 def slog(q): q = np.where(q[..., 3:] < 0, -q, q); s = np.linalg.norm(q[..., :3], axis=-1, keepdims=True); return q[..., :3] * np.where(s < 1e-8, 2.0, 2 * np.arctan2(s, q[..., 3:]) / np.maximum(s, 1e-8))
 def sexp(v): a = np.linalg.norm(v, axis=-1, keepdims=True); return np.concatenate([v * np.where(a < 1e-8, 0.5, np.sin(a / 2) / np.maximum(a, 1e-8)), np.cos(a / 2)], -1)
 def gauss(x, s): # along time, open ends
@@ -91,15 +91,16 @@ def write(out, clips, whole={}):
         blob += b'\0' * (-len(blob) % 4); head['clips'][name] = clip
     open(out + '/gait.bin', 'wb').write(blob); json.dump(head, open(out + '/gait.json', 'w'), separators=(',', ':')); print(len(blob) // 1024, 'KB', ' '.join(f"{k}:{c['d']}s@{c.get('v', 0)}" for k, c in head['clips'].items()))
 
+find = lambda g: next(p for p in (f'{sys.argv[1]}/{d}{g}.glb' for d in ('', 'glb2/', 'glb/')) if os.path.exists(p))
 if __name__ == '__main__':
     if '--look' in sys.argv:
-        for f in sys.argv[sys.argv.index('--look') + 1:]: look(f'{sys.argv[1]}/{f}.glb')
+        for f in sys.argv[sys.argv.index('--look') + 1:]: look(find(f))
         sys.exit()
     clips, takes, J = {}, {}, body(sys.argv[3])
     for name, (f, o) in A.items():
         R = []
         for g in f:
-            W, P = takes[g] if g in takes else takes.setdefault(g, take(f'{sys.argv[1]}/{g}.glb')); st, sp = strides(P, o.get('lo', 0.45), o.get('hi', 1.6)); st = [s for s in st if o['v'][0] <= s[3] <= o['v'][1]]
+            W, P = takes[g] if g in takes else takes.setdefault(g, take(find(g))); st, sp = strides(P, o.get('lo', 0.45), o.get('hi', 1.6)); st = [s for s in st if o['v'][0] <= s[3] <= o['v'][1]]
             if st: R.append((len(st), cycle(W, P, st, 120, 0, o.get('back', 0))))
         if not R: print(name, 'no strides'); continue
         k = sum(r[0] for r in R); C, p = {}, 0
@@ -107,5 +108,5 @@ if __name__ == '__main__':
         p = sum(r[0] / k * r[1][1] for r in R); v = sum(r[0] / k * r[1][2] for r in R); d = sum(r[0] / k * r[1][3] for r in R); C, p = even(C, p, 120, o.get('sym', 0.6)); C, p = shape(C, p, o, J); rate = o.get('rate', 1); reach = 1 + (o.get('big', 1) - 1) * 0.8; clips[name] = (C, p, v * rate * reach * (-1 if o.get('back') else 1), d / rate); print(name, f, k, 'strides', f'v {v * rate * reach:.2f} stride {v * d * reach:.2f}')
     whole = {}
     for name, (f, a, b, o) in T.items():
-        W, P = takes[f] if f in takes else takes.setdefault(f, take(f'{sys.argv[1]}/{f}.glb')); i, j = int(a * FPS), min(int(b * FPS), len(P['hips']) - 1); C = {x: W[x][i:j + 1] for x in BONES}; p = P['hips'][i:j + 1]; d = P['hips'][min(i + 18, j)] - P['hips'][i] if name[:4] == 'Stop' else p[-1] - p[-18]; r = np.tile(yawq(-np.arctan2(d[0], d[2])), (len(p), 1)); whole[name] = ({x: qm(r, C[x]) for x in BONES}, qv(r, p - p[0] * [1, 0, 1]))
+        W, P = takes[f] if f in takes else takes.setdefault(f, take(find(f))); i, j = int(a * FPS), min(int(b * FPS), len(P['hips']) - 1); C = {x: W[x][i:j + 1] for x in BONES}; p = P['hips'][i:j + 1]; d = P['hips'][min(i + 18, j)] - P['hips'][i] if name[:4] == 'Stop' else p[-1] - p[-18]; r = np.tile(yawq(-np.arctan2(d[0], d[2])), (len(p), 1)); whole[name] = ({x: qm(r, C[x]) for x in BONES}, qv(r, p - p[0] * [1, 0, 1]))
     write(sys.argv[2], clips, whole)

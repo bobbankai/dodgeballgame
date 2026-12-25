@@ -11,17 +11,18 @@ import { Face, type Emotion } from '../anim/face';
 import { Feet } from '../anim/feet';
 import type { Glb } from '../core/assets';
 import type { Ride } from './ride';
-import { clamp, damp, rad } from '../core/math';
+import { clamp, damp, noise1, rad } from '../core/math';
 
 export interface ActorOpts { name: string; glow?: Glow; walk?: boolean; outline?: number; scale?: number; mats?: Partial<Record<'body' | 'face' | 'hair', any>>; shadow?: boolean }
 export interface HandGoal { pos: THREE.Vector3; rot?: THREE.Quaternion; w: number; /** world space */ world?: boolean; pole?: THREE.Vector3; /** a finger preset to close round it with */ fingers?: string }
-const v = () => new THREE.Vector3(), V0 = v(), V1 = v(), V2 = v(), V3 = v(), F = new THREE.Vector3(0, 0, 1), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m0 = new THREE.Matrix4();
+const v = () => new THREE.Vector3(), V0 = v(), V1 = v(), V2 = v(), V3 = v(), F = new THREE.Vector3(0, 0, 1), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), m0 = new THREE.Matrix4(), E0 = new THREE.Euler();
+const FP: Record<Side, THREE.Vector3> = { L: v(), R: v() }, FR: Record<Side, THREE.Quaternion> = { L: new THREE.Quaternion(), R: new THREE.Quaternion() };
 const cache = new WeakMap<Move, Map<string, Clip>>();
 
 export class Actor {
   root = new THREE.Group(); model: THREE.Group; name: string; body: Body; fk: Fk; anim: Animator; loco = new Loco(); bones: THREE.Object3D[]; face?: Face; hair?: Springs; cloths: Cloth[] = []; clothMeshes: THREE.Mesh[] = []; glow: Glow; ink: THREE.Mesh[] = []; skins: THREE.Mesh[] = []; time = 0;
   /** where to look (world), how much, and how strongly the body joins in */ look: { at: THREE.Vector3 | null; w: number; chest: number; speed: number } = { at: null, w: 1, chest: 0.18, speed: 7 }; private lw = 0; private ld = new THREE.Vector3(0, 0, 1);
-  /** bent under a weight, radians */ stoop = 0; hands: Partial<Record<Side, HandGoal>> = {}; lean = { pitch: 0, roll: 0, twist: 0 }; crouch = 0; ground?: (x: number, z: number, y?: number) => number; feet: Feet; breath = 1; freeze = false; props: Record<string, THREE.Object3D> = {}; sizeKey: string;
+  /** bent under a weight, radians */ stoop = 0; hands: Partial<Record<Side, HandGoal>> = {}; lean = { pitch: 0, roll: 0, twist: 0 }; /** the whole body tipped over its feet, radians: x toward its left, y ahead. Weight thrown into a start, a turn, a stop */ tilt = new THREE.Vector2(); crouch = 0; ground?: (x: number, z: number, y?: number) => number; feet: Feet; breath = 1; /** how much small life is added when nothing else moves, 0 = none */ alive = 1; /** 0 at ease .. 1 ready for a fight: quicker breath, weight on the balls of the feet */ alert = 0; private lifeK = 0; private seed = Math.random() * 50; private bt = Math.random() * 6; freeze = false; props: Record<string, THREE.Object3D> = {}; sizeKey: string;
   constructor(public glb: Glb, o: ActorOpts) {
     this.name = this.root.name = o.name; this.glow = o.glow ?? new Glow(); this.model = glb.scene; this.root.add(this.model); if (o.scale) this.root.scale.setScalar(o.scale); this.model.updateMatrixWorld(true); const find = (n: string) => this.model.getObjectByName(n); this.bones = BONES.map((b) => find(b)!); this.root.scale.setScalar(1); this.root.updateMatrixWorld(true); this.body = Body.from(find); if (o.scale) this.root.scale.setScalar(o.scale); this.fk = new Fk(this.body); this.feet = new Feet(this.body); this.anim = new Animator(this.body); this.loco.body = this.body; if (o.walk !== false) this.anim.loco = this.loco; this.sizeKey = this.body.hipH.toFixed(3);
     const T = glb.textures, add: any[] = []; this.model.traverse((x: any) => {
@@ -50,7 +51,21 @@ export class Actor {
 
   update(dt: number, by?: Ride) {
     if (this.under && by !== this.under) return; if (this.freeze) dt = 0; this.time += dt; const P = this.anim.update(dt), fk = this.fk, q = P.q, t = this.time; const rotBone = (i: number, r: THREE.Quaternion) => { q0.fromArray(q as any, i * 4); r.multiply(q0).toArray(q as any, i * 4); }; // local, applied in the parent's frame
-    const br = Math.sin(t * 1.75) * 0.011 * this.breath; q1.setFromAxisAngle(V0.set(1, 0, 0), -br); rotBone(B.chest, q1); q1.setFromAxisAngle(V0.set(1, 0, 0), br * 0.8); rotBone(B.neck, q1); for (const s of ['L', 'R'] as Side[]) { q1.setFromAxisAngle(V0.set(0, 0, 1), (s === 'L' ? 1 : -1) * br * 0.9); rotBone(B['shoulder' + s], q1); }
+    // nobody stands like a statue: weight drifts from foot to foot (the feet stay put), the chest fills, the head is never quite still
+    const H = this.body.hipH, top = this.anim.top, ease = top ? (top.done ? 1 : 0.35) : 1 - clamp(this.loco.speed / (0.6 * H)); this.lifeK = damp(this.lifeK, ease * this.alive, 4, dt); const al = this.alert, k = this.lifeK, n = (f: number, o: number) => noise1(t * f + this.seed + o); this.bt += dt * (1.55 + 1.5 * al);
+    const br = (Math.sin(this.bt) + 0.25 * Math.sin(this.bt * 2 + 0.6)) * (0.011 + 0.010 * k + 0.006 * al) * this.breath, turn3 = (i: number, x: number, y: number, z: number) => { q1.setFromEuler(E0.set(x, y, z, 'YXZ')); rotBone(i, q1); };
+    if (k > 0.01) {
+      const sx = clamp(0.75 * Math.sin(t * 0.62 + this.seed) + 0.7 * n(0.27, 3), -1, 1) * k, tw = n(0.21, 17) * k, bob = al * k * Math.sin(this.bt * 2 * 0.98); P.p.x += sx * 0.018 * H; P.p.z += n(0.31, 9) * 0.009 * H * k; P.p.y -= (0.004 * Math.abs(sx) + 0.007 * (al * k + bob)) * H;
+      turn3(0, al * k * 0.012 * Math.sin(this.bt), tw * 0.03, -sx * 0.022); turn3(B.spine, 0, -tw * 0.022, sx * 0.026); turn3(B.upperChest, n(0.37, 23) * 0.010 * k, n(0.29, 31) * 0.016 * k, sx * 0.010); turn3(B.head, n(0.43, 41) * 0.022 * k, n(0.35, 47) * 0.034 * k, n(0.3, 53) * 0.016 * k);
+      for (const s of ['L', 'R'] as Side[]) { const g = s === 'L' ? 1 : -1; turn3(B['upperArm' + s], n(0.41, 61 + g) * 0.022 * k, 0, (n(0.33, 67 + g) * 0.014 - Math.sin(this.bt - 0.5) * 0.012 * g) * k); turn3(B['lowerArm' + s], n(0.47, 71 + g) * 0.016 * k, n(0.39, 73 + g) * 0.03 * k, 0); turn3(B['hand' + s], n(0.6, 79 + g) * 0.03 * k, 0, n(0.52, 83 + g) * 0.035 * k); }
+    }
+    q1.setFromAxisAngle(V0.set(1, 0, 0), -br); rotBone(B.chest, q1); q1.setFromAxisAngle(V0.set(1, 0, 0), br * 0.8); rotBone(B.neck, q1); for (const s of ['L', 'R'] as Side[]) { q1.setFromAxisAngle(V0.set(0, 0, 1), (s === 'L' ? 1 : -1) * (br * 0.9 + 0.004)); rotBone(B['shoulder' + s], q1); }
+    const tl = Math.hypot(this.tilt.x, this.tilt.y);
+    if (tl > 0.003) { // tip everything about the ground between the feet; the soles stay as they were
+      fk.run(P); for (const s of ['L', 'R'] as Side[]) { fk.pos('foot' + s, FP[s]); fk.rot('foot' + s, FR[s]); } q1.setFromAxisAngle(V0.set(this.tilt.y / tl, 0, -this.tilt.x / tl), tl); P.p.applyQuaternion(q1); rotBone(0, q1); fk.run(P); let need = 0; const L = (this.body.legU.L + this.body.legL.L) * 0.994;
+      for (const s of ['L', 'R'] as Side[]) { const y = FP[s].y, air = clamp((y - this.body.ankle) / (0.25 * this.body.hipH)); FP[s].applyQuaternion(q1).y = y; q2.identity().slerp(q1, 0.35 + 0.65 * air); FR[s].premultiply(q2); fk.pos('upperLeg' + s, V1); const f = Math.hypot(FP[s].x - V1.x, FP[s].z - V1.z); if (f < L) need = Math.max(need, (V1.y - FP[s].y - Math.sqrt(L * L - f * f)) * clamp(1.15 - air * 2.6)); }
+      P.p.y -= Math.min(need, 0.11 * this.body.hipH); fk.run(P); for (const s of ['L', 'R'] as Side[]) { fk.moveLeg(P, s, FP[s], FR[s]); fk.bone(P, B['toes' + s]); }
+    }
     if (this.lean.pitch || this.lean.roll || this.lean.twist || this.stoop) { const e = new THREE.Euler(this.lean.pitch + this.stoop, 0, -this.lean.roll, 'YXZ'); q1.setFromEuler(e); rotBone(0, q1); q1.setFromAxisAngle(V0.set(0, 1, 0), this.lean.twist * 0.5); rotBone(B.spine, q1); }
     P.p.y -= this.crouch; fk.run(P);
     // eyes, then head, then shoulders turn toward what matters
@@ -62,7 +77,7 @@ export class Actor {
       fk.rot('head', q1); V3.copy(V0).applyQuaternion(q1.invert()); gx = (clamp(Math.atan2(V3.x, V3.z), -0.6, 0.6) * 57.3) * this.lw; gy = (-Math.asin(clamp(V3.y, -1, 1)) * 57.3) * this.lw;
     }
     // feet stay where they are put, and fit the ground
-    this.root.updateMatrixWorld(); this.feet.update(dt, P, fk, this.root.matrixWorld, this.ground);
+    this.root.updateMatrixWorld(); this.feet.update(dt, P, fk, this.root.matrixWorld, this.ground, this.anim.stand(dt));
     // hands that hold something
     for (const s of ['L', 'R'] as Side[]) { const h = this.hands[s]; if (!h || h.w < 0.005) continue; V0.copy(h.pos); if (h.rot) q1.copy(h.rot); if (h.world) { m0.copy(this.root.matrixWorld).invert(); V0.applyMatrix4(m0); if (h.rot) q1.premultiply(this.root.getWorldQuaternion(q2).invert()); } fk.pos('hand' + s, V1); fk.rot('hand' + s, q2); const g = s === 'L' ? 1 : -1; V1.lerp(V0, h.w); if (h.rot) q2.slerp(q1, h.w); V2.copy(h.pole ?? V2.set(0.45 * g, -1, -0.6)); fk.rot('upperChest', q0); V2.applyQuaternion(q0); fk.moveArm(P, s, V1, q2, V2, h.w * (h.pole ? 1 : 0.55)); if (h.fingers && h.w > 0.35) setFingers(P, s, fingersOf(h.fingers)); fk.run(P, B['thumb1' + s], B['little3' + s] + 1); }
     for (let i = 0; i < NB; i++) this.bones[i].quaternion.fromArray(q as any, i * 4); this.bones[0].position.copy(P.p); if (this.bones[0].parent && (this.bones[0].parent as any).isBone) this.bones[0].position.sub(this.bones[0].parent.position); this.root.updateMatrixWorld(true);

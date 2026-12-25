@@ -31,6 +31,7 @@ export interface Move { keys: Key[]; dur?: number; loop?: boolean; drag?: number
 const F: Record<string, { c: number[][]; s: number; th: number[] }> = {
   flat: { c: [[2, 4, 3], [2, 4, 3], [3, 5, 3], [4, 6, 4]], s: 3, th: [5, 5, 5] },
   relax: { c: [[16, 22, 12], [22, 28, 15], [27, 32, 18], [30, 34, 20]], s: 3, th: [18, 14, 14] },
+  /** hands of someone running: closed, not clenched */ run: { c: [[34, 58, 30], [40, 64, 34], [44, 66, 36], [48, 66, 38]], s: 2, th: [30, 24, 22] },
   open: { c: [[-8, 6, 4], [-6, 5, 4], [-6, 6, 4], [-8, 8, 5]], s: 13, th: [-12, 2, -4] },
   spread: { c: [[-16, 14, 14], [-12, 12, 12], [-12, 14, 14], [-14, 18, 16]], s: 19, th: [-20, 4, 8] },
   claw: { c: [[-14, 52, 40], [-10, 55, 42], [-8, 56, 42], [-8, 58, 44]], s: 14, th: [6, 30, 34] },

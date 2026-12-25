@@ -1,5 +1,5 @@
 // What Lior does with his hands and feet when the player is holding him: blinks, the lance of light, lamps, beads.
-// The sword combo is motion capture (see COMBO in player.ts); these are drawn by hand in the same language as the scenes.
+// Everything here is drawn by hand in the same language as the scenes. Chest and head turns are in his own space, not on top of each other.
 import type { Move } from '../anim/pose';
 
 const GUARD = { p: [0, -0.10, 0], r: [4, 14, 0], c: [9, 12, 0], h: [3, -20, 0], R: ['b', 0.24, 0.07, 0.18, 'fdi/i', 'grip', 'dob'], L: ['b', 0.24, 0.16, 0.20, 'fi/d', 'relax', 'dob'], fl: [0.13, 0.20, 12], fr: [0.17, -0.22, 38, 0, 14] } as const;
@@ -66,4 +66,31 @@ export const PICKUP: Move = { alive: 0.7, drag: 0.06, step: true, keys: [
   { t: 3.3, p: [0, -0.04, 0.10], r: [2, 0, 0], c: [8, 0, 0], h: [22, 0, 0], R: ['c', 0.06, -0.16, 0.26, 'fui/u', 'fist', 'dob'], L: ['c', 0.03, -0.17, 0.25, 'fui/u', 'cup', 'dob'], fl: [0.10, 0.30, 8], fr: [0.11, 0.14, 14] },
   { t: 4.0, p: [0, -0.01, 0.12], r: [1, 0, 0], c: [3, 0, 0], h: [4, 0, 0], R: ['c', 0.03, -0.10, 0.15, 'ui/b', 'fist', 'dob'], L: ['b', 0.24, -0.02, 0.08, 'fd/i', 'relax', 'dob'], fl: [0.10, 0.30, 8], fr: [0.11, 0.14, 14] }] };
 
-export const PLAY_MOVES = { BLINK_F, BLINK_B, BLINK_L, BLINK_R, CHARGE, THROW, LAMPLIGHT, PICKUP };
+
+/** Four cuts as one unbroken phrase; COMBO in player.ts says where each begins, bites and may be left. Every cut starts in the feet:
+ *  the hips turn, the chest follows, the arm is thrown and the blade comes last. Each ends wound up for the next.
+ *  1 down through the shoulder, right to left, stepping through   2 back up across, left to right   3 level, right to left, driving in   4 round on one heel, up, and down with everything */
+export const COMBO_MOVE: Move = { alive: 0.15, drag: 0.02, soft: 0.5, keys: [
+  { t: 0, p: [0, -0.10, 0], r: [3, -14, 0], c: [8, -22, 0], h: [2, -3, 0], R: ['c', 0.27, -0.10, 0.22, 'fu/i', 'grip', 'dob'], L: ['c', 0.17, -0.20, 0.30, 'fu/i', 'open', 'dob'], fl: [0.12, 0.24, 6], fr: [0.15, -0.24, 40, 0, 8] },
+  // 1
+  { t: 0.15, p: [-0.03, -0.15, -0.03], r: [2, -32, -3], c: [-3, -54, 5], h: [0, -8, -2], R: ['c', 0.31, 0.14, -0.10, 'ub/i', 'grip', 'od'], L: ['c', 0.08, -0.06, 0.42, 'fu/d', 'open', 'dob'], fl: [0.12, 0.25, 4], fr: [0.16, -0.25, 50, 0, 4] },
+  { t: 0.235, e: 'fast', p: [0.00, -0.15, 0.20], r: [9, 4, 2], c: [14, 4, -3], h: [3, 0, 0], R: ['c', 0.12, 0.02, 0.48, 'fi/u', 'grip', 'do'], L: ['c', 0.24, -0.24, 0.16, 'fd/i', 'relax', 'dob'], fl: [0.12, 0.25, 8, 0, 6], fr: [0.13, 0.14, 24, 0.09, 6] },
+  { t: 0.30, p: [0.03, -0.20, 0.36], r: [11, 28, 3], c: [20, 40, -6], h: [4, 6, 0], R: ['c', -0.20, -0.26, 0.26, 'ibd/u', 'grip', 'dof'], L: ['c', 0.34, -0.26, -0.10, 'bd/i', 'relax', 'bou'], fl: [0.12, 0.25, 14, 0, 30], fr: [0.12, 0.56, 10] },
+  // 2
+  { t: 0.44, p: [0.04, -0.22, 0.42], r: [9, 34, 3], c: [17, 52, -5], h: [4, 8, 0], R: ['c', -0.21, -0.27, 0.20, 'i/d', 'grip', 'dof'], L: ['c', 0.33, -0.24, -0.12, 'bd/i', 'relax', 'bou'], fl: [0.13, 0.27, 16, 0, 30], fr: [0.12, 0.56, 10] },
+  { t: 0.525, e: 'fast', p: [0.00, -0.16, 0.54], r: [6, 4, 0], c: [8, 2, 2], h: [2, 0, 0], R: ['c', 0.16, 0.02, 0.48, 'f/d', 'grip', 'do'], L: ['c', 0.24, -0.20, 0.14, 'fd/i', 'relax', 'dob'], fl: [0.14, 0.34, 20, 0, 26], fr: [0.12, 0.56, 12] },
+  { t: 0.60, p: [-0.04, -0.13, 0.58], r: [2, -26, -3], c: [-2, -46, 7], h: [0, -5, -2], R: ['c', 0.44, 0.20, 0.06, 'ou/d', 'grip', 'bod'], L: ['c', 0.12, -0.16, 0.36, 'fi/d', 'open', 'dob'], fl: [0.14, 0.36, 22, 0, 16], fr: [0.12, 0.56, 16] },
+  // 3
+  { t: 0.76, p: [-0.05, -0.18, 0.56], r: [3, -36, -3], c: [2, -62, 5], h: [0, -8, -2], R: ['c', 0.42, 0.04, -0.14, 'ob/u', 'grip', 'bod'], L: ['c', 0.06, -0.06, 0.42, 'fu/d', 'open', 'dob'], fl: [0.13, 0.38, 14, 0, 10], fr: [0.13, 0.56, 24] },
+  { t: 0.855, e: 'fast', p: [0.01, -0.20, 0.82], r: [10, 6, 2], c: [15, 6, -2], h: [3, 0, 0], R: ['c', 0.12, -0.10, 0.49, 'fi/u', 'grip', 'do'], L: ['c', 0.28, -0.24, 0.10, 'fd/i', 'relax', 'dob'], fl: [0.13, 0.86, 8, 0.08, 4], fr: [0.13, 0.57, 26, 0, 14] },
+  { t: 0.94, p: [0.04, -0.26, 1.00], r: [12, 32, 4], c: [18, 50, -5], h: [4, 6, 0], R: ['c', -0.22, -0.16, 0.24, 'ib/u', 'grip', 'dof'], L: ['c', 0.38, -0.18, -0.12, 'bo/d', 'relax', 'bou'], fl: [0.13, 1.18, 6], fr: [0.14, 0.60, 34, 0, 34] },
+  // 4
+  { t: 1.12, p: [0.03, -0.30, 1.06], r: [12, 40, 3], c: [20, 66, -4], h: [6, 14, 0], R: ['c', -0.20, -0.24, 0.20, 'i/d', 'grip', 'dof'], L: ['c', -0.06, -0.30, 0.26, 'fi/d', 'hold', 'dob'], fl: [0.13, 1.18, 14], fr: [0.14, 0.62, 30, 0, 24] },
+  { t: 1.30, e: 'lin', p: [0.02, -0.04, 1.32], r: [2, 196, 2], c: [4, 214, 4], h: [0, 250, 0], R: ['c', 0.02, 0.16, 0.30, 'ub/i', 'grip', 'do'], L: ['c', 0.02, 0.08, 0.28, 'u/i', 'grip', 'do'], fl: [0.10, 1.22, 170, 0.04, 40], fr: [-0.06, 1.42, -200, 0.10, 20] },
+  { t: 1.44, p: [0, 0.14, 1.62], r: [-6, 344, 0], c: [-14, 338, 0], h: [6, 358, 0], R: ['c', 0.06, 0.38, 0.02, 'ub/i', 'grip', 'fo'], L: ['c', 0.02, 0.34, 0.02, 'ub/i', 'grip', 'fo'], fl: [0.10, 1.40, 360, 0.24, 30], fr: [0.11, 1.80, -356, 0.30, 10] },
+  { t: 1.54, e: 'fast', p: [0, -0.18, 1.86], r: [20, 360, 0], c: [36, 362, 0], h: [8, 360, 0], R: ['c', 0.05, 0.02, 0.50, 'f/i', 'grip', 'do'], L: ['c', 0.02, -0.04, 0.44, 'f/i', 'grip', 'do'], fl: [0.12, 1.52, 372, 0.03, 40], fr: [0.12, 2.14, -356] },
+  { t: 1.61, p: [0, -0.36, 1.92], r: [24, 366, 0], c: [46, 370, 0], h: [10, 360, 0], R: ['c', 0.04, -0.28, 0.42, 'fd/i', 'grip', 'do'], L: ['c', 0.02, -0.30, 0.36, 'fd/i', 'grip', 'do'], fl: [0.13, 1.46, 374, 0, 44], fr: [0.12, 2.14, -356] },
+  { t: 1.92, p: [0, -0.34, 1.91], r: [22, 366, 0], c: [42, 370, 0], h: [2, 360, 0], R: ['c', 0.05, -0.30, 0.40, 'fd/i', 'grip', 'do'], L: ['c', 0.03, -0.31, 0.35, 'fd/i', 'grip', 'do'], fl: [0.13, 1.46, 374, 0, 42], fr: [0.12, 2.14, -356] },
+  { t: 2.5, p: [0, -0.10, 1.86], r: [3, 350, 0], c: [8, 342, 0], h: [2, 357, 0], R: ['c', 0.26, -0.16, 0.22, 'fu/i', 'grip', 'dob'], L: ['c', 0.18, -0.24, 0.26, 'fu/i', 'relax', 'dob'], fl: [0.13, 1.60, 376, 0, 6], fr: [0.14, 2.06, -350] }] };
+
+export const PLAY_MOVES = { BLINK_F, BLINK_B, BLINK_L, BLINK_R, CHARGE, THROW, LAMPLIGHT, PICKUP, COMBO_MOVE };

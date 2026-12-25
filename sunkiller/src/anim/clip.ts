@@ -29,7 +29,17 @@ export function unpack(h: any, b: ArrayBuffer) {
   for (const [name, c] of Object.entries<any>(h.clips)) {
     const p = new Float32Array(b, c.o, c.n * 3).slice(), q = new Float32Array(c.n * NB * 4); let o = c.o + c.n * 12;
     for (let k = 0; k < NB; k++) { const m = c.st[k] ? 1 : c.n, s = new Int16Array(b, o, m * 4); o += m * 8; for (let f = 0; f < c.n; f++) for (let e = 0; e < 4; e++) q[(f * NB + k) * 4 + e] = s[(c.st[k] ? 0 : f) * 4 + e] / 32767; }
-    LIB[name] = { name, n: c.n, fps: h.fps, dur: c.d, loop: !!c.loop, q, p, v: c.v };
+    hinge((LIB[name] = { name, n: c.n, fps: h.fps, dur: c.d, loop: !!c.loop, q, p, v: c.v }));
+  }
+}
+/** Knees are hinges. Where a stored movement bends one sideways, the thigh is turned about its own length until the bend is a clean one: no joint moves, only the twist */
+function hinge(c: Clip) {
+  const n = c.n, w = new Float32Array(n), f = new Float32Array(n), g = new Float32Array(n), q = c.q, R = 14; for (const s of ['L', 'R']) {
+    const a = B['upperLeg' + s], b = B['lowerLeg' + s]; let any = 0;
+    for (let i = 0; i < n; i++) { const k = (i * NB + b) * 4, x = q[k], y = q[k + 1], z = q[k + 2], o = q[k + 3], dx = -2 * (x * y - o * z), dz = -2 * (y * z + o * x), m = Math.hypot(dx, dz), u = Math.min(1, Math.max(0, (m - 0.05) / 0.28)); w[i] = dz < 0 ? u * u * (3 - 2 * u) : 0; f[i] = Math.max(-1.15, Math.min(1.15, Math.atan2(-dx, -dz))); any = Math.max(any, w[i] * Math.abs(f[i])); }
+    if (any < 0.02) continue;
+    for (let i = 0; i < n; i++) { let A = 0, W = 1e-4; for (let j = -R; j <= R; j++) { let e = i + j; if (c.loop) e = ((e % (n - 1)) + n - 1) % (n - 1); else if (e < 0 || e >= n) continue; const k = w[e] * (Math.exp(-(j * j) / 5) + 0.012); A += f[e] * k; W += k; } g[i] = A / W; }
+    for (let i = 0; i < n; i++) { const h = g[i] / 2, sn = Math.sin(h), cs = Math.cos(h); let k = (i * NB + a) * 4, x = q[k], y = q[k + 1], z = q[k + 2], o = q[k + 3]; q[k] = x * cs - z * sn; q[k + 1] = y * cs + o * sn; q[k + 2] = z * cs + x * sn; q[k + 3] = o * cs - y * sn; k = (i * NB + b) * 4; x = q[k]; y = q[k + 1]; z = q[k + 2]; o = q[k + 3]; q[k] = x * cs - z * sn; q[k + 1] = y * cs - o * sn; q[k + 2] = z * cs + x * sn; q[k + 3] = o * cs + y * sn; }
   }
 }
 /** left <-> right */
