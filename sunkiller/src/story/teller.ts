@@ -12,7 +12,7 @@ import { Glim } from '../chars/glim';
 export interface Chapter { id: number; over: string; name: string; points: string[]; load(g: Game): Promise<void>; run(t: Teller, at: string): Promise<void> }
 export class Teller {
   glim: Glim; private talkT = 0; private queue: Promise<void> = Promise.resolve(); /** the piece that plays when nothing is trying to kill him */ calm: string | null = null; fights = 0;
-  constructor(public g: Game, public ch: Chapter, private at: string) { this.glim = new Glim(g); }
+  constructor(public g: Game, public ch: Chapter, private at: string) { this.glim = g.glim = new Glim(g); }
   get p() { return this.g.player; } get W() { return this.g.world as Place; }
   /** has the story not yet passed this beat? */ before(point: string) { return this.ch.points.indexOf(this.at) <= this.ch.points.indexOf(point); }
   /** a new beat: written down at once, with him standing where he stands */ point(k: string) { this.at = k; this.g.check(this.ch.id, k); }

@@ -73,6 +73,7 @@ export abstract class Foe {
   name = 'foe'; pos = new THREE.Vector3(); /** degrees of freedom the rest of the game needs to know about */ radius = 0.6; height = 1.6; hp = 10; max = 10; alive = true; targetable = true; boss = false; /** counts as defeated; the game drops it from the list once `gone` */ gone = false; yaw = 0;
   constructor(public g: IGame) {}
   /** where lock-on looks and blades aim */ aim(out: THREE.Vector3) { return out.copy(this.pos).setY(this.pos.y + this.height * 0.6); }
+  /** what the camera should keep in the picture, when that is not where blades aim */ view?(out: THREE.Vector3): THREE.Vector3;
   /** which part a sphere touches, or null */ touch(p: THREE.Vector3, r: number): string | null { const dx = p.x - this.pos.x, dz = p.z - this.pos.z, R = r + this.radius; return dx * dx + dz * dz < R * R && p.y + r > this.pos.y && p.y - r < this.pos.y + this.height ? 'body' : null; }
   /** returns false if it did nothing (armoured, in the dark) */ abstract hurt(h: Hit, part?: string): boolean;
   abstract update(dt: number): void; /** take it off the stage at once */ abstract remove(): void;

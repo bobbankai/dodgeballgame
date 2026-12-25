@@ -56,11 +56,11 @@ export const DAYBREAK_MOVES = { DARK, GRIP, DRAW, STANCE, CUTMOVE, AFTER };
 /** `foe` stands ahead (+z in the scene's space). `short` is the version for when we have seen it before */
 export function daybreak(c: Ctx, foe: Foe, o: { short?: boolean } = {}) {
   const { stage, fx, lior: a, blade, title } = c, cut = new Cut(stage, fx, c.snd), S = !!o.short, D = Math.max(9, foe.dist ?? 16), H = foe.height ?? 6, g = a.glow; cut.name = 'daybreak'; cut.place(a.pos.clone(), (a.yaw * 180) / Math.PI);
-  const p0 = V(), q0 = V(), tip = () => { blade.ends(p0, q0); return q0; }, root = () => { blade.ends(p0, q0); return p0; }, face = () => a.worldPos('head', V(), V(0, 0.075, 0.08)), palm = (s: 'L' | 'R') => a.worldPos('hand' + s, V(), V(s === 'L' ? 0.075 : -0.075, -0.03, 0)), end = cut.w(1.4, 0, D + 8.5), fw = cut.d(0, 0, 1), ahead = (s: number) => fw.clone().multiplyScalar(s);
+  const p0 = V(), q0 = V(), tip = () => { blade.ends(p0, q0); return q0; }, root = () => { blade.ends(p0, q0); return p0; }, face = () => a.worldPos('head', V(), V(0, 0.075, 0.08)), palm = (s: 'L' | 'R') => a.worldPos('hand' + s, V(), V(s === 'L' ? 0.075 : -0.075, -0.03, 0)), end = foe.end?.clone() ?? cut.w(1.4, 0, D + 8.5), fw = cut.d(0, 0, 1), ahead = (s: number) => fw.clone().multiplyScalar(s);
   const loose = (up: number, back = 0, hair = up * 0.09) => { if (a.hair) a.hair.lift = hair; for (const x of a.cloths) x.push.set(0, up, 0).addScaledVector(fw, back); };
   cut.world = (dt) => foe.update?.(dt); cut.clean.push(() => { loose(0); silhouette(0); title.hide(); });
   cut.at(0, () => { cut.put(a, 0, 0, 0); a.anim.clear(); a.look.at = null; blade.show(0); look.letterbox.value = 1; c.hud?.(false); if (S) { g.power.value = 1.1; g.heat.value = 2; g.eye.value = 1.2; a.settle(); fx.crack({ p: cut.w(0, 0, 0), r: 4.6, life: 3, speed: 4, i: 2.2 }); } });
-  let T = 0, trail: Trail | null = null;
+  let T = 0, trail: Trail | null = null; if (!foe.end && c.ground) { const y = c.ground(end.x, end.z); if (Number.isFinite(y) && Math.abs(y - a.pos.y) < 4) end.y = y; }
   if (!S) {
     // ── 1. two heartbeats in the dark. his eyes open ──
     cut.at(0, () => { a.play(DARK, { fade: 0 }); a.feel('shut', 1, 0); a.face!.auto = false; a.settle(); g.power.value = 0.04; g.eye.value = 0; look.vignette.value = 0.6; look.vol.value = 0.12; look.god.value = 0; G.fogMix.value = 0; });
@@ -85,7 +85,7 @@ export function daybreak(c: Ctx, foe: Foe, o: { short?: boolean } = {}) {
     cut.at(T + 1.0, () => { const tr = fx.trail((p, q) => blade.ends(p, q), 0.2, '#ffae38', 1.6); trail = tr; fx.flare({ p: () => tip().clone(), size: 0.9, life: 0.5, i: 1.1, streak: 1.6 }); }).at(T + 1.56, () => { if (trail) trail.on = false; }).sfx(T + 1.02, 'ring', { v: 0.7 }); T += 1.66;
   }
   // ── 4. the breath before ──
-  const w4 = S ? 0.95 : 1.6; cut.at(T, () => { a.anim.clear(); a.play(STANCE, { fade: 0 }); a.feel('resolve', 0.8, 0.1); silhouette(1); blade.show(1, 1.0); a.look.at = null; loose(1.2); fx.light({ p: () => { root(); return p0.clone().lerp(tip(), 0.12).add(V(0, 0.12, 0)).add(cut.d(-0.05, 0, 0.2)); }, i: 0.62, r: 1.9, life: 3, haze: 0, curve: () => 1 }); look.vol.value = 0.2; look.god.value = 0; a.settle(); }).sfx(T, 'hush');
+  const w4 = S ? 0.95 : 2.3; if (!S) cut.line(T + 0.12, 'a25', a).line(T + 1.28, 'a26', a); cut.at(T, () => { a.anim.clear(); a.play(STANCE, { fade: 0 }); a.feel('resolve', 0.8, 0.1); silhouette(1); blade.show(1, 1.0); a.look.at = null; loose(1.2); fx.light({ p: () => { root(); return p0.clone().lerp(tip(), 0.12).add(V(0, 0.12, 0)).add(cut.d(-0.05, 0, 0.2)); }, i: 0.62, r: 1.9, life: 3, haze: 0, curve: () => 1 }); look.vol.value = 0.2; look.god.value = 0; a.settle(); }).sfx(T, 'hush');
   cut.shot(T, { p: [[2.62, 0.62, 1.80], [2.45, 0.60, 1.68]], l: [[-0.34, 0.83, 0.42], [-0.32, 0.83, 0.40]], fov: [42, 40.5], hand: 0.03, e: 'out', keyMul: 0, ambMul: 0, rim: [215, 22], rimMul: 1.5, sh: 4 }); cut.at(T + 0.10, () => title.set({ over: 'First Light', main: 'DAYBREAK' }, -0.42, 0.10, 1.12)).tween(T + 0.10, T + 0.42, (u) => title.show(u), 'out');
   cut.at(T + w4 - 0.46, () => { fx.flare({ p: () => { tip(); return p0.clone().lerp(q0, 0.12); }, size: 0.75, life: 0.42, i: 1.8, streak: 2.4 }); }).sfx(T + w4 - 0.46, 'glint'); T += w4;
   // ── 5. three printed frames ──

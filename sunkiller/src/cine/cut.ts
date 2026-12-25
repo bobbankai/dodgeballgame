@@ -16,6 +16,7 @@ export type P3 = [number, number, number] | THREE.Vector3 | (() => THREE.Vector3
 export interface Shot {
   /** camera path and what it looks at: one place, or several to glide through */ p: P3 | P3[]; l: P3 | P3[]; fov?: number | number[]; roll?: number | number[]; e?: EaseName; /** follow this object (position only) instead of the anchor */ on?: THREE.Object3D; /** ...and its yaw, or its whole rotation (close-ups on a bowed head) */ turn?: boolean | 'full'; lag?: number;
   /** handheld, 0..1 */ hand?: number; focus?: 'look' | number | (() => THREE.Vector3); ap?: number; range?: number; shake?: number; near?: number; /** shadow box around the action */ sh?: number; sc?: P3; /** blend in from the last shot instead of cutting */ blend?: number;
+  /** let thin things between the lens and what it looks at dissolve (on unless false) */ peek?: boolean;
   key?: [number, number]; rim?: [number, number]; keyMul?: number; rimMul?: number; ambMul?: number; fillMul?: number;
 }
 interface Ev { t: number; f: () => void }
@@ -24,7 +25,7 @@ export interface Voice { say(id: string, who?: Actor): number; sfx(name: string,
 const v = () => new THREE.Vector3(), V0 = v(), V1 = v(), V2 = v(), V3 = v(), m0 = new THREE.Matrix4(), isV = (x: any): x is P3 => typeof x === 'function' || x instanceof THREE.Vector3 || typeof x[0] === 'number';
 
 export class Cut {
-  t = 0; dur = 0; done = false; actors = new Set<Actor>(); anchor = new THREE.Object3D(); rate = 1; realDt = 0; private evs: Ev[] = []; private tws: Tw[] = []; private shots: { t: number; s: Shot; d: number }[] = []; private cur = -1; private sorted = false; private shakeT = 0; private kicks: { t: number; a: number; d: number; f: number }[] = []; private from: { p: THREE.Vector3; q: THREE.Quaternion; f: number } | null = null; private lagP = v(); onEnd?: () => void; skippable = true; end?: () => void; name = ''; clean: (() => void)[] = []; world?: (dt: number) => void; focusP = v();
+  t = 0; dur = 0; done = false; actors = new Set<Actor>(); anchor = new THREE.Object3D(); rate = 1; realDt = 0; private evs: Ev[] = []; private tws: Tw[] = []; private shots: { t: number; s: Shot; d: number }[] = []; private cur = -1; private sorted = false; private shakeT = 0; private kicks: { t: number; a: number; d: number; f: number }[] = []; private from: { p: THREE.Vector3; q: THREE.Quaternion; f: number } | null = null; private lagP = v(); onEnd?: () => void; skippable = true; end?: () => void; name = ''; clean: (() => void)[] = []; world?: (dt: number) => void; focusP = v(); /** the real ground, so that no lens goes under it */ floor?: (x: number, z: number, y: number) => number;
   constructor(public stage: Stage, public fx: Fx, public snd: Voice | null = null) {}
   /** where the scene is set: position and yaw in degrees */ place(p: THREE.Vector3, yaw = 0) { this.anchor.position.copy(p); this.anchor.rotation.set(0, rad(yaw), 0); this.anchor.updateMatrixWorld(true); return this; }
   /** a point in the scene's own space */ w(x: number, y: number, z: number, out = v()) { return out.set(x, y, z).applyMatrix4(this.anchor.matrixWorld); }
@@ -65,12 +66,14 @@ export class Cut {
     const S = this.shots; if (!S.length) return; let i = this.cur; while (i + 1 < S.length && S[i + 1].t <= this.t) i++; if (i < 0) i = 0; const { t, s, d } = S[i], cam = this.stage.cam, st = this.stage; const fresh = i !== this.cur; if (fresh) { this.from = s.blend ? { p: cam.position.clone(), q: cam.quaternion.clone(), f: cam.fov } : null; this.cur = i; st.keyOverride = s.key ?? null; st.rimOverride = s.rim ?? null; st.keyMul = s.keyMul ?? 1; st.rimMul = s.rimMul ?? 1; st.ambMul = s.ambMul ?? 1; st.fillMul = s.fillMul ?? 1; if (s.sh) st.shadowRange = s.sh; }
     const lt = this.t - t, u = ease(s.e ?? 'linear', clamp(lt / Math.max(0.001, d))), p = this.path(s.p, s, u, V0).clone(), l = this.path(s.l, s, u, v()); let fov = this.num(s.fov, u, 35); const roll = this.num(s.roll, u, 0);
     if (s.lag && s.on) { if (fresh) this.lagP.copy(p); this.lagP.lerp(p, 1 - Math.exp(-dt / s.lag)); p.copy(this.lagP); }
+    if (this.floor) { const y = this.floor(p.x, p.z, p.y + 1.5); if (Number.isFinite(y) && y > -50 && p.y < y + 0.13) p.y = y + 0.13; }
     this.focusP.copy(l); const dist = p.distanceTo(l), T = this.shakeT; this.shakeT += dt; const h = (s.hand ?? 0.12) * 0.016 * Math.min(dist, 9); p.x += noise1(T * 0.75, 1) * h; p.y += noise1(T * 0.9, 2) * h * 0.8; p.z += noise1(T * 0.7, 3) * h; l.x += noise1(T * 0.62, 4) * h * 0.7; l.y += noise1(T * 0.8, 5) * h * 0.6;
     let kx = 0, ky = 0, kr = 0; for (const k of this.kicks) { const q = this.t - k.t; if (q > k.d) continue; const a = k.a * Math.pow(1 - q / k.d, 2); kx += noise1(q * k.f, 11) * a; ky += noise1(q * k.f, 12) * a; kr += noise1(q * k.f * 0.7, 13) * a; } this.kicks = this.kicks.filter((k) => this.t - k.t < k.d); if (s.shake) { kx += noise1(T * 14, 21) * s.shake; ky += noise1(T * 15, 22) * s.shake; }
     cam.position.copy(p); cam.up.set(0, 1, 0); cam.lookAt(l); cam.rotateZ(rad(roll) + kr * 0.05); cam.rotateY(kx * 0.045); cam.rotateX(ky * 0.045);
     if (this.from && s.blend && lt < s.blend) { const k = ease('io', lt / s.blend); cam.position.lerpVectors(this.from.p, cam.position, k); cam.quaternion.slerpQuaternions(this.from.q, cam.quaternion.clone(), k); fov = lerp(this.from.f, fov, k); }
     const near = s.near ?? 0.05; if (cam.fov !== fov || cam.near !== near) { cam.fov = fov; cam.near = near; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(true);
     look.aperture.value = s.ap ?? 0; if (s.ap) { const f = s.focus ?? 'look'; let z = 0; if (typeof f === 'number') z = f; else { V1.copy(f === 'look' ? l : f()); z = V1.sub(cam.position).dot(V2.set(0, 0, -1).applyQuaternion(cam.quaternion)); } look.focus.value = fresh ? z : damp(look.focus.value, z, 9, dt); look.focusRange.value = s.range ?? Math.max(0.12, z * 0.09); }
+    V1.copy(l).sub(cam.position); { const q = V1.length(), m = Math.min(q, 7); V1.multiplyScalar(m / Math.max(q, 1e-3)).add(cam.position); G.peek.value.set(V1.x, V1.y, V1.z, s.peek === false ? 0 : 1); }
     st.focus.copy(s.sc ? this.pt(s.sc, s, V1) : l); void rad;
   }
 }

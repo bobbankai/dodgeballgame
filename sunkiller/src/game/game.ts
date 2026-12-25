@@ -13,13 +13,15 @@ import { makeLior } from '../chars/lior';
 import { Player } from './player';
 import { Rig } from './camera';
 import { Saves } from './save';
+import { Caster } from './lights';
+import type { Glim } from '../chars/glim';
 import type { Action, Foe, IAudio, IGame, IHud, IInput, IMenu, Run, SaveData, World } from './types';
 import { clamp, lerp } from '../core/math';
 
 export interface Parts { input: IInput; hud: IHud; menu: IMenu; audio: IAudio }
 type Wait = { t: number; ok: () => void } | { f: () => boolean; ok: () => void };
 export class Game implements IGame {
-  stage = new Stage(); fx!: Fx; title!: Title; lior!: Actor; blade!: Blade; hero!: Player; player!: Player; rig!: Rig; world!: World; foes: Foe[] = []; cut: Cut | null = null; time = 0; saves = new Saves(); input!: IInput; hud!: IHud; menu!: IMenu; audio!: IAudio; paused = false; /** nothing moves: menus and loading */ asleep = true; /** extra things that need a tick while playing: companions, puzzles */ on: ((dt: number) => void)[] = []; /** during scenes too */ always: ((dt: number) => void)[] = [];
+  stage = new Stage(); fx!: Fx; title!: Title; lior!: Actor; blade!: Blade; hero!: Player; player!: Player; rig!: Rig; world!: World; foes: Foe[] = []; cut: Cut | null = null; time = 0; saves = new Saves(); input!: IInput; hud!: IHud; menu!: IMenu; audio!: IAudio; paused = false; /** nothing moves: menus and loading */ asleep = true; /** the light at his shoulder */ glim: Glim | null = null; caster = new Caster(this); /** extra things that need a tick while playing: companions, puzzles */ on: ((dt: number) => void)[] = []; /** during scenes too */ always: ((dt: number) => void)[] = [];
   onLamp?: IGame['onLamp']; onDeath?: () => void; done = new Set<string>(); private waits: Wait[] = []; private rate = 1; private slows: { k: number; t: number; dur: number; out: number }[] = []; private stopT = 0; private skipK = 0; private dying = 0; epoch = 0; fps = 60; private slowFrames = 0; private lastHp = -1; private lastLight = -1; frames = 0; private ambient = 0;
   get data(): SaveData { return this.saves.data; }
   async init(host: HTMLElement, parts: Parts, o: { quality?: any; gl?: boolean } = {}) {
@@ -40,10 +42,10 @@ export class Game implements IGame {
       if (!c.done) wd = c.update(dt); this.world?.update(wd); for (const f of this.always) f(wd); this.stage.tick(wd);
     } else {
       this.input.enabled = !this.player?.locked; let k = this.rate; this.slows = this.slows.filter((s) => (s.t += dt) < s.dur + s.out); for (const s of this.slows) k = Math.min(k, s.t < s.dur ? s.k : lerp(s.k, 1, (s.t - s.dur) / Math.max(1e-3, s.out))); if (this.stopT > 0) { this.stopT -= dt; k = Math.min(k, 0.03); } wd = dt * k;
-      if (this.world) { this.player.update(wd); for (const f of this.foes) f.update(wd); if (this.foes.some((f) => f.gone)) this.foes = this.foes.filter((f) => { if (f.gone) f.remove(); return !f.gone; }); for (const f of this.on) f(wd); for (const f of this.always) f(wd); this.world.update(wd); this.fx.update(wd); this.rig.update(dt); this.stage.tick(wd); this.glass(dt); }
+      if (this.world) { this.player.update(wd); this.caster.update(); for (const f of this.foes) f.update(wd); if (this.foes.some((f) => f.gone)) this.foes = this.foes.filter((f) => { if (f.gone) f.remove(); return !f.gone; }); for (const f of this.on) f(wd); for (const f of this.always) f(wd); this.world.update(wd); this.fx.update(wd); this.rig.update(dt); this.stage.tick(wd); this.glass(dt); }
       if (!this.player.alive && this.dying >= 0) { this.dying += dt; look.fade.value = clamp((this.dying - 1.2) / 1.4); if (this.dying > 2.9) { this.dying = -1; this.onDeath?.(); } }
     }
-    this.audio.update(dt, this.stage.cam); if (this.waits.length) { const W = this.waits; this.waits = []; const go: (() => void)[] = []; for (const w of W) { if ('t' in w ? (w.t -= wd) <= 0 : w.f()) go.push(w.ok); else this.waits.push(w); } for (const f of go) f(); } return true;
+    this.audio.update(dt, this.stage.cam); if (this.waits.length) { const W = this.waits; this.waits = []; const go: (() => void)[] = []; for (const w of W) { if ('t' in w ? (w.t -= wd) <= 0 : w.f()) go.push(w.ok); else this.waits.push(w); } for (const f of go) f(); } return !c?.done; // the last frame of a scene is held: whoever comes next has not posed yet
   }
   private get alive() { return this.player?.alive !== false; }
   /** the Hush closes in at the edges of the picture as he weakens */
@@ -79,12 +81,12 @@ export class Game implements IGame {
   /** a new beat of the story: written down at once */
   check(chapter: number, point: string) { this.safe = this.snap(); this.saves.mark({ chapter, point, run: this.safe }); (this.hud as any).saved?.(); }
   /** everything that will be drawn is drawn once in the dark, so that nothing has to be built in the middle of a fight */
-  async warm() { const st = this.stage, un = this.fx.warm(), hide: THREE.Object3D[] = []; for (const o of this.spare) { if (o.parent) continue; o.position.set(this.stage.cam.position.x, this.stage.cam.position.y - 30, this.stage.cam.position.z); st.scene.add(o); hide.push(o); } st.tick(1 / 60); await st.render(); for (const o of hide) o.removeFromParent(); (un as any)?.(); this.fx.clear(); }
+  async warm() { const st = this.stage, un = this.fx.warm(), hide: THREE.Object3D[] = [], was: THREE.Vector3[] = []; for (const o of this.spare) { if (o.parent) continue; was.push(o.position.clone()); o.position.set(this.stage.cam.position.x, this.stage.cam.position.y - 30, this.stage.cam.position.z); st.scene.add(o); hide.push(o); } st.tick(1 / 60); await st.render(); hide.forEach((o, i) => { o.removeFromParent(); o.position.copy(was[i]); }); (un as any)?.(); this.fx.clear(); }
   /** creatures waiting in the wings */ spare: THREE.Object3D[] = [];
   pause() { if (this.paused || this.asleep) return; this.paused = true; this.audio.paused(true); void this.menu.pause().then((r) => { this.paused = false; this.audio.paused(false); if (r !== 'resume') this.onQuit?.(r); }); }
   onQuit?: (r: 'restart' | 'title') => void;
   /** sweep the stage: scripts waiting on this clock never wake again */
-  clear() { this.epoch++; this.waits = []; this.on = []; this.always = []; this.slows = []; this.stopT = 0; this.dying = 0; this.cut = null; for (const f of this.foes) f.remove(); this.foes = []; this.fx.clear(); this.title.hide(); silhouette(0); resetLook(); const st = this.stage; st.keyOverride = st.rimOverride = null; st.keyMul = st.rimMul = st.ambMul = st.fillMul = 1; st.rimTint.w = 0; st.shadowRange = 15; this.onLamp = undefined; if (this.hero) { this.hero.things = []; this.hero.reset(); this.hero.dark = 0; this.player = this.hero; this.rig.p = this.hero; this.rig.far = 1; this.rig.lift = 0; this.rig.hint = null; } this.world?.dispose(); (this as any).world = undefined; this.audio.stop(); this.hud.boss(null); this.hud.objective(null); this.hud.prompt(null); this.hud.lock(null); this.lastHp = this.lastLight = -1; }
+  clear() { this.epoch++; this.waits = []; this.on = []; this.always = []; this.slows = []; this.stopT = 0; this.dying = 0; this.cut = null; this.caster.busy = false; this.glim?.remove(); this.glim = null; for (const f of this.foes) f.remove(); this.foes = []; this.fx.clear(); this.title.hide(); silhouette(0); resetLook(); const st = this.stage; st.keyOverride = st.rimOverride = null; st.keyMul = st.rimMul = st.ambMul = st.fillMul = 1; st.rimTint.w = 0; st.shadowRange = 15; this.onLamp = undefined; if (this.hero) { this.hero.things = []; this.hero.reset(); this.hero.dark = 0; this.player = this.hero; this.rig.p = this.hero; this.rig.far = 1; this.rig.lift = 0; this.rig.hint = null; } this.world?.dispose(); (this as any).world = undefined; this.audio.stop(); this.hud.boss(null); this.hud.objective(null); this.hud.prompt(null); this.hud.lock(null); this.lastHp = this.lastLight = -1; }
   /** notice a machine that cannot keep up */
   pace(real: number) { this.fps += ((1 / Math.max(real, 1e-3)) - this.fps) * 0.03; if (this.fps < 33 && this.data.settings.quality === 'auto') { this.slowFrames++; if (this.slowFrames > 150) { this.slowFrames = 0; const Q = ['ultra', 'high', 'medium', 'low'] as const, i = Q.indexOf(this.stage.q); if (i < 3) { this.stage.setQuality(Q[i + 1]); this.fps = 50; } } } else this.slowFrames = Math.max(0, this.slowFrames - 2); }
 }
