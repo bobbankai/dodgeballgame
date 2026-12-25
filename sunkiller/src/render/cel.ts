@@ -21,7 +21,7 @@ export class Glow {
   /** extra ambient, so a face can be kept readable */ fill = uniform(1) as N; tint = uniform(new THREE.Color(1, 1, 1)) as N; wet = uniform(0) as N; opacity = uniform(1) as N;
   /** multiplies the scene's rim light */ rim = uniform(1) as N; /** how much the air between hides it: below 1 it stays a dark shape however far off it is */ haze = uniform(1) as N;
   /** hair marked at the tip: how much, and what colour it turns (burnt straw; a grey streak) */ tips = uniform(1) as N; tipCol = uniform(new THREE.Color('#e8b45c')) as N;
-  /** where his eyes are (world); in close-ups (veil 1) the strands in front of them let them through */ eyeL = uniform(new THREE.Vector3(0, -999, 0)) as N; eyeR = uniform(new THREE.Vector3(0, -999, 0)) as N; veil = uniform(0) as N;
+  /** where his eyes are (world); in close-ups the strands in front of them let them through, each eye as far as it looks this way (veil: left, right, 0..1) */ eyeL = uniform(new THREE.Vector3(0, -999, 0)) as N; eyeR = uniform(new THREE.Vector3(0, -999, 0)) as N; veil = uniform(new THREE.Vector2()) as N;
 }
 
 export interface CelOpts {
@@ -36,7 +36,7 @@ export interface CelOpts {
 }
 
 /** 0..1 where this strand hangs between the lens and one of his eyes */
-export const before = (g: Glow): N => { const v = positionWorld.sub(cameraPosition), d = length(v), dir = v.div(d), one = (E: N) => { const e = E.sub(cameraPosition), t = dot(e, dir), gap = t.sub(d); return smoothstep(0.040, 0.021, length(e.sub(dir.mul(t)))).mul(smoothstep(-0.012, 0.0, gap)).mul(smoothstep(0.12, 0.09, gap)); }; return max(one(g.eyeL), one(g.eyeR)).mul(g.veil); };
+export const before = (g: Glow): N => { const v = positionWorld.sub(cameraPosition), d = length(v), dir = v.div(d), one = (E: N, w: N) => { const e = E.sub(cameraPosition), t = dot(e, dir), gap = t.sub(d); return smoothstep(w.mul(0.043).add(1e-4), w.mul(0.013), length(e.sub(dir.mul(t)))).mul(step(0.01, w)).mul(smoothstep(-0.012, 0.0, gap)).mul(smoothstep(0.12, 0.09, gap)); }; return max(one(g.eyeL, g.veil.x), one(g.eyeR, g.veil.y)); };
 
 const col = (h: string) => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
 /** how much of what stands at P the air has swallowed, 0..1 */

@@ -16,10 +16,10 @@ export class Bead { group = new THREE.Group(); lit = uniform(0) as N; constructo
 /** the cord and the beads on it, for a wrist that points along +x */
 export class Bracelet {
   group = new THREE.Group(); beads: Record<Letter, Bead>; turn = 0; private ring = new THREE.Group();
-  /** `r` across the wrist, `r * flat` through it: a wrist is not round. From the hand's own side the letters read O R L I */
+  /** `r` across the wrist, `r * flat` through it: a wrist is not round. Whoever wears it, looking down at her own wrist, reads O R L I */
   constructor(public r = 0.0245, s = 0.0145, flat = 0.72, glow?: Glow) {
     const cord = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0013, 6, 48).rotateY(Math.PI / 2).scale(1, flat, 1), new CelMaterial({ kind: 'world', color: '#b0452a', detail: 0.1 })); cord.castShadow = true; this.ring.add(cord); const B: any = {}; let a = 0; const step = (t: number) => (s * 1.06) / (r * Math.hypot(Math.cos(t), flat * Math.sin(t))), at = [0, 0, 0, 0]; a = step(0) / 2; at[1] = a; at[2] = -a; a += step(a); at[0] = a; at[3] = -a;
-    LETTERS.forEach((l, i) => { const b = (B[l] = new Bead(l, s)), t = at[i], ny = Math.cos(t) / flat, nz = Math.sin(t); b.group.position.set(0, Math.cos(t) * r * flat, Math.sin(t) * r); b.group.rotation.set(Math.atan2(nz, ny), Math.PI / 2, 0); this.ring.add(b.group); }); this.beads = B; this.group.add(this.ring); void glow;
+    LETTERS.forEach((l, i) => { const b = (B[l] = new Bead(l, s)), t = at[i], ny = Math.cos(t) / flat, nz = Math.sin(t); b.group.position.set(0, Math.cos(t) * r * flat, Math.sin(t) * r); b.group.rotation.set(Math.atan2(nz, ny), Math.PI / 2, 0); this.ring.add(b.group); }); this.beads = B; this.group.rotation.y = Math.PI; this.group.add(this.ring); void glow;
   }
   /** roll it round the wrist */ roll(a: number) { this.turn = a; this.ring.rotation.x = a; }
   wear(arm: THREE.Object3D, side: 'L' | 'R', x: number, y = 0, z = 0) { this.group.position.set(side === 'L' ? x : -x, y, z); arm.add(this.group); return this; }

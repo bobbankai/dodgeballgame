@@ -50,10 +50,10 @@ export const BENCH: Move = { alive: 0.7, drag: 0.08, step: false, keys: [
   { t: 10.1, p: [0, 0, 0], r: [-3, 0, 0], c: [13, 0, 0], h: [30, 4, 0], L: ['b', -0.045, 0.262, 0.445, 'f/d', 'relax', 'od'], R: ['b', 0.075, 0.15, 0.33, 'fi/u', 'relax', 'od'], fl: [0.1, 0.37, 3, 0.42, 26], fr: [0.11, 0.39, -3, 0.43, 14], kl: 4, kr: 4, sl: [5, 7], sr: [5, 7] },
   { t: 14.2, p: [0, 0, 0], r: [-3, 0, 0], c: [11, 0, 0], h: [12, 2, 3], L: ['b', -0.045, 0.262, 0.445, 'f/d', 'relax', 'od'], R: ['b', 0.075, 0.15, 0.33, 'fi/u', 'relax', 'od'], fl: [0.1, 0.41, 3, 0.42, 14], fr: [0.11, 0.34, -3, 0.43, 28], kl: 4, kr: 4, sl: [5, 7], sr: [5, 7] },
   { t: 17.0, p: [0, 0, 0], r: [-3, 0, 0], c: [13, 0, 0], h: [29, 4, 0], L: ['b', -0.045, 0.262, 0.445, 'f/d', 'relax', 'od'], R: ['b', 0.075, 0.15, 0.33, 'fi/u', 'relax', 'od'], fl: [0.1, 0.35, 3, 0.42, 28], fr: [0.11, 0.41, -3, 0.43, 12], kl: 4, kr: 4, sl: [5, 7], sr: [5, 7] },
-  { t: 20.6, p: [0, 0, 0], r: [-3, 0, 0], c: [10, 0, 0], h: [9, 0, 5], L: ['b', -0.045, 0.262, 0.435, 'f/d', 'relax', 'od'], R: ['b', 0.075, 0.15, 0.33, 'fi/u', 'relax', 'od'], fl: [0.1, 0.4, 3, 0.42, 22], fr: [0.11, 0.36, -3, 0.43, 16], kl: 4, kr: 4, sl: [8, 8], sr: [8, 8] },
+  { t: 20.6, p: [0, 0, 0], r: [-3, 0, 0], c: [6, 0, 0], h: [-8, 0, 8], L: ['b', -0.045, 0.262, 0.435, 'f/d', 'relax', 'od'], R: ['b', 0.075, 0.15, 0.33, 'fi/u', 'relax', 'od'], fl: [0.1, 0.4, 3, 0.42, 22], fr: [0.11, 0.36, -3, 0.43, 16], kl: 4, kr: 4, sl: [8, 8], sr: [8, 8] },
   { t: 24.0, p: [0, 0, 0], r: [-3, 0, 0], c: [15, 0, 0], h: [26, 0, 2], L: ['b', -0.045, 0.262, 0.425, 'f/d', 'relax', 'od'], R: ['b', 0.075, 0.15, 0.33, 'fi/u', 'relax', 'od'], fl: [0.1, 0.37, 3, 0.42, 26], fr: [0.11, 0.39, -3, 0.43, 14], kl: 4, kr: 4, sl: [5, 7], sr: [5, 7] },
-  { t: 27.2, p: [0, 0, 0.03], r: [3, 0, 0], c: [27, 0, 0], h: [30, 0, 0], L: ['b', -0.045, 0.262, 0.41500000000000004, 'f/d', 'relax', 'od'], R: ['b', 0.075, 0.15, 0.33, 'fi/u', 'relax', 'od'], fl: [0.1, 0.4, 3, 0.42, 22], fr: [0.11, 0.36, -3, 0.43, 16], kl: 4, kr: 4, sl: [5, 7], sr: [5, 7] },
-  { t: 33.0, p: [0, 0, 0.03], r: [3, 0, 0], c: [28, 0, 0], h: [31, 0, 0], L: ['b', -0.045, 0.262, 0.41500000000000004, 'f/d', 'relax', 'od'], R: ['b', 0.075, 0.15, 0.33, 'fi/u', 'relax', 'od'], fl: [0.1, 0.37, 3, 0.42, 26], fr: [0.11, 0.39, -3, 0.43, 14], kl: 4, kr: 4, sl: [5, 7], sr: [5, 7] }] };
+  { t: 27.2, p: [0, 0, 0.03], r: [5, 0, 0], c: [36, 0, 0], h: [30, 0, 0], L: ['b', -0.045, 0.262, 0.41500000000000004, 'f/d', 'relax', 'od'], R: ['b', 0.075, 0.15, 0.33, 'fi/u', 'relax', 'od'], fl: [0.1, 0.4, 3, 0.42, 22], fr: [0.11, 0.36, -3, 0.43, 16], kl: 4, kr: 4, sl: [5, 7], sr: [5, 7] },
+  { t: 33.0, p: [0, 0, 0.03], r: [5, 0, 0], c: [37, 0, 0], h: [31, 0, 0], L: ['b', -0.045, 0.262, 0.41500000000000004, 'f/d', 'relax', 'od'], R: ['b', 0.075, 0.15, 0.33, 'fi/u', 'relax', 'od'], fl: [0.1, 0.37, 3, 0.42, 26], fr: [0.11, 0.39, -3, 0.43, 14], kl: 4, kr: 4, sl: [5, 7], sr: [5, 7] }] };
 /** down on one knee in front of her, so that they are the same height */
 export const KNEEL: Move = { alive: 0.8, drag: 0.08, step: false, keys: [
   { t: 0, p: [0, -0.53, 0], r: [10, 0, 0], c: [20, 0, 0], h: [6, 0, 0], L: ['b', 0.10, 0.10, 0.34, 'f/i', 'relax', 'od'], R: ['b', 0.10, 0.10, 0.34, 'f/i', 'relax', 'od'], fl: [0.17, 0.30, 10], fr: [0.13, -0.42, 8, 0, 56] },
@@ -70,8 +70,8 @@ export const KNEEL: Move = { alive: 0.8, drag: 0.08, step: false, keys: [
   { t: 20.4, p: [0, -0.53, 0.02], r: [11, 0, 0], c: [27, 0, 0], h: [21, 0, 0], fl: [0.17, 0.30, 10], fr: [0.13, -0.42, 8, 0, 56] },
   { t: 21.4, p: [0, -0.53, 0], r: [7, 0, 0], c: [12, 0, 0], h: [-5, 0, -3], fl: [0.17, 0.30, 10], fr: [0.13, -0.42, 8, 0, 56] },
   { t: 25.0, p: [0, -0.53, 0], r: [7, 0, 0], c: [13, 0, 0], h: [-4, 0, -1], fl: [0.17, 0.30, 10], fr: [0.13, -0.42, 8, 0, 56] },
-  { t: 27.6, p: [0, -0.44, 0.03], r: [6, 0, 0], c: [13, 0, 0], h: [22, 0, 0], fl: [0.17, 0.30, 10], fr: [0.13, -0.42, 8, 0, 60] },
-  { t: 33.0, p: [0, -0.44, 0.03], r: [6, 0, 0], c: [14, 0, 0], h: [23, 0, 0], fl: [0.17, 0.30, 10], fr: [0.13, -0.42, 8, 0, 60] }] };
+  { t: 27.6, p: [0, -0.395, 0.06], r: [7, 0, 0], c: [18, 0, 0], h: [22, 0, 0], fl: [0.17, 0.30, 10], fr: [0.13, -0.42, 8, 0, 60] },
+  { t: 33.0, p: [0, -0.395, 0.06], r: [7, 0, 0], c: [19, 0, 0], h: [23, 0, 0], fl: [0.17, 0.30, 10], fr: [0.13, -0.42, 8, 0, 60] }] };
 
 /** "My hands went away again" */
 export function beads(g: Game, W: Sunstair, K: Kids) {
@@ -80,16 +80,18 @@ export function beads(g: Game, W: Sunstair, K: Kids) {
   c.at(0, () => {
     ride.free(); boy.anim.clear(); girl.anim.clear(); boy.hands = {}; girl.hands = {}; stand(c, g, girl, -0.33, 0, 90, 0.005); stand(c, g, boy, 0.27, 0, -90); girl.feet.air = true; girl.play(BENCH, { fade: 0 }); boy.play(KNEEL, { fade: 0 }); boy.feel('tender', 0.6, 0); girl.feel('sad', 0.6, 0); boy.settle(); girl.settle(); boy.breath = 1.5;
   });
-  c.music(0.1, 'memory', { fade: 3, v: 0.8 });
+  c.at(9.8, () => B.roll(0.16)); c.clean.push(() => B.roll(0)); c.music(0.1, 'memory', { fade: 3, v: 0.8 });
   // small, on a long stair, with the day going
   c.shot(0, { p: [[1.7, 0.34, -4.7], [1.25, 0.36, -4.1]], l: [[0.1, 1.25, 0], [0.05, 1.12, 0]], fov: [38, 35], hand: 0.12, e: 'io', sh: 8 });
   c.line(1.2, 'p09', girl);
   // ten fingers: they try, and it does not come to anything
-  c.shot(3.4, { p: at(0.30, 0.34, -0.12), l: at(-0.01, 0.0, 0), fov: [27, 25], hand: 0.25, ap: 0.08, range: 0.14, sh: 3 });
-  reach(c, 4.45, 10.0, boy, 'L', at(0.050, -0.026, 0.050), { in: 0.75, out: 0.7, rot: () => palm(boy, 'fi/iu', 'L'), fingers: 'cup' }); reach(c, 4.6, 10.1, boy, 'R', at(0.055, 0.034, -0.040), { in: 0.75, out: 0.7, rot: () => palm(boy, 'fi/id', 'R'), fingers: 'hold' }); c.sfx(5.0, 'cloth', { v: 0.25 });
+  c.shot(3.4, { p: [at(-0.02, 0.105, -0.50), at(-0.01, 0.10, -0.46)], l: [at(0.01, 0.045, 0), at(0.015, 0.045, 0)], fov: [32, 31], hand: 0.2, ap: 0.08, range: 0.14, e: 'io', sh: 3 }); const EL = V(0.35, -1, 0.35), ER = V(0.35, -1, -0.35); // elbows down: he holds them, he does not grab
+  reach(c, 4.45, 10.0, boy, 'L', at(0.050, -0.026, 0.050), { in: 0.75, out: 0.7, rot: () => palm(boy, 'fi/iu', 'L'), fingers: 'cup', pole: EL }); reach(c, 4.6, 10.1, boy, 'R', at(0.055, 0.034, -0.040), { in: 0.75, out: 0.7, rot: () => palm(boy, 'fi/id', 'R'), fingers: 'hold', pole: ER }); c.sfx(5.0, 'cloth', { v: 0.25 });
   // "They're right here"
   c.shot(5.5, { p: [[-0.27, 0.80, -0.52], [-0.25, 0.70, -0.47]], l: [his(0, -0.03, 0), his(0.0, -0.02, 0)], lag: 0.25, fov: [28, 26], hand: 0.2, ap: 0.10, range: 0.25, sh: 3, ...HIS });
   c.line(5.7, 'p10', boy).feel(5.4, boy, 'tender', 1, 0.4).feel(6.4, girl, 'neutral', 0.6, 0.6); c.at(8.5, () => { g.audio.sfx('breath', { v: 0.5, rate: 0.85 }); }); mist(c, 8.55, boy, 0.8);
+  // he breathes on them, the way you would on a window
+  c.shot(8.15, { p: [at(-0.10, 0.14, -0.86), at(-0.08, 0.13, -0.78)], l: [at(0.03, 0.10, 0), at(0.03, 0.09, 0)], fov: [27, 26], hand: 0.15, ap: 0.08, range: 0.2, e: 'io', sh: 3 });
   // O, R, L, I: he holds her hand up between them and points
   const read = (t: number, L: [Letter, number][], out: number) => {
     const p = V(), q = V(); let k = 0; c.at(t - 0.5, () => { p.copy(bead(L[0][0])()); k = 0; }); touch(c, t - 0.5, out, boy, 'R', () => p, { in: 0.5, out: 0.5, rot: () => palm(boy, 'fd/d', 'R'), pole: V(0.3, -1, -0.6) });
@@ -97,16 +99,17 @@ export function beads(g: Game, W: Sunstair, K: Kids) {
     for (const [l, d] of L) c.tween(t + d - 0.05, t + d + 0.8, (u) => { B.beads[l].lit.value = Math.sin(Math.PI * u) * 0.5; }, 'linear').sfx(t + d, 'bead', { v: 0.16, rate: 0.9 + 0.1 * LETTERS.indexOf(l) });
   };
   const wrist = (x: number, y: number, z: number) => () => B.group.getWorldPosition(V()).add(c.o(x, y, z));
-  reach(c, 9.9, 27.6, boy, 'L', left(0.035, -0.034, 0.012), { in: 0.6, out: 1.2, rot: () => palm(boy, 'fi/u', 'L'), fingers: 'cup' });
-  c.shot(9.9, { p: [wrist(0.17, 0.25, -0.05), wrist(0.13, 0.21, -0.03)], l: [wrist(0.022, 0.0, 0), wrist(0.018, 0.0, 0)], fov: [26, 22], hand: 0.2, ap: 0.12, range: 0.05, e: 'io', sh: 2 }); read(10.4, [['O', 0.06], ['R', 0.92], ['L', 1.82], ['I', 2.72]], 14.0); c.line(10.4, 'p11', girl);
+  reach(c, 9.9, 27.6, boy, 'L', left(0.035, -0.034, 0.012), { in: 0.6, out: 1.2, rot: () => palm(boy, 'fi/u', 'L'), fingers: 'cup', pole: EL });
+  // what she sees, looking down at her own wrist
+  c.shot(9.9, { p: [wrist(-0.135, 0.225, -0.075), wrist(-0.115, 0.195, -0.060)], l: [wrist(0.012, 0.006, 0.0), wrist(0.008, 0.004, 0.002)], roll: [16, 13], fov: [30, 26], hand: 0.2, ap: 0.12, range: 0.05, e: 'io', sh: 2 }); read(10.4, [['O', 0.06], ['R', 0.92], ['L', 1.82], ['I', 2.72]], 14.0); c.line(10.4, 'p11', girl);
   c.shot(13.75, { p: [[0.44, 0.92, -0.42], [0.41, 0.93, -0.38]], l: [[-0.28, 0.94, 0], [-0.28, 0.95, 0]], fov: [27, 25], hand: 0.2, ap: 0.11, range: 0.2, sh: 3 }); c.feel(13.9, girl, 'smile', 0.7, 0.4).gaze(14.0, girl, () => faceOf(boy), 0.7, 0.05, 6);
   c.shot(15.1, { p: [[-0.30, 0.84, -0.54], [-0.28, 0.84, -0.50]], l: [his(0, -0.015, 0), his(0, -0.01, 0)], lag: 0.25, fov: [26, 24], hand: 0.2, ap: 0.10, range: 0.25, sh: 3, ...HIS }); c.line(15.3, 'p12', boy).feel(15.2, boy, 'smile', 0.7, 0.3).at(16.9, () => { girl.look.at = null; });
-  c.shot(17.1, { p: [wrist(0.15, 0.22, 0.03), wrist(0.12, 0.20, 0.01)], l: [wrist(0.020, 0.0, 0), wrist(0.017, 0.0, 0)], fov: [25, 21], hand: 0.2, ap: 0.12, range: 0.05, e: 'io', sh: 2 }); read(17.5, [['L', 0.08], ['I', 0.96], ['O', 2.22], ['R', 2.9]], 21.0); c.line(17.5, 'p13', girl);
-  c.shot(20.75, { p: [[0.42, 0.94, -0.36], [0.38, 0.96, -0.30]], l: [[-0.28, 0.95, 0], [-0.28, 0.96, 0]], fov: [26, 24], hand: 0.2, ap: 0.12, range: 0.18, sh: 3 }); c.gaze(20.6, girl, () => faceOf(boy), 0.9, 0.05, 7).feel(20.8, girl, 'joy', 0.75, 0.25);
+  c.shot(17.1, { p: [wrist(-0.125, 0.205, -0.055), wrist(-0.105, 0.185, -0.045)], l: [wrist(0.010, 0.005, 0.002), wrist(0.007, 0.004, 0.002)], roll: [13, 10], fov: [28, 24], hand: 0.2, ap: 0.12, range: 0.05, e: 'io', sh: 2 }); read(17.5, [['L', 0.08], ['I', 0.96], ['O', 2.22], ['R', 2.9]], 21.0); c.line(17.5, 'p13', girl);
+  c.shot(20.75, { p: [[0.40, 0.84, -0.40], [0.36, 0.86, -0.34]], l: [[-0.28, 0.95, 0], [-0.28, 0.96, 0]], fov: [26, 24], hand: 0.2, ap: 0.12, range: 0.18, sh: 3 }); c.gaze(20.6, girl, () => faceOf(boy), 0.9, 0.05, 7).feel(20.7, girl, 'laugh', 1, 0.22).feel(21.75, girl, 'joy', 0.8, 0.35);
   c.shot(22.6, { p: [[1.30, 0.95, -1.05], [1.17, 0.93, -0.98]], l: [[-0.12, 0.84, 0.02], [-0.12, 0.84, 0.02]], fov: [30, 28], hand: 0.15, ap: 0.05, range: 0.5, sh: 3 }); c.line(22.8, 'p14', girl).feel(23.2, girl, 'neutral', 0.6, 0.7).line(25.4, 'p15', boy).feel(25.3, boy, 'tender', 1, 0.3).feel(26.3, girl, 'smile', 0.7, 0.8);
   // the same height, and the sun between them
   c.at(27.0, () => { boy.look.at = girl.look.at = null; boy.feel('asleep', 0.9, 0.7); girl.feel('asleep', 0.9, 0.9); girl.feel('smile', 0.4, 0.9); });
-  c.shot(27.1, { p: [[-0.10, 0.36, -2.75], [-0.09, 0.37, -2.25]], l: [[0.0, 0.93, 0], [0.0, 0.94, 0]], fov: [31, 28], hand: 0.08, e: 'io', ap: 0.05, range: 1.2, sh: 4 });
+  c.shot(27.1, { p: [[-0.10, 0.20, -2.75], [-0.07, 0.36, -1.95]], l: [[-0.01, 0.95, 0], [-0.01, 0.95, 0]], fov: [30, 25], hand: 0.08, e: 'io', ap: 0.05, range: 1.2, sh: 4 });
   // and up again, with the rest of the stair in front of them
   c.at(31.9, () => { boy.anim.clear(); girl.anim.clear(); girl.look.at = boy.look.at = null; stand(c, g, boy, 1.9, 0, 0); ride.mount(); ride.sag = 1; boy.settle(); girl.settle(); boy.feel('resolve', 0.6, 0); girl.feel('smile', 0.4, 0); }).at(32.4, () => { ride.hitch(); }).sfx(32.45, 'cloth', { v: 0.4 }).sfx(32.7, 'breath', { v: 0.4, rate: 1.2 });
   c.shot(31.9, { p: [[2.45, 0.34, -2.3], [2.30, 0.55, -2.6]], l: [[1.75, 1.15, 0], [1.7, 1.35, 0]], fov: [36, 38], hand: 0.2, e: 'io', ap: 0.03, range: 1.5, sh: 6 });
