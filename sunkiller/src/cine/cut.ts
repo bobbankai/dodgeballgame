@@ -55,7 +55,7 @@ export class Cut {
   begin() { this.sort(); this.t = 0; this.ei = 0; this.cur = -1; this.done = false; this.rate = 1; this.kicks = []; this.shakeT = 0; for (const w of this.tws) w.s = 0; return this; }
   /** advance by real time dt; returns the world's dt */
   update(dt: number) {
-    if (this.done) return dt; this.sort(); this.t += dt; const t = this.t; while (this.ei < this.evs.length && this.evs[this.ei].t <= t) this.evs[this.ei++].f(); for (const w of this.tws) { if (w.s === 2 || t < w.a) continue; const u = clamp((t - w.a) / Math.max(1e-6, w.b - w.a)); w.f(ease(w.e, u), u); w.s = u >= 1 ? 2 : 1; }
+    if (this.done) return dt; this.sort(); this.t += dt; const t = this.t; while (this.ei < this.evs.length && this.evs[this.ei].t <= t) { /* whatever should have come to rest before this happens does so first */ const e = this.evs[this.ei++]; for (const w of this.tws) if (w.s !== 2 && w.b <= e.t) { w.f(ease(w.e, 1), 1); w.s = 2; } e.f(); } for (const w of this.tws) { if (w.s === 2 || t < w.a) continue; const u = clamp((t - w.a) / Math.max(1e-6, w.b - w.a)); w.f(ease(w.e, u), u); w.s = u >= 1 ? 2 : 1; }
     const wd = (this.realDt = dt) * this.rate; for (const a of this.actors) a.update(wd); this.world?.(wd); this.fx.update(wd); this.camera(dt); if (t >= this.dur) this.finish(); return wd;
   }
   finish() { if (this.done) return; this.done = true; const s = this.stage; s.keyOverride = s.rimOverride = null; s.keyMul = s.rimMul = s.ambMul = s.fillMul = 1; s.rimTint.w = 0; for (const f of this.clean) f(); this.end?.(); this.onEnd?.(); }

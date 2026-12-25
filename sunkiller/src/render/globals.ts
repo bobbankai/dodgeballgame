@@ -32,6 +32,7 @@ export const G = {
   rings: uniformArray(Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, -99, 0)), 'vec4') as N,
   // the ring in which colour and daylight have come back (The Last Noon, Daybreak): centre, radius
   day: uniform(new THREE.Vector4(0, 0, 0, 0)) as N, dayCol: C('#ffe9b0') as N,
+  /** a cut through the world itself: the plane (normal, offset), then the middle of the place it goes through (x, z), how far it reaches, and how thick the burning line is (m); cutK is how bright */ slice: uniform(new THREE.Vector4(0, 1, 0, 0)) as N, sliceAt: uniform(new THREE.Vector4(0, 0, 1, 0.05)) as N, sliceK: uniform(0) as N,
   outline: uniform(1) as N, pixel: uniform(1 / 720) as N,
   // black-and-white silhouette mode used by the title beats: 0 normal, 1 everything black but the light's edge
   sil: uniform(0) as N, silCol: C('#ffcf6a') as N,

@@ -17,7 +17,7 @@ export const look = {
   /** 0 none, 1 = cropped to 2.39:1 (never more than a quarter of the picture) */ letterbox: f(0), fade: f(0), fadeCol: C('#000000'), flash: f(0), flashCol: C('#fff6e0'),
   /** impact frames: 1 = light is paper, 2 = inverted; `ink` / `paper` are display colours */ impact: f(0), ink: C('#000000'), paper: C('#ffffff'), thresh: f(0.4),
   /** speed lines: + white, - black */ lines: f(0), linesR: f(0.32),
-  /** the cut: angle (rad), offset along it, brightness and thickness of the seam */ cutA: f(0), cutOff: f(0), cutGlow: f(0), cutW: f(0.004), cutCol: C('#ffd27a'), cutX: f(2),
+  /** the cut: angle (rad), offset along it, brightness and thickness of the seam */ cutA: f(0), cutOff: f(0), cutGlow: f(0), cutW: f(0.004), cutCol: C('#ffd27a'), cutX: f(2), /** how far above the middle it runs, and how far the halves have come apart (parts of the picture's height) */ cutY: f(0), cutGap: f(0),
   focus: f(5), aperture: f(0), focusRange: f(0.8), hurt: f(0), mono: f(0), wobble: f(0),
 };
 export type LookKey = keyof typeof look;
@@ -93,7 +93,7 @@ export class Post {
     return Fn(() => {
       const asp = G.pixel.mul(this.uW), q0 = uv(), q = q0.toVar(), p0 = q0.sub(0.5).mul(vec2(asp, 1));
       // the cut slides the two halves of the picture along the blade
-      const ca_ = cos(S.cutA), sa = sin(S.cutA), side = p0.x.mul(sa.negate()).add(p0.y.mul(ca_)), along = p0.x.mul(ca_).add(p0.y.mul(sa)), reach = smoothstep(S.cutX, S.cutX.sub(0.12), along); q.addAssign(vec2(ca_.div(asp), sa).mul(sign(side)).mul(S.cutOff).mul(reach));
+      const ca_ = cos(S.cutA), sa = sin(S.cutA), side = p0.x.mul(sa.negate()).add(p0.y.mul(ca_)).sub(S.cutY), along = p0.x.mul(ca_).add(p0.y.mul(sa)), reach = smoothstep(S.cutX, S.cutX.sub(0.12), along); q.addAssign(vec2(ca_.div(asp), sa).mul(sign(side)).mul(S.cutOff).mul(reach)); q.subAssign(vec2(sa.negate().div(asp), ca_).mul(sign(side)).mul(min(abs(side), S.cutGap)).mul(reach));
       q.assign(q.sub(S.centre).mul(float(1).sub(S.zoom)).add(S.centre)); q.addAssign(vec2(noise(vec2(q.y.mul(1.4), t.mul(0.21))).r.sub(0.5), noise(vec2(q.x.mul(1.4), t.mul(0.17))).g.sub(0.5)).mul(S.wobble));
       const wp = vec4(0).toVar(); If(this.uWarp.greaterThan(0.5), () => { wp.assign(texture(this.warp.texture, q0)); }); q.addAssign(wp.xy);
       const dl = q.sub(S.centre), r2 = dot(dl, dl), col = vec3(0).toVar(), wa = vec3(0).toVar(); If(this.uWet.greaterThan(0.5).and(this.sea(q)), () => { wa.assign(soft4(wet, q)); });
@@ -116,11 +116,11 @@ export class Post {
       // impact frames: two inks
       const li = luminance(e).add(noise(q0.mul(vec2(asp, 1)).mul(3)).a.sub(0.5).mul(0.05)), bw = smoothstep(S.thresh.sub(0.02), S.thresh.add(0.02), li), im = select(S.impact.greaterThan(1.5), bw.oneMinus(), bw); e = select(S.impact.greaterThan(0.5), mix(S.ink, S.paper, im), e);
       // the glowing seam of the cut
-      const sd = abs(side), seam = exp(sd.div(S.cutW).mul(-1)).mul(1.6).add(exp(sd.div(S.cutW.mul(9)).mul(-1)).mul(0.5)); e = e.add(mix(S.cutCol, vec3(1), exp(sd.div(S.cutW).mul(-1.6))).mul(seam).mul(S.cutGlow).mul(reach));
+      const sd = max(abs(side).sub(S.cutGap), 0), hold = max(S.cutGap, 1e-4), inn = smoothstep(S.cutGap.add(0.0015), S.cutGap.sub(0.0015), abs(side)).mul(step(0.0005, S.cutGap)).mul(reach), mid = saturate(float(1).sub(abs(side).div(hold))); /* what is behind the world: a sunrise, streaming out sideways */ const rush = noise(vec2(along.mul(0.35).sub(t.mul(0.9)), side.mul(5.5))).r.mul(0.6).add(noise(vec2(along.mul(0.8).sub(t.mul(1.7)), side.mul(17))).a.mul(0.4)); e = mix(e, mix(mix(vec3(1.0, 0.62, 0.22), vec3(1.0, 0.83, 0.47), smoothstep(0.0, 0.40, mid.add(rush.sub(0.5).mul(0.7)))), vec3(1.0, 0.98, 0.90), smoothstep(0.30, 0.78, mid.add(rush.sub(0.5).mul(0.9)))), inn.mul(saturate(S.cutGlow.mul(1.4)))); const seam = exp(sd.div(S.cutW).mul(-1)).mul(1.6).add(exp(sd.div(S.cutW.mul(9)).mul(-1)).mul(0.5)).mul(inn.oneMinus()); e = e.add(mix(S.cutCol, vec3(1), exp(sd.div(S.cutW).mul(-1.6))).mul(seam).mul(S.cutGlow).mul(reach));
       // lens and film
       const vg = smoothstep(0.35, 1.08, length(q0.sub(0.5).mul(vec2(mix(float(1), asp, 0.35), 1)).mul(1.55))); e = e.mul(float(1).sub(vg.mul(S.vignette))); e = mix(e, mix(e, vec3(0.42, 0.02, 0.03), 0.55), vg.mul(S.hurt));
       const gn = fract(sin(dot(floor(screenCoordinate.xy.div(1.0)).add(mod(floor(t.mul(24)), 61).mul(7.3)), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5); e = e.add(gn.mul(S.grain).mul(float(1).sub(luminance(e).mul(0.6))));
-      e = mix(e, S.flashCol, saturate(S.flash)); e = mix(e, S.fadeCol, saturate(S.fade)); const bar = clamp(float(1).sub(asp.div(2.39)), 0, 0.24).mul(S.letterbox).mul(0.5); e = e.mul(step(bar, q0.y)).mul(step(q0.y, float(1).sub(bar)));
+      { /* a flash opens the shutter: what is bright burns out first, and only its peak is blank paper */ const f = saturate(S.flash); e = saturate(e.div(max(vec3(1).sub(S.flashCol.mul(f).mul(0.94)), 0.03))); e = mix(e, S.flashCol, pow(f, 5)); } e = mix(e, S.fadeCol, saturate(S.fade)); const bar = clamp(float(1).sub(asp.div(2.39)), 0, 0.24).mul(S.letterbox).mul(0.5); e = e.mul(step(bar, q0.y)).mul(step(q0.y, float(1).sub(bar)));
       return vec4(saturate(e.add(gn.mul(0.004))), 1);
     })();
   }

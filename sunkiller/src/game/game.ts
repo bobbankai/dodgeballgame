@@ -32,7 +32,7 @@ export class Game implements IGame {
   /** put this person in the player's hands */
   play(p: Player) { this.player = p; this.rig.p = p; p.view = this.rig.yaw; this.floor(p.actor); return p; }
   /** feet that find the steps and the stones they stand on */ floor(...L: Actor[]) { for (const a of L) { a.ground = (x, z, y) => { const w = this.world; return w ? (w.step ?? w.ground).call(w, x, z, y) : NaN; }; a.feet.fit = 1; } }
-  get ctx(): Ctx { return { stage: this.stage, fx: this.fx, snd: this.audio, lior: this.lior, blade: this.blade, title: this.title, hud: (on) => this.hud.show(on), trackTitle: trackTitle(this.title), ground: (x, z) => this.world.ground(x, z, this.player.pos.y + 1) }; }
+  get ctx(): Ctx { return { stage: this.stage, fx: this.fx, snd: this.audio, lior: this.lior, blade: this.blade, title: this.title, hud: (on) => this.hud.show(on), trackTitle: trackTitle(this.title), ground: (x, z) => this.world.ground(x, z, this.player.pos.y + 1), place: this.world?.group, glim: this.glim }; }
 
   // ── the frame ──
   frame(real: number) {

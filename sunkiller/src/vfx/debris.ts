@@ -1,7 +1,7 @@
 // Things with weight. `Ruptures`: the ground breaking open, simulated in Blender as rigid bodies and played back from a texture that
 // holds every piece's place and turn for every frame. `Rubble`: loose stones that fly, bounce, roll, come to rest and sink away.
 import * as THREE from 'three/webgpu';
-import { G } from '../render/globals';
+import { G, lens } from '../render/globals';
 import { CelMaterial } from '../render/cel';
 import { noise } from '../render/noise';
 import { Fn, abs, attribute, cross, exp, float, floor, fract, int, ivec2, max, min, mix, normalLocal, normalize, positionLocal, saturate, sin, smoothstep, step, textureLoad, uniform, varying, vec2, vec3, type N } from '../render/tsl';
@@ -61,7 +61,7 @@ export class Rubble {
     S.forEach((s, i) => { if (!s.on) return; live++; s.t += dt; if (s.t < 0) { m4.makeScale(0, 0, 0); m4.setPosition(0, -900, 0); this.mesh.setMatrixAt(i, m4); return; } const gone = clamp((s.t - s.life) / 0.7);
       if (gone >= 1) { s.on = false; m4.makeScale(0, 0, 0); m4.setPosition(0, -900, 0); this.mesh.setMatrixAt(i, m4); return; }
       if (!s.rest) { const n = dt > 0.02 ? 2 : 1, h = dt / n; for (let j = 0; j < n; j++) { s.v.y -= 9.8 * h; s.v.multiplyScalar(1 - 0.12 * h); s.p.addScaledVector(s.v, h); const f = this.floor(s.p.x, s.p.z, s.p.y + 0.4), low = (Number.isFinite(f) ? f : -1e4) + s.s.y * 0.72; if (s.p.y < low) { const vy = -s.v.y; s.p.y = low; if (vy > 1.2) this.onLand?.(s.p, vy, s.r); s.v.y = vy > 0.7 ? vy * 0.34 : 0; s.v.x *= 0.66; s.v.z *= 0.66; a.set(s.v.z, 0, -s.v.x).divideScalar(Math.max(0.03, s.r)); s.w.lerp(a, 0.75); if (s.v.lengthSq() < 0.05) { s.rest = true; } } const w = s.w.length(); if (w > 0.01) { dq.setFromAxisAngle(a.copy(s.w).divideScalar(w), w * h); s.q.premultiply(dq).normalize(); } } }
-      const k = 1 - gone * gone; a.copy(s.s).multiplyScalar(k); m4.compose(s.p, s.q, a); m4.elements[13] -= gone * s.s.y * 0.7; this.mesh.setMatrixAt(i, m4); H[i * 2] = s.heat * Math.exp(-s.t * 1.5); H[i * 2 + 1] = (i * 0.618) % 1; });
+      const k = (1 - gone * gone) * /* nothing may fill the lens */ (lens.p ? clamp((s.p.distanceTo(lens.p) - s.r * 3 - 0.5) / 1.8) : 1); a.copy(s.s).multiplyScalar(k); m4.compose(s.p, s.q, a); m4.elements[13] -= gone * s.s.y * 0.7; this.mesh.setMatrixAt(i, m4); H[i * 2] = s.heat * Math.exp(-s.t * 1.5); H[i * 2 + 1] = (i * 0.618) % 1; });
     this.mesh.instanceMatrix.needsUpdate = true; this.heat.needsUpdate = true; if (!live) this.mesh.visible = false;
   }
   clear() { for (const s of this.S) s.on = false; this.zero(); this.mesh.visible = false; this.rng = new Rng(41); this.head = 0; }

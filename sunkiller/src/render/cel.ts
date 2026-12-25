@@ -82,6 +82,10 @@ class CelModel extends THREE.LightingModel {
       const f = float(1).sub(saturate(dot(Nw, V))), dirn = smoothstep(-0.1, 0.55, dot(Nw, G.rimDir)), e = smoothstep(kind === 'face' ? 0.66 : 0.55, kind === 'face' ? 0.8 : 0.7, f).mul(dirn).mul(ao); c = c.add(G.rim.mul(e).mul(base.mul(0.6).add(0.4)).mul(o.rim ?? 1).mul(g ? g.rim : 1));
     }
     if (o.emissive) c = c.add(o.emissive({ P, N: Nw, V, base, shadow }));
+    { // where Lior's cut went through everything that stood in its way: a burning line that eats into both sides
+      const sd = abs(dot(P, G.slice.xyz).sub(G.slice.w)), w = G.sliceAt.w, tn = noise(vec2(P.x.add(P.z).mul(0.35), P.y.mul(0.2).sub(G.time.mul(0.12)))).a.sub(0.5), near = smoothstep(G.sliceAt.z, G.sliceAt.z.mul(0.75), distance(P.xz, G.sliceAt.xy)).mul(G.sliceK), a = sd.div(max(w, 0.001)).add(tn.mul(1.3));
+      c = mix(c, vec3(1.6, 0.52, 0.09), smoothstep(2.6, 2.2, a).mul(near)); c = mix(c, vec3(2.8, 1.5, 0.42), smoothstep(1.7, 1.45, a).mul(near)); c = mix(c, vec3(4.2, 3.6, 2.5), smoothstep(1.0, 0.8, a).mul(near)); c = c.add(base.mul(vec3(1.7, 0.8, 0.25)).mul(exp(a.max(0).mul(-0.16))).mul(near).mul(0.9));
+    }
     // the light in him
     if (g) {
       const nn = noise(P.xy.mul(0.9).add(G.time.mul(0.05))).r, pulse = G.time.mul(3.1).sub(P.x.abs().mul(5)).sin().mul(0.12).add(0.95);
@@ -103,7 +107,7 @@ class CelModel extends THREE.LightingModel {
       const dn = triNoise(P, Nw, 0.55).r.mul(0.6).add(triNoise(P, Nw, 1.7).g.mul(0.4)), cut = g.dissolve.mul(1.15).sub(0.08); c = c.add(g.edge.mul(smoothstep(cut.add(0.09), cut, dn)).mul(step(0.001, g.dissolve)).mul(6));
     }
     // title beats: silhouettes with one burning edge
-    const sf = float(1).sub(saturate(dot(Nw, V))), se = smoothstep(0.52, 0.78, sf).mul(smoothstep(0.0, 0.5, dot(Nw, G.rimDir))); const fig = isChar && kind !== 'giant'; if (fig) { const near = pl.r.add(pl.g).add(pl.b).mul(0.16), e2 = smoothstep(0.80, 0.92, sf).mul(0.10); c = mix(c, kind === 'overlay' ? vec3(0) : G.silCol.mul(se.mul(1.7).add(e2).add(near.mul(base.r.add(base.g).add(base.b).mul(0.5).add(0.25)))), G.sil); } else c = mix(c, G.silBg, G.silW);
+    const sf = float(1).sub(saturate(dot(Nw, V))), se = smoothstep(0.52, 0.78, sf).mul(smoothstep(0.0, 0.5, dot(Nw, G.rimDir))); const fig = isChar && kind !== 'giant'; if (fig) { const near = pl.r.add(pl.g).add(pl.b).mul(0.16), e2 = smoothstep(0.80, 0.92, sf).mul(0.10); const lit = near.mul(base.r.add(base.g).add(base.b).mul(0.5).add(0.25)); /* weak light falls off through ember red into black, not through olive */ c = mix(c, kind === 'overlay' ? vec3(0) : G.silCol.mul(vec3(smoothstep(0.42, 0.72, sf).mul(smoothstep(0.0, 0.45, dot(Nw, G.rimDir))).mul(2.3).add(e2)).add(mix(mix(vec3(1.0, 0.30, 0.12), vec3(1.0, 0.60, 0.30), smoothstep(0.04, 0.22, lit)), vec3(1), smoothstep(0.25, 0.8, lit)).mul(lit).mul(smoothstep(0.03, 0.40, near).mul(1.5)))), G.sil); } else c = mix(c, G.silBg, G.silW);
     if (o.fog !== false) c = fogged(c, P, (fig ? G.sil : G.silW).oneMinus().mul(g ? g.haze : 1));
     (reflectedLight.directDiffuse as N).assign(c);
   }
