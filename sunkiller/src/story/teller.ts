@@ -5,14 +5,14 @@ import type { Game } from '../game/game';
 import type { Action, Foe } from '../game/types';
 import type { Actor } from '../chars/actor';
 import type { Cut } from '../cine/cut';
-import type { LineId } from './script';
+import { LINES, type LineId } from './script';
 import type { Place } from '../world/kit';
 import { Glim } from '../chars/glim';
 
 export type Way = string | THREE.Vector3 | (() => THREE.Vector3 | null);
 export interface Chapter { id: number; over: string; name: string; points: string[]; /** where each beat begins, when there is no better record */ starts?: Record<string, string>; load(g: Game): Promise<void>; run(t: Teller, at: string): Promise<void> }
 export class Teller {
-  glim: Glim; private talkT = 0; private queue: Promise<void> = Promise.resolve(); /** the piece that plays when nothing is trying to kill him */ calm: string | null = null; fights = 0;
+  glim: Glim; private talkT = 0; private queue: Promise<void> = Promise.resolve(); /** the piece that plays when nothing is trying to kill him */ calm: string | null = null; fights = 0; /** who speaks which part here, when it is not grown Lior */ cast: Record<string, Actor> = {};
   constructor(public g: Game, public ch: Chapter, private at: string) { this.glim = g.glim = new Glim(g); }
   get p() { return this.g.player; } get W() { return this.g.world as Place; }
   /** has the story not yet passed this beat? */ before(point: string) { return this.ch.points.indexOf(this.at) <= this.ch.points.indexOf(point); }
@@ -24,7 +24,7 @@ export class Teller {
   /** the first time something is true, once per save, without holding anything up */
   when(id: string, test: () => boolean, then: () => unknown) { const g = this.g; if (g.done.has(id)) return; const f = () => { if (g.cut || !this.p.alive || !test()) return; const i = g.on.indexOf(f); if (i >= 0) g.on.splice(i, 1); if (g.once(id)) void then(); }; g.on.push(f); }
   /** lines wait their turn, so nobody talks over themselves */
-  talk(...ids: (LineId | number)[]) { const g = this.g; this.queue = this.queue.then(async () => { for (const id of ids) { if (typeof id === 'number') await g.wait(id); else { await g.until(() => !g.cut); await g.say(id, id[0] === 'm' ? undefined : g.lior); } } }); return this.queue; }
+  talk(...ids: (LineId | number)[]) { const g = this.g; this.queue = this.queue.then(async () => { for (const id of ids) { if (typeof id === 'number') await g.wait(id); else { await g.until(() => !g.cut); const who = (LINES as any)[id][0] as string; await g.say(id, id[0] === 'm' ? undefined : this.cast[who] ?? g.lior); } } }); return this.queue; }
   /** show which button does it, until it has been done */
   async tip(text: string, a: Action, done: () => boolean, max = 16) { const g = this.g; let t = 0; await g.until(() => !g.cut); g.hud.prompt(text, a); const f = (dt: number) => { t += dt; }; g.on.push(f); await g.until(() => done() || t > max); const i = g.on.indexOf(f); if (i >= 0) g.on.splice(i, 1); if (!this.p.near) g.hud.prompt(null); }
   /** a scene, once per save */

@@ -55,6 +55,14 @@ Three multiplies a node material's colour by its alpha when that flag is on, eve
 - **Still water mirrors the world** by marching through the picture's own depth at half resolution (`post.ts`, pass `wet`; off on `low`). Things that touch water call `fx.ripple` / `fx.splash`; `World.water` says where its surface is.
 - **Giants and the camera** (`src/game/camera.ts`, `giant()`): when a living boss taller than 6 m is near, the view widens, drops and tilts so that Lior and the whole giant stay in the picture, and gives way to the player's own hand on the camera.
 
+## The cutting room: rules learned the hard way
+
+- **Order inside a frame** (`Cut.update`): every tween that ends at or before an event's time is finished first, then the event runs. So a section may reset a value that the section before was still easing.
+- **Cutting the world in half** (Daybreak): `look.cutA / cutY / cutGap / cutGlow` split the picture along a line and pull the halves apart, with a sunrise in the gap. `G.slice` + `G.sliceAt` + `G.sliceK` draw the same line burning across every surface it passes through.
+- **Flashes are a shutter, not a sheet of paper.** `look.flash` opens the exposure of what is on screen and only turns to plain colour at the very top, so a bright moment never reads as grey fog.
+- **Fire is `fx.blaze`** (simulated clouds with their own sheet, so dust can never crowd it out). `fx.boom` draws cel-shaded balls that look like rocks once they cool: do not use it for fire.
+- **Particles wait for the next picture.** `Particles.flush()` keeps what the graphics card has not fetched yet. Any new pooled buffer that is written in steps without drawing (films, tests, slow motion) must do the same.
+
 ## Films with sound
 
 `tools/rec.mjs` films the running game frame by frame. `tools/sound.mjs <url> <clip.mp4> <same json>` plays the same moment again without pictures, runs the game's own mixer in an offline audio context, joins the two, and writes a log of every sound, spoken line, camera shake and effect with its time. The sound has its own random numbers, so what is heard never changes what happens.

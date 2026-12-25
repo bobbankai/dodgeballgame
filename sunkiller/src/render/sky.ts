@@ -12,33 +12,37 @@ export interface SkyDef {
   /** azimuth (0 = +Z, 90 = +X) and elevation in degrees */
   sun: [number, number]; sunCol: string; sunI: number; sunR: number; corona: number; dead: number;
   stars: number; cov: number; lit: string; shade: string; speed: number;
+  /** the evening side: the horizon opposite the sun, and how much of it there is */ anti: string; antiAmt: number;
 }
-export const SKY0: SkyDef = { zen: '#05060b', hor: '#141a26', gnd: '#07090e', glow: '#5b7ba8', glowAmt: 0.2, glowPow: 5, sun: [180, 24], sunCol: '#ffffff', sunI: 3, sunR: 2.4, corona: 0.6, dead: 1, stars: 0, cov: 0.5, lit: '#2c3a52', shade: '#0a0d14', speed: 1 };
+export const SKY0: SkyDef = { zen: '#05060b', hor: '#141a26', gnd: '#07090e', glow: '#5b7ba8', glowAmt: 0.2, glowPow: 5, sun: [180, 24], sunCol: '#ffffff', sunI: 3, sunR: 2.4, corona: 0.6, dead: 1, stars: 0, cov: 0.5, lit: '#2c3a52', shade: '#0a0d14', speed: 1, anti: '#6f78a8', antiAmt: 0 };
 
 const mk = () => ({
-  zen: uniform(new THREE.Color()) as N, hor: uniform(new THREE.Color()) as N, gnd: uniform(new THREE.Color()) as N, glow: uniform(new THREE.Color()) as N, sunCol: uniform(new THREE.Color()) as N, lit: uniform(new THREE.Color()) as N, shade: uniform(new THREE.Color()) as N,
+  zen: uniform(new THREE.Color()) as N, hor: uniform(new THREE.Color()) as N, gnd: uniform(new THREE.Color()) as N, glow: uniform(new THREE.Color()) as N, sunCol: uniform(new THREE.Color()) as N, lit: uniform(new THREE.Color()) as N, shade: uniform(new THREE.Color()) as N, anti: uniform(new THREE.Color()) as N,
   dir: uniform(new THREE.Vector3(0, 0.4, -1).normalize()) as N, a: uniform(new THREE.Vector4()) as N, b: uniform(new THREE.Vector4()) as N, c: uniform(new THREE.Vector4()) as N,
-}); // a: glowAmt glowPow sunI sunR(rad)  b: corona dead stars cov  c: speed
+}); // a: glowAmt glowPow sunI sunR(rad)  b: corona dead stars cov  c: speed antiAmt
 type U = ReturnType<typeof mk>;
 export const A = mk(), B = mk();
 export const burn = uniform(0) as N, burnCol = uniform(new THREE.Color('#ffb648')) as N;
 
 export const dirOf = (az: number, el: number, out = new THREE.Vector3()) => { const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180; return out.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)); };
-const COLS = ['zen', 'hor', 'gnd', 'glow', 'sunCol', 'lit', 'shade'] as const;
+const COLS = ['zen', 'hor', 'gnd', 'glow', 'sunCol', 'lit', 'shade', 'anti'] as const;
 export function writeSky(u: U, d: SkyDef) {
   for (const k of COLS) u[k].value.set(d[k]);
-  dirOf(d.sun[0], d.sun[1], u.dir.value); u.a.value.set(d.glowAmt, d.glowPow, d.sunI, (d.sunR * Math.PI) / 180); u.b.value.set(d.corona, d.dead, d.stars, d.cov); u.c.value.x = d.speed;
+  dirOf(d.sun[0], d.sun[1], u.dir.value); u.a.value.set(d.glowAmt, d.glowPow, d.sunI, (d.sunR * Math.PI) / 180); u.b.value.set(d.corona, d.dead, d.stars, d.cov); u.c.value.x = d.speed; u.c.value.y = d.antiAmt;
 }
 const c1 = new THREE.Color(), c2 = new THREE.Color();
 /** blend two sky definitions (colours in linear light) */
 export function mixSky(a: SkyDef, b: SkyDef, t: number, u: U = A) {
   for (const k of COLS) u[k].value.copy(c1.set(a[k])).lerp(c2.set(b[k]), t);
   dirOf(lerp(a.sun[0], b.sun[0], t), lerp(a.sun[1], b.sun[1], t), u.dir.value);
-  u.a.value.set(lerp(a.glowAmt, b.glowAmt, t), lerp(a.glowPow, b.glowPow, t), lerp(a.sunI, b.sunI, t), (lerp(a.sunR, b.sunR, t) * Math.PI) / 180); u.b.value.set(lerp(a.corona, b.corona, t), lerp(a.dead, b.dead, t), lerp(a.stars, b.stars, t), lerp(a.cov, b.cov, t)); u.c.value.x = lerp(a.speed, b.speed, t);
+  u.a.value.set(lerp(a.glowAmt, b.glowAmt, t), lerp(a.glowPow, b.glowPow, t), lerp(a.sunI, b.sunI, t), (lerp(a.sunR, b.sunR, t) * Math.PI) / 180); u.b.value.set(lerp(a.corona, b.corona, t), lerp(a.dead, b.dead, t), lerp(a.stars, b.stars, t), lerp(a.cov, b.cov, t)); u.c.value.x = lerp(a.speed, b.speed, t); u.c.value.y = lerp(a.antiAmt, b.antiAmt, t);
 }
 
+/** how far a direction is turned away from the sun, 0 .. antiAmt */
+export const away = (d: N, u: U = A): N => smoothstep(0.45, -0.80, dot(d.xz, u.dir.xz).div(max(d.xz.length().mul(u.dir.xz.length()), 0.0001))).mul(u.c.y);
 const base = (d: N, u: U) => {
-  const m = saturate(dot(d, u.dir)); let c: N = mix(u.hor, u.zen, smoothstep(0, 1, pow(saturate(d.y), 0.6))); c = mix(c, u.gnd, smoothstep(0, -0.22, d.y));
+  // opposite the sun: the blue of the coming night low down, rose above it
+  const w = away(d, u), eve = mix(u.anti, mix(u.hor, u.anti, 0.30), smoothstep(0.02, 0.24, d.y)), hor = mix(u.hor, eve, w), m = saturate(dot(d, u.dir)); let c: N = mix(hor, u.zen, smoothstep(0, 1, pow(saturate(d.y), 0.6))); c = mix(c, u.gnd, smoothstep(0, -0.22, d.y));
   return c.add(u.glow.mul(pow(m, u.a.y).add(pow(m, u.a.y.mul(9)).mul(0.7))).mul(u.a.x));
 };
 /** where the burn has reached, 0..1, and its glowing edge */

@@ -22,7 +22,7 @@ export interface IInput {
 
 // ── what is written on the glass ──
 export interface Choice { id: string; title: string; text: string; locked?: string }
-export interface IHud {
+export interface IHud { /** show or hide what only a fighter needs */ arm(on: boolean): void;
   /** everything (health, Lights, prompts), faded */ show(on: boolean): void;
   hp(k: number): void; /** radiance 0..3 and how many Lights he knows (0..3) */ light(pips: number, known: number): void;
   /** null hides it */ boss(b: { name: string; under: string; hp: number; /** can be hurt right now */ open?: boolean } | null): void;

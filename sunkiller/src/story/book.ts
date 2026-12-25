@@ -7,6 +7,7 @@ import { look } from '../render/stage';
 export const BOOK: Record<number, () => Promise<Chapter>> = {
   1: () => import('./ch1').then((m) => m.ch1),
 };
+/* until it is finished the prologue only opens when asked for: ?at=0 */ if (/[?&]at=0/.test(globalThis.location?.search ?? '')) BOOK[0] = () => import('./ch0').then((m) => m.ch0);
 /** behind the title: the field, and him in it, looking the way it went down */
 export async function backdrop(g: Game) {
   const [{ above }, { open, stand }] = await Promise.all([import('../world/above'), import('../cine/kit')]); const W = (g.world = await above(g.stage, g.fx)), a = g.lior, c = open(g, 'backdrop', new THREE.Vector3(0.6, 0, -84), 7), t0 = g.stage.time, T = () => g.stage.time - t0;
