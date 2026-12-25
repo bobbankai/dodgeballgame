@@ -37,7 +37,7 @@ export interface CelOpts {
 const col = (h: string) => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
 export const fogged = (c: N, P: N, amount: N = float(1)) => {
   const v = P.sub(cameraPosition), d = length(v), dir = v.div(max(d, 0.001)), hgt = exp(max(P.y.sub(G.fog.w), 0).mul(G.fog.z).negate()), f = float(1).sub(exp(max(d.sub(G.fog.y), 0).mul(G.fog.x).mul(hgt).negate())).mul(G.fogMix).mul(amount);
-  return mix(c, horizon(dir).mul(G.fogTint), f);
+  return mix(mix(c, G.mistCol, smoothstep(G.mist.x, G.mist.x.sub(G.mist.y), P.y).mul(G.mist.z).mul(amount)), horizon(dir).mul(G.fogTint), f);
 };
 
 class CelModel extends THREE.LightingModel {

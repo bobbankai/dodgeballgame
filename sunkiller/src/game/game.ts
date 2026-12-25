@@ -28,8 +28,9 @@ export class Game implements IGame {
     Object.assign(this, parts); await this.stage.init(host, { quality: o.quality, gl: o.gl }); this.fx = new Fx(this.stage); await this.fx.load(); this.title = new Title(this.stage); return this;
   }
   async cast() { this.lior = await makeLior(); this.lior.addTo(this.stage.scene); this.lior.show(false); this.blade = new Blade(this.lior); this.blade.show(0); this.hero = this.player = new Player(this, this.lior); this.rig = new Rig(this, this.hero); }
-  /** someone else in the player's hands (the prologue) */
-  play(p: Player) { this.player = p; this.rig.p = p; p.view = this.rig.yaw; return p; }
+  /** put this person in the player's hands */
+  play(p: Player) { this.player = p; this.rig.p = p; p.view = this.rig.yaw; this.floor(p.actor); return p; }
+  /** feet that find the steps and the stones they stand on */ floor(...L: Actor[]) { for (const a of L) { a.ground = (x, z, y) => { const w = this.world; return w ? (w.step ?? w.ground).call(w, x, z, y) : NaN; }; a.feet.fit = 1; } }
   get ctx(): Ctx { return { stage: this.stage, fx: this.fx, snd: this.audio, lior: this.lior, blade: this.blade, title: this.title, hud: (on) => this.hud.show(on), trackTitle: trackTitle(this.title), ground: (x, z) => this.world.ground(x, z, this.player.pos.y + 1) }; }
 
   // ── the frame ──
@@ -74,9 +75,9 @@ export class Game implements IGame {
   /** remember that this happened; false if it already had */
   once(id: string) { if (this.done.has(id)) return false; this.done.add(id); return true; }
   /** where he is right now, for the save */
-  run(): Run | null { const p = this.player; if (!this.world || this.cut || !p.alive || p.locked || p !== this.hero) return null; return { at: [p.pos.x, p.pos.y, p.pos.z, (p.yaw * 180) / Math.PI], hp: p.hp, light: p.light, lamps: this.world.lamps.filter((l) => l.lit).map((l) => l.id), done: [...this.done] }; }
+  run(): Run | null { const p = this.player; if (!this.world || this.cut || !p.alive || p.locked) return null; return { at: [p.pos.x, p.pos.y, p.pos.z, (p.yaw * 180) / Math.PI], hp: p.hp, light: p.light, lamps: this.world.lamps.filter((l) => l.lit).map((l) => l.id), done: [...this.done] }; }
   /** the last place that is safe to get up from: a checkpoint, or a lamp he lit */ safe: Run | null = null;
-  private snap(): Run { const p = this.hero; return { at: [p.pos.x, p.pos.y, p.pos.z, (p.yaw * 180) / Math.PI], hp: p.max, light: p.light, lamps: this.world.lamps.filter((l) => l.lit).map((l) => l.id), done: [...this.done] }; }
+  private snap(): Run { const p = this.player; return { at: [p.pos.x, p.pos.y, p.pos.z, (p.yaw * 180) / Math.PI], hp: p.max, light: p.light, lamps: this.world.lamps.filter((l) => l.lit).map((l) => l.id), done: [...this.done] }; }
   keep() { this.safe = this.snap(); (this.hud as any).saved?.(); }
   /** a new beat of the story: written down at once */
   check(chapter: number, point: string) { this.safe = this.snap(); this.saves.mark({ chapter, point, run: this.safe }); (this.hud as any).saved?.(); }

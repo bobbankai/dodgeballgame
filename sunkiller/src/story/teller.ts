@@ -32,7 +32,7 @@ export class Teller {
   /** waves, with the drums under them */
   async battle(waves: (() => Foe[])[], o: { music?: string | null; gap?: number } = {}) { const g = this.g; this.fights++; if (o.music !== null) g.audio.music(o.music ?? 'combat', { fade: 0.6 }); this.glim.fear = 1; await g.fight(waves, o.gap ?? 0.9); this.fights--; if (!this.fights) { this.glim.fear = 0; if (o.music !== null) g.audio.music(this.calm, { fade: 3.5 }); } }
   /** a thing lying about that wants to be touched */
-  thing(id: string, p: THREE.Vector3, text: string, use: () => unknown, r = 1.7) { const g = this.g, t = { p, r, text, when: () => !g.done.has(id), use: () => { if (!g.once(id)) return; const i = g.hero.things.indexOf(t); if (i >= 0) g.hero.things.splice(i, 1); void use(); } }; g.hero.things.push(t); return t; }
+  thing(id: string, p: THREE.Vector3, text: string, use: () => unknown, r = 1.7) { const g = this.g, t = { p, r, text, when: () => !g.done.has(id), use: () => { if (!g.once(id)) return; const L = this.p.things, i = L.indexOf(t); if (i >= 0) L.splice(i, 1); void use(); } }; this.p.things.push(t); return t; }
   /** walk him somewhere and wait until he is there */
   walk(x: number, z: number, v = 1.45, r = 0.25, yaw?: number) { return new Promise<void>((ok) => { this.p.goal = { p: new THREE.Vector3(x, 0, z), v, r, yaw, done: ok } as any; }); }
   music(name: string | null, fade = 3) { this.calm = name; this.g.audio.music(name, { fade }); }

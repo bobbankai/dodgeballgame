@@ -27,7 +27,7 @@ export class Stage {
   focus = new THREE.Vector3(); shadowRange = 14; time = 0; mood: Mood = MOOD0; private from: Mood | null = null; private mt = 0; private md = 0; gl = false; q: Quality = 'high'; w = 1280; h = 720; private grabT?: THREE.RenderTarget;
   /** a shot may light its subject from wherever looks best */ keyOverride: [number, number] | null = null; rimOverride: [number, number] | null = null; keyMul = 1; rimMul = 1; ambMul = 1; fillMul = 1;
 
-  /** the graphics card let go of us */ onLost?: () => void;
+  /** the graphics card let go of us */ onLost?: () => void; /** when the sun is a thing in the world and not a picture in the sky: light comes from there */ sunAt: THREE.Vector3 | null = null;
   async init(host: HTMLElement, o: { quality?: Quality; gl?: boolean } = {}) {
     this.q = o.quality ?? 'high'; const Q = QUALITY[this.q];
     this.r = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: !!o.gl, alpha: false } as any);
@@ -61,7 +61,7 @@ export class Stage {
   /** colours that shots may scale are written every frame */
   private apply() {
     const m = this.cur; G.key.value.set(m.key).multiplyScalar(m.keyI * this.keyMul); G.up.value.set(m.up).multiplyScalar(m.amb * this.ambMul); G.down.value.set(m.down).multiplyScalar(m.amb * this.ambMul); G.charFill.value = m.fill * this.fillMul; G.rim.value.set(m.rim); if (this.rimTint.w > 0) G.rim.value.lerp(c1.setRGB(this.rimTint.x, this.rimTint.y, this.rimTint.z), Math.min(1, this.rimTint.w)); G.rim.value.multiplyScalar(m.rimI * this.rimMul);
-    const k = this.keyOverride ?? m.keyAt ?? m.sky.sun, r = this.rimOverride ?? m.rimAt; dirOf(k[0], Math.max(k[1], 4), G.sunDir.value); dirOf(r[0], r[1], G.rimDir.value);
+    const k = this.keyOverride ?? m.keyAt ?? m.sky.sun, r = this.rimOverride ?? m.rimAt; dirOf(k[0], Math.max(k[1], 4), G.sunDir.value); dirOf(r[0], r[1], G.rimDir.value); if (this.sunAt) { const d = d1.copy(this.sunAt).sub(this.focus), h = Math.hypot(d.x, d.z) || 1; d.y = Math.max(d.y, h * 0.07); d.normalize(); if (!this.keyOverride) G.sunDir.value.copy(d); if (!this.rimOverride) G.rimDir.value.copy(d); SKY.dir.value.copy(this.sunAt).sub(this.cam.position).normalize(); }
   }
   /** move time and lighting forward without drawing (so any moment can be reached and captured exactly) */
   tick(dt: number) {

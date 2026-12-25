@@ -15,6 +15,7 @@ export const G = {
   rimDir: uniform(new THREE.Vector3(-0.4, 0.35, -0.85).normalize()) as N, rim: C('#9fc4ff') as N,
   // fog: colour comes from the sky at the horizon; x density, y start, z height falloff, w base height
   fog: uniform(new THREE.Vector4(0.012, 6, 0.0, 0)) as N, fogTint: C('#ffffff') as N, fogMix: uniform(1) as N,
+  /** a bank of cloud things stand in: its top, how deep it is before it hides everything, how much of it there is */ mist: uniform(new THREE.Vector4(-900, 1, 0, 0)) as N, mistCol: C('#ffffff') as N,
   /** thin things between the camera and this point (xyz, w = on) step aside */ peek: uniform(new THREE.Vector4(0, -999, 0, 0)) as N,
   // point lights: xyz radius / rgb softness
   lp: uniformArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, -999, 0, 1)), 'vec4') as N,
