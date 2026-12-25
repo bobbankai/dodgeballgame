@@ -18,8 +18,8 @@ export const ch0: Chapter = {
   id: 0, over: 'Prologue', name: 'Lastlight', points: ['climb', 'bench', 'gate', 'sun'], starts: { climb: 'start', bench: 'landing3', gate: 'landing5', sun: 'gateIn' },
   async load(g: Game) {
     const [W, boy, girl, guard] = await Promise.all([sunstair(g.stage, g.fx), person('liorc'), person('orli'), person('hespery')]); g.world = W; g.stage.setMood(W.moods.gold); for (const a of [boy, girl, guard]) a.addTo(g.stage.scene); guard.show(false);
-    const P = K?.P ?? new Player(g, boy, { armed: false, run: 1.2, walk: 0.8, dash: 1.2 }), beads = K?.beads ?? new Bracelet(0.036, 0.017); if (!K) beads.wear(girl.bone('handL'), 'L', 0.011, -0.008, -0.003); K = { boy, girl, guard, P, ride: new Ride(boy, girl), beads };
-    boy.loco.fwd = LADEN; boy.loco.sway = 1.1; g.lior.show(false); g.play(P); P.view = 0; g.rig.far = 0.84; g.rig.lift = -0.17; const s = W.spots.start; P.tp(s.p.clone(), s.yaw); girl.settle(); g.rig.snap(rad(s.yaw)); g.spare = [guard.root];
+    const P = K?.P ?? new Player(g, boy, { armed: false, run: 1.2, walk: 0.8, dash: 1.2 }), beads = K?.beads ?? new Bracelet(0.0282, 0.0118, 0.76); if (!K) beads.wear(girl.bone('handL'), 'L', 0.008, 0.002, 0.003); K = { boy, girl, guard, P, ride: new Ride(boy, girl), beads };
+    boy.loco.fwd = LADEN; boy.loco.sway = 1.1; if (boy.hair) boy.hair.limit = 0.42; if (girl.hair) girl.hair.limit = 0.26; g.lior.show(false); g.play(P); P.view = 0; g.rig.far = 0.84; g.rig.lift = -0.17; const s = W.spots.start; P.tp(s.p.clone(), s.yaw); girl.settle(); g.rig.snap(rad(s.yaw)); g.spare = [guard.root];
     g.world.dispose = ((off) => function (this: any) { for (const a of [boy, girl, guard]) { a.remove(); a.anim.clear(); a.look.at = null; } K.ride.free(); boy.loco.fwd = ['WalkM', 'JogSoft', 'JogM', 'RunM', 'DashM']; boy.loco.sway = 0.75; off.call(this); })(W.dispose);
   },
   async run(t: Teller, at: string) {
