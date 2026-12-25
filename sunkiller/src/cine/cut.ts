@@ -74,7 +74,7 @@ export class Cut {
     if (this.from && s.blend && lt < s.blend) { const k = ease('io', lt / s.blend); cam.position.lerpVectors(this.from.p, cam.position, k); cam.quaternion.slerpQuaternions(this.from.q, cam.quaternion.clone(), k); fov = lerp(this.from.f, fov, k); }
     const near = s.near ?? 0.05; if (cam.fov !== fov || cam.near !== near) { cam.fov = fov; cam.near = near; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(true);
     look.aperture.value = s.ap ?? 0; if (s.ap) { const f = s.focus ?? 'look'; let z = 0; if (typeof f === 'number') z = f; else { V1.copy(f === 'look' ? l : f()); z = V1.sub(cam.position).dot(V2.set(0, 0, -1).applyQuaternion(cam.quaternion)); } look.focus.value = fresh ? z : damp(look.focus.value, z, 9, dt); look.focusRange.value = s.range ?? Math.max(0.12, z * 0.09); }
-    V1.copy(l).sub(cam.position); { const q = V1.length(), m = Math.min(q, 7); V1.multiplyScalar(m / Math.max(q, 1e-3)).add(cam.position); G.peek.value.set(V1.x, V1.y, V1.z, s.peek === false ? 0 : 1); }
+    V1.copy(l).sub(cam.position); { const q = V1.length(), m = Math.min(q, 7); V1.multiplyScalar(m / Math.max(q, 1e-3)).add(cam.position); G.peek.value.set(V1.x, V1.y, V1.z, s.peek === false ? 0 : 1); G.clearing.value = 0; }
     st.focus.copy(s.sc ? this.pt(s.sc, s, V1) : l); void rad;
   }
 }

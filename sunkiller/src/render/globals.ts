@@ -17,7 +17,7 @@ export const G = {
   // fog: colour comes from the sky at the horizon; x density, y start, z height falloff, w base height
   fog: uniform(new THREE.Vector4(0.012, 6, 0.0, 0)) as N, fogTint: C('#ffffff') as N, fogMix: uniform(1) as N,
   /** a bank of cloud things stand in: its top, how deep it is before it hides everything, how much of it there is */ mist: uniform(new THREE.Vector4(-900, 1, 0, 0)) as N, mistCol: C('#ffffff') as N,
-  /** thin things between the camera and this point (xyz, w = on) step aside */ peek: uniform(new THREE.Vector4(0, -999, 0, 0)) as N,
+  /** thin things between the camera and this point (xyz, w = on) step aside */ peek: uniform(new THREE.Vector4(0, -999, 0, 0)) as N, /** 1 while he is being played: creatures between him and the lens step aside too */ clearing: uniform(0) as N,
   // point lights: xyz radius / rgb softness
   lp: uniformArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, -999, 0, 1)), 'vec4') as N,
   lc: uniformArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4') as N,
@@ -27,6 +27,8 @@ export const G = {
   wind: uniform(new THREE.Vector3(0.6, 0.4, 0.2)) as N,
   /** blasts running over the ground: centre x z, how far the front has got, how hard. Plants, ash and flames answer to them */
   blast: uniformArray(Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, -99, 0)), 'vec4') as N,
+  /** rings running over still water: where they began (x z), when, how strong */
+  rings: uniformArray(Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, -99, 0)), 'vec4') as N,
   // the ring in which colour and daylight have come back (The Last Noon, Daybreak): centre, radius
   day: uniform(new THREE.Vector4(0, 0, 0, 0)) as N, dayCol: C('#ffe9b0') as N,
   outline: uniform(1) as N, pixel: uniform(1 / 720) as N,

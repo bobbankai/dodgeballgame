@@ -39,6 +39,7 @@ export class Above extends Place {
     this.moods = { day: ABOVE, arena: { ...ABOVE, fog: [0.020, 12, 0.03, 0], keyI: 0.95, sky: { ...ABOVE.sky, hor: '#1c2c3b', cov: 0.7 } }, hush: { ...ABOVE, sky: { ...ABOVE.sky, hor: '#070a10', zen: '#020307', glowAmt: 0.10, sunI: 1.2, corona: 0.35, lit: '#121925', shade: '#030407' }, keyI: 0.34, amb: 0.42, rimI: 0.5, fog: [0.045, 5, 0.02, 0] }, dawn: { ...ABOVE, sky: { ...ABOVE.sky, hor: '#35506a', glow: '#c7c3bd', glowAmt: 0.34, cov: 0.35, stars: 0.5 }, keyI: 1.25, key: '#d6def0', amb: 1.25, fog: [0.009, 14, 0.02, 0] } };
   }
   ground(x: number, z: number, y = 1e9) { return Math.max(this.land.at(x, z), this.onDeck(x, z, y)); }
+  water = WATER;
   surface(x: number, z: number): Surface { if (this.onDeck(x, z) > -1e5) return 'wood'; const h = this.land.at(x, z); return h < WATER - 0.02 ? 'water' : Math.abs(Math.hypot(x, z - 78) - 0) < 29 || (z > 28 && nearest(x, z, PATH)[2] < 3) ? 'stone' : 'ash'; }
   limit(p: { x: number; z: number }) { const [qx, qz, d] = nearest(p.x, p.z, PATH), m = reach(p.z); if (d > m) { p.x = qx + ((p.x - qx) / d) * m; p.z = qz + ((p.z - qz) / d) * m; } if (this.shut) { const a = Math.hypot(p.x, p.z - 78); if (a > 28.5) { p.x *= 28.5 / a; p.z = 78 + ((p.z - 78) * 28.5) / a; } } p.z = clamp(p.z, -112, 169); }
   /** the stones close round the fight */ shut = false;

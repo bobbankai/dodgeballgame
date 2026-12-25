@@ -54,7 +54,7 @@ export interface Solid { x: number; z: number; r?: number; hx?: number; hz?: num
 export interface Lamp { id: string; p: THREE.Vector3; /** where the flame is */ flame: THREE.Vector3; lit: boolean; /** how far its safety reaches */ radius: number; light(on: boolean, quiet?: boolean): void; update?(dt: number): void }
 export interface World {
   name: string; group: THREE.Group; /** the usual light of the place, and any others by name */ mood: Mood; moods: Record<string, Mood>; spots: Record<string, Spot>; solids: Solid[]; lamps: Lamp[];
-  /** height of the floor under (x, z). `y` picks the right storey where floors overlap. -Infinity where there is nothing to stand on */ ground(x: number, z: number, y?: number): number; surface(x: number, z: number): Surface; /** where a foot comes down, if that is not quite the floor he walks on (stairs) */ step?(x: number, z: number, y?: number): number;
+  /** height of the floor under (x, z). `y` picks the right storey where floors overlap. -Infinity where there is nothing to stand on */ ground(x: number, z: number, y?: number): number; surface(x: number, z: number): Surface; /** how high still water stands here, if there is any */ water?: number; /** where a foot comes down, if that is not quite the floor he walks on (stairs) */ step?(x: number, z: number, y?: number): number;
   update(dt: number): void; /** the camera should not go below / inside this: returns how far along from->to it may travel (0..1) */ clear?(from: THREE.Vector3, to: THREE.Vector3): number; dispose(): void; ambience?: string; /** the edge of the place: moves a point back inside */ limit?(p: { x: number; z: number }): void;
 }
 
@@ -70,7 +70,7 @@ export interface IGame {
   add<T extends Foe>(f: T): T; /** slow the world to k for `dur` real seconds */ slow(k: number, dur: number, out?: number): void; /** knock the camera: 0.2 a step nearby, 1 a blow, 3 a building */ shake(k: number, at?: THREE.Vector3): void; /** freeze both sides for a blink on impact */ stopFrames(t: number): void; /** a lamp has just been lit by hand */ onLamp?: (l: Lamp) => void;
 }
 export abstract class Foe {
-  name = 'foe'; pos = new THREE.Vector3(); /** degrees of freedom the rest of the game needs to know about */ radius = 0.6; height = 1.6; hp = 10; max = 10; alive = true; targetable = true; boss = false; /** counts as defeated; the game drops it from the list once `gone` */ gone = false; yaw = 0;
+  name = 'foe'; pos = new THREE.Vector3(); /** degrees of freedom the rest of the game needs to know about */ radius = 0.6; height = 1.6; hp = 10; max = 10; alive = true; targetable = true; boss = false; /** counts as defeated; the game drops it from the list once `gone` */ gone = false; yaw = 0; /** what he bumps into, seen from above: circles along its back, [metres ahead of the middle, radius] */ get trunk(): [number, number][] { return this.trunk_ ?? [[0, this.radius * 0.85]]; } set trunk(t) { this.trunk_ = t; } private trunk_?: [number, number][];
   constructor(public g: IGame) {}
   /** where lock-on looks and blades aim */ aim(out: THREE.Vector3) { return out.copy(this.pos).setY(this.pos.y + this.height * 0.6); }
   /** what the camera should keep in the picture, when that is not where blades aim */ view?(out: THREE.Vector3): THREE.Vector3;

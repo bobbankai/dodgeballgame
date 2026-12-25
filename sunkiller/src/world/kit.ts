@@ -11,6 +11,7 @@
 import * as THREE from 'three/webgpu';
 import { CelMaterial, fogged } from '../render/cel';
 import { triNoise, noise, shoved } from '../render/noise';
+import { peeking } from '../render/peek';
 import { G } from '../render/globals';
 import { horizon } from '../render/sky';
 import { QUALITY, type Mood, type Stage } from '../render/stage';
@@ -83,7 +84,6 @@ export const tuv = () => attribute('tuv', 'vec4') as N;
 /** how leaves, grass and cloth move: metres of sideways lean at a point, from the shared wind */
 export const sway = (P: N, k: N) => { const t = G.time, g = noise(P.xz.mul(0.018).sub(G.wind.xz.mul(t.mul(0.045)))).r, a = g.mul(1.9).sub(0.35).mul(G.wind.y.add(0.35)), f = sin(t.mul(2.3).add(P.x.mul(0.9)).add(P.z.mul(0.7))).mul(0.22).add(sin(t.mul(5.1).add(P.x.mul(2.1)).sub(P.z.mul(1.6))).mul(0.09)); const b = shoved(P).mul(3.4); return vec3(G.wind.x, 0, G.wind.z).mul(a.add(f.mul(0.8))).add(b).sub(vec3(0, b.length().mul(0.42), 0)).mul(k); };
 /** false where a fragment is in the way of the one we are watching, or right in front of the lens */
-const peeking = (): N => { const P = positionWorld, C = cameraPosition, A = G.peek.xyz.sub(C), L = length(A), d = A.div(L), q = P.sub(C), t = dot(q, d), off = length(q.sub(d.mul(t))), k = max(smoothstep(0.95, 0.35, off).mul(step(t, L.sub(0.55))), smoothstep(1.7, 0.9, length(q))).mul(G.peek.w); return interleavedGradientNoise(screenCoordinate.xy).greaterThan(k.mul(1.02)); };
 const mats = new Map<string, CelMaterial>(); let uid = 0;
 export function kitMaterial(kind: 'solid' | 'leaf', s: Skin = {}, inst = false) {
   const key = kind + inst + JSON.stringify({ ...s, win: s.win ? ((s.win as any).__id ??= ++uid) : 0 }), had = mats.get(key); if (had) return had;

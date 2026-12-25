@@ -31,6 +31,7 @@ export abstract class Hushborn extends Foe {
   protected step(dt: number, vx: number, vz: number, brave = false) {
     const g = this.g, o = this.pos; this.kx *= Math.exp(-6 * dt); this.kz *= Math.exp(-6 * dt); let mx = (vx + this.kx) * dt, mz = (vz + this.kz) * dt;
     for (const f of g.foes) { if (f === this || !f.alive || f.radius > 3) continue; const ex = o.x - f.pos.x, ez = o.z - f.pos.z, D = Math.hypot(ex, ez), R = this.radius + f.radius + 0.35; if (D < R && D > 1e-3) { const k = (R - D) * 3.2 * dt; mx += (ex / D) * k; mz += (ez / D) * k; } }
+    if (!brave && this.alive) { const P = g.player, r = (P as any).r ?? 0.3; for (const [k, R0] of this.trunk) { const ex = o.x + Math.sin(this.yaw) * k - P.pos.x, ez = o.z + Math.cos(this.yaw) * k - P.pos.z, D = Math.hypot(ex, ez), R = R0 + r + 0.08; if (D < R && D > 1e-3) { const q = (R - D) * Math.min(1, 9 * dt); mx += (ex / D) * q; mz += (ez / D) * q; } } }
     if (!brave) for (const l of g.world.lamps) if (l.lit) { const ex = o.x + mx - l.p.x, ez = o.z + mz - l.p.z, D = Math.hypot(ex, ez), R = l.radius + 0.3; if (D < R && D > 1e-3) { const k = Math.min(R - D, 5 * dt); mx += (ex / D) * k; mz += (ez / D) * k; } }
     const x0 = o.x, z0 = o.z, h = walk(g.world, o, mx, mz, this.radius * 0.8, this.height, 0.7, 1.6); o.x = h.x; o.z = h.z; o.y = damp(o.y, h.floor, 14, dt); this.vx = (o.x - x0) / Math.max(dt, 1e-4); this.vz = (o.z - z0) / Math.max(dt, 1e-4); return h.wall;
   }

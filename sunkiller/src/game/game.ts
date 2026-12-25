@@ -1,5 +1,6 @@
 // The game: one clock, one place, and either a scene or the player in charge of it. Stories are written against the small
 // vocabulary at the bottom (wait, say, cutscene, fight, checkpoint); when a chapter is torn down its script simply never wakes.
+import { Pacer, SOFT } from './pace';
 import * as THREE from 'three/webgpu';
 import { Stage, resetLook, look } from '../render/stage';
 import { G, silhouette } from '../render/globals';
@@ -25,7 +26,7 @@ export class Game implements IGame {
   onLamp?: IGame['onLamp']; onDeath?: () => void; done = new Set<string>(); private waits: Wait[] = []; private rate = 1; private slows: { k: number; t: number; dur: number; out: number }[] = []; private stopT = 0; private skipK = 0; private dying = 0; epoch = 0; fps = 60; private slowFrames = 0; private lastHp = -1; private lastLight = -1; frames = 0; private ambient = 0;
   get data(): SaveData { return this.saves.data; }
   async init(host: HTMLElement, parts: Parts, o: { quality?: any; gl?: boolean } = {}) {
-    Object.assign(this, parts); await this.stage.init(host, { quality: o.quality, gl: o.gl }); this.fx = new Fx(this.stage); await this.fx.load(); this.fx.floor = (x, z, y) => { const h = this.world?.ground(x, z, y + 1); return Number.isFinite(h) && h > -50 ? h : y; }; this.fx.onBlast.push((p, r, v, k) => this.gust(p, r, v, k)); this.title = new Title(this.stage); return this;
+    Object.assign(this, parts); await this.stage.init(host, { quality: o.quality, gl: o.gl }); this.fx = new Fx(this.stage); await this.fx.load(); this.fx.floor = (x, z, y) => { const h = this.world?.ground(x, z, y + 1); return Number.isFinite(h) && h > -50 ? h : y; }; this.fx.sea = (x, z) => this.world?.water !== undefined && this.world.surface(x, z) === 'water' ? this.world.water : null; this.fx.onBlast.push((p, r, v, k) => this.gust(p, r, v, k)); this.title = new Title(this.stage); return this;
   }
   async cast() { this.lior = await makeLior(); this.lior.addTo(this.stage.scene); this.lior.show(false); this.blade = new Blade(this.lior); this.blade.show(0); this.hero = this.player = new Player(this, this.lior); this.rig = new Rig(this, this.hero); }
   /** put this person in the player's hands */
@@ -93,6 +94,7 @@ export class Game implements IGame {
   /** sweep the stage: scripts waiting on this clock never wake again */
   clear() { this.way = null; this.epoch++; this.waits = []; this.on = []; this.always = []; this.slows = []; this.stopT = 0; this.dying = 0; this.cut = null; this.caster.busy = false; this.glim?.remove(); this.glim = null; for (const f of this.foes) f.remove(); this.foes = []; this.fx.clear(); this.title.hide(); silhouette(0); resetLook(); const st = this.stage; st.keyOverride = st.rimOverride = null; st.keyMul = st.rimMul = st.ambMul = st.fillMul = 1; st.rimTint.w = 0; st.shadowRange = 15; this.onLamp = undefined; if (this.hero) { this.hero.things = []; this.hero.reset(); this.hero.dark = 0; this.player = this.hero; this.rig.p = this.hero; this.rig.far = 1; this.rig.lift = 0; this.rig.hint = null; } this.world?.dispose(); (this as any).world = undefined; this.audio.stop(); this.hud.boss(null); this.hud.objective(null); this.hud.prompt(null); this.hud.lock(null); this.lastHp = this.lastLight = -1; }
   /** notice a machine that cannot keep up */
-  pace(real: number) { this.fps += ((1 / Math.max(real, 1e-3)) - this.fps) * 0.03; if (this.fps < 33 && this.data.settings.quality === 'auto') { this.slowFrames++; if (this.slowFrames > 150) { this.slowFrames = 0; const Q = ['ultra', 'high', 'medium', 'low'] as const, i = Q.indexOf(this.stage.q); if (i < 3) { this.stage.setQuality(Q[i + 1]); this.fps = 50; } } } else this.slowFrames = Math.max(0, this.slowFrames - 2); }
+  private pacer = new Pacer((() => { const Q = ['ultra', 'high', 'medium', 'low'] as const, g = this; return { tiers: 4, get tier() { return Q.indexOf(g.stage.q); }, get soft() { return Math.max(0, SOFT.indexOf(g.stage.res as any)); }, set(t: number, s: number) { g.stage.res = SOFT[s]; g.stage.setQuality(Q[t]); } }; })());
+  pace(real: number) { this.pacer.frame(real, this.data.settings.quality === 'auto'); this.fx.pace = this.pacer.rich; }
 }
 const tmp = new THREE.Vector3(); export type { Action };

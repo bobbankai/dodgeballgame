@@ -6,7 +6,7 @@ import { CelMaterial, fogged } from '../render/cel';
 import { G, MAX_LIGHTS } from '../render/globals';
 import { noise, triNoise } from '../render/noise';
 import { horizon } from '../render/sky';
-import { Fn, abs, cameraPosition, dot, exp, float, length, max, mix, normalize, positionWorld, pow, reflect, saturate, screenUV, smoothstep, step, texture, uniform, vec2, vec3, vec4, type N } from '../render/tsl';
+import { Fn, abs, cameraPosition, dot, exp, float, length, max, mix, normalize, positionWorld, pow, reflect, saturate, screenUV, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4, type N } from '../render/tsl';
 import { clamp, fbm2, lerp, noise2, sstep } from '../core/math';
 
 export interface TerrainOpts {
@@ -61,12 +61,14 @@ export { fbm2, noise2, lerp, sstep, clamp };
 // ── still water ──
 const T: any = TSL;
 export interface WaterOpts { y: number; /** outline as a rectangle */ x0: number; z0: number; x1: number; z1: number; /** heights of the bed, so the shore can be thin and clear */ bed?: Field; deep?: string; shallow?: string; /** mirror the scene itself (one more pass at `res` of the picture's size) */ mirror?: boolean; res?: number; ripple?: number; /** how much of a mirror it is when seen from above, 0..1 */ base?: number; edge?: string; seg?: number }
+/** what footsteps, blows and falling stones do to it: a few crests running out from each, bending everything mirrored there */
+const rings = (xz: N, t: N): N => { let s: N = vec2(0); for (let i = 0; i < 10; i++) { const r = G.rings.element(i), a = t.sub(r.z), d = xz.sub(r.xy), q = max(length(d), 0.02), x = q.sub(a.mul(1.15)), w = sin(x.mul(17)).mul(exp(x.mul(x).mul(-7))).mul(exp(a.mul(-1.1))).mul(r.w).div(q.mul(0.8).add(1)).mul(step(0, a)); s = s.add(d.div(q).mul(w)); } return s.mul(0.17); };
 /** black shallow water: a true mirror where the machine can afford it, the sky's colours where it cannot */
 export function water(o: WaterOpts) {
   const m = new THREE.NodeMaterial(); m.name = 'water'; m.lights = false; (m as any).fog = false; m.transparent = true; m.depthWrite = true; m.blending = THREE.CustomBlending; m.blendSrc = m.blendSrcAlpha = THREE.OneFactor; m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; const amp = uniform(o.ripple ?? 1) as N, C = (h: string) => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
   let mir: any = null; if (o.mirror) { mir = T.reflector({ resolutionScale: o.res ?? 0.5, bounces: false, generateMipmaps: false }); mir.target.rotateX(-Math.PI / 2); mir.target.position.set((o.x0 + o.x1) / 2, o.y, (o.z0 + o.z1) / 2); }
   m.fragmentNode = Fn(() => {
-    const P = positionWorld, V = normalize(cameraPosition.sub(P)), t = G.time, d = length(cameraPosition.sub(P)), far = exp(d.mul(-0.030)), a = noise(P.xz.mul(0.070).add(vec2(t.mul(0.010), t.mul(0.006)))), b = noise(P.xz.mul(0.23).add(vec2(t.mul(-0.016), t.mul(0.021)))), sl = vec2(a.r.sub(0.5).add(b.r.sub(0.5).mul(0.6)), a.g.sub(0.5).add(b.g.sub(0.55).mul(0.6))).mul(amp).mul(0.10), n = normalize(vec3(sl.x, 1, sl.y)), R = reflect(V.negate(), n), nv = saturate(dot(n, V)), F = mix(float(o.base ?? 0.22), 1, pow(float(1).sub(nv), 4));
+    const P = positionWorld, V = normalize(cameraPosition.sub(P)), t = G.time, d = length(cameraPosition.sub(P)), far = exp(d.mul(-0.030)), a = noise(P.xz.mul(0.070).add(vec2(t.mul(0.010), t.mul(0.006)))), b = noise(P.xz.mul(0.23).add(vec2(t.mul(-0.016), t.mul(0.021)))), sl = vec2(a.r.sub(0.5).add(b.r.sub(0.5).mul(0.6)), a.g.sub(0.5).add(b.g.sub(0.55).mul(0.6))).mul(amp).mul(0.10).add(rings(P.xz, t)), n = normalize(vec3(sl.x, 1, sl.y)), R = reflect(V.negate(), n), nv = saturate(dot(n, V)), F = mix(float(o.base ?? 0.22), 1, pow(float(1).sub(nv), 4));
     const depth = o.bed ? float(o.y).sub(o.bed.read(P.xz).r) : float(1), cover = smoothstep(0.0, 0.34, depth), sky = horizon(vec3(R.x, max(R.y, 0.02), R.z)); let ref: N = sky; if (mir) { const q = mir.uvNode ?? screenUV, off = sl.mul(vec2(0.55, 1.4)).mul(far.mul(0.7).add(0.3)); mir.uvNode = q.add(off.mul(0.55)); ref = mir.rgb; }
     let c: N = mix(C(o.shallow ?? '#0c1518'), C(o.deep ?? '#030608'), smoothstep(0.1, 0.9, depth)).mul(G.up.mul(1.6).add(0.15)); c = mix(c, ref, F);
     let s: N = vec3(0); for (let i = 0; i < MAX_LIGHTS; i++) { const L4 = G.lp.element(i), l = L4.xyz.sub(P), q = length(l), k = saturate(float(1).sub(q.div(L4.w.mul(1.6)))), h = normalize(l.div(max(q, 0.01)).add(V)); s = s.add(G.lc.element(i).rgb.mul(k.mul(k)).mul(pow(saturate(dot(n, h)), 90).mul(1.6).add(0.012))); } c = c.add(s);

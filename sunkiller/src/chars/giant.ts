@@ -2,6 +2,7 @@
 // world (rags and lanterns that swing, a head that finds you) and the moments the cutscenes ask of it.
 import * as THREE from 'three/webgpu';
 import { CelMaterial, Glow, OutlineMaterial } from '../render/cel';
+import { clearing } from '../render/peek';
 import { G } from '../render/globals';
 import { noise } from '../render/noise';
 import { Fn, cameraPosition, dot, float, mix, normalWorld, normalize, positionWorld, saturate, smoothstep, uniform, vec2, vec3, vec4, type N } from '../render/tsl';
@@ -24,9 +25,9 @@ export class Giant {
     const lit = (u: N, col: N) => { const m = new THREE.NodeMaterial(); m.name = 'giant-glow'; m.lights = false; (m as any).fog = false; m.fragmentNode = Fn(() => { const V = normalize(cameraPosition.sub(positionWorld)), f = saturate(dot(normalize(normalWorld), V)), n = noise(vec2(positionWorld.x.add(positionWorld.z).mul(0.21), positionWorld.y.mul(0.25).sub(G.time.mul(0.12)))).r; const ring = smoothstep(0.30, 0.52, f).mul(float(1).sub(smoothstep(0.74, 0.86, f))), haze = smoothstep(0.0, 0.5, f).mul(0.35); if (o.dots) return vec4(mix(col, vec3(1), smoothstep(0.35, 0.8, f).mul(0.8)).mul(smoothstep(0.05, 0.6, f).mul(3.2)).mul(u).add(0.002), 1); return vec4(mix(col, vec3(1), ring.mul(0.55)).mul(ring.mul(n.mul(1.6).add(2.2)).add(haze.mul(float(1).sub(smoothstep(0.74, 0.86, f))))).mul(u).add(0.002), 1); })(); return m; };
     const ink: any[] = []; this.model.traverse((x: any) => {
       if (!x.isMesh) return; x.frustumCulled = false; x.castShadow = x.receiveShadow = true; this.meshes.push(x); const n: string = x.name;
-      if (n.startsWith(o.eye ?? 'eyes')) { x.material = lit(this.eye, this.eyeCol); x.castShadow = false; } else if (n.startsWith(o.heart ?? 'heart')) { x.material = lit(this.heart, this.heartCol); x.castShadow = false; } else { this.skins.push(x); x.material = new CelMaterial({ kind: 'giant', vc: true, glow: this.glow, detail: 0.35, side: n.startsWith('rag') ? THREE.DoubleSide : THREE.FrontSide, rim: 1.15 }); } if (o.outline && !n.startsWith("rag") && x.geometry.attributes.color) ink.push(x);
+      if (n.startsWith(o.eye ?? 'eyes')) { x.material = lit(this.eye, this.eyeCol); x.castShadow = false; } else if (n.startsWith(o.heart ?? 'heart')) { x.material = lit(this.heart, this.heartCol); x.castShadow = false; } else { this.skins.push(x); x.material = new CelMaterial({ kind: 'giant', vc: true, glow: this.glow, mask: clearing(), detail: 0.35, side: n.startsWith('rag') ? THREE.DoubleSide : THREE.FrontSide, rim: 1.15 }); } if (o.outline && !n.startsWith("rag") && x.geometry.attributes.color) ink.push(x);
     });
-    for (const x of ink) { const m = x.clone(false); m.material = new OutlineMaterial({ glow: this.glow, width: o.outline }); m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.name = x.name + '_ink'; m.bind(x.skeleton, x.bindMatrix); x.parent.add(m); this.ink.push(m); }
+    for (const x of ink) { const m = x.clone(false); m.material = new OutlineMaterial({ glow: this.glow, width: o.outline, mask: clearing() }); m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.name = x.name + '_ink'; m.bind(x.skeleton, x.bindMatrix); x.parent.add(m); this.ink.push(m); }
     this.root.updateMatrixWorld(true); for (const names of this.info.rags ?? []) { const bones = names.map((n: string) => this.bone(n)).filter(Boolean) as THREE.Object3D[]; if (!bones.length) continue; const r: Rag = { bones, len: [], p: [], o: [], dir: [] }; bones.forEach((k, i) => { const nx = bones[i + 1]?.position.clone() ?? r.dir[i - 1].clone().multiplyScalar(r.len[i - 1]); r.len.push(nx.length()); r.dir.push(nx.normalize()); r.p.push(v()); r.o.push(v()); }); this.rags.push(r); }
     if (this.info.hooks) { this.lanterns = new Lanterns(this.info.hooks.map((h: number[]) => new THREE.Vector3(...(h as [number, number, number]))), this.bone('head'), [0.75, 1.35]); }
   }

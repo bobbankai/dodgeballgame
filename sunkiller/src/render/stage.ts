@@ -36,10 +36,11 @@ export class Stage {
     const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.set(Q.shadow, Q.shadow); s.bias = -0.0006; s.normalBias = 0.022; s.radius = 1.6; s.camera.near = 1; s.camera.far = 160; this.scene.add(this.sun, this.sun.target); writeSky(SKYB, SKY0); this.setMood(MOOD0); this.resize();
   }
   resize(w = innerWidth, h = innerHeight) {
-    const Q = QUALITY[this.q]; let k = Math.min(devicePixelRatio || 1, Q.scale); const px = w * h * k * k; if (px > Q.px) k *= Math.sqrt(Q.px / px); this.w = Math.max(16, Math.round(w * k)); this.h = Math.max(16, Math.round(h * k));
+    const Q = QUALITY[this.q]; let k = Math.min(devicePixelRatio || 1, Q.scale); const px = w * h * k * k; if (px > Q.px) k *= Math.sqrt(Q.px / px); k *= this.res; this.w = Math.max(16, Math.round(w * k)); this.h = Math.max(16, Math.round(h * k));
     this.r.setPixelRatio(1); this.r.setSize(this.w, this.h, false); this.post.setSize(this.w, this.h); this.cam.aspect = this.w / this.h; this.cam.updateProjectionMatrix();
   }
-  setQuality(q: Quality) { this.q = q; const Q = QUALITY[q]; if (this.sun.shadow.mapSize.x !== Q.shadow) { this.sun.shadow.mapSize.set(Q.shadow, Q.shadow); this.sun.shadow.map?.setSize(Q.shadow, Q.shadow); } this.resize(); }
+  /** the picture's sharpness on top of the quality chosen, 1 or a little less */ res = 1;
+  setQuality(q: Quality) { this.q = q; const Q = QUALITY[q]; this.post.useWarp = q !== 'low'; if (this.sun.shadow.mapSize.x !== Q.shadow) { this.sun.shadow.mapSize.set(Q.shadow, Q.shadow); this.sun.shadow.map?.setSize(Q.shadow, Q.shadow); } this.resize(); }
 
   setMood(m: Mood, dur = 0) { if (dur <= 0) { this.mood = m; this.from = null; this.mix(m, m, 1); } else { this.from = this.snapshot(); this.mood = m; this.mt = 0; this.md = dur; } }
   private cur: Mood = MOOD0;
