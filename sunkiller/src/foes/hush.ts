@@ -19,7 +19,10 @@ export const turns = new Turns();
 /** a cold light behind a socket */
 export const eyeLight = (col = '#dbe8ff') => { const k = uniform(1) as N, c = uniform(new THREE.Color(col)) as N, m = new THREE.NodeMaterial(); m.name = 'hush-eye'; m.lights = false; (m as any).fog = false; m.fragmentNode = Fn(() => { const f = saturate(dot(normalize(normalWorld), normalize(cameraPosition.sub(positionWorld)))); return vec4(c.mul(smoothstep(0.1, 0.9, f).mul(3.2).add(0.5)).mul(k).add(vec3(0.004)), float(1)); })(); return { m, k, c }; };
 
+/** a body for a new creature: one that is free, or that of its own kind which has been dying the longest. Two at a time are kept, so a wave that follows quickly must be able to ask */
+export function spareBody<B>(g: IGame, kind: Function, pool: B[]): B | undefined { if (!pool.length) { const old = (g as any).foes.find((f: Foe) => f instanceof (kind as any) && !f.alive && !f.gone) as Foe | undefined; old?.remove(); } return pool.pop(); }
 export abstract class Hushborn extends Foe {
+  /** its body has been handed back */ protected out = false;
   st = 'wait'; t = 0; cool = 1 + Math.random() * 1.4; sore = 9; protected kx = 0; protected kz = 0; vx = 0; vz = 0; protected dx = 0; protected dz = 1; /** distance to him, and how far he is off its nose */ d = 9; protected a = 0; protected delay = 0; protected fade = 0; protected hits = 0; seed = Math.random() * 10; abstract glow: Glow; protected burnt = 0;
   protected go(s: string) { this.st = s; this.t = 0; }
   /** a point to spit light from when it is struck, and the eyes that give it away */ abstract eyes(out: THREE.Vector3): THREE.Vector3;

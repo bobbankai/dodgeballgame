@@ -39,8 +39,10 @@ export interface CelOpts {
 export const before = (g: Glow): N => { const v = positionWorld.sub(cameraPosition), d = length(v), dir = v.div(d), one = (E: N) => { const e = E.sub(cameraPosition), t = dot(e, dir), gap = t.sub(d); return smoothstep(0.040, 0.021, length(e.sub(dir.mul(t)))).mul(smoothstep(-0.012, 0.0, gap)).mul(smoothstep(0.12, 0.09, gap)); }; return max(one(g.eyeL), one(g.eyeR)).mul(g.veil); };
 
 const col = (h: string) => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
+/** how much of what stands at P the air has swallowed, 0..1 */
+export const hazed = (P: N, amount: N = float(1)) => { const d = length(P.sub(cameraPosition)), hgt = exp(max(P.y.sub(G.fog.w), 0).mul(G.fog.z).negate()); return float(1).sub(exp(max(d.sub(G.fog.y), 0).mul(G.fog.x).mul(hgt).negate())).mul(G.fogMix).mul(amount); };
 export const fogged = (c: N, P: N, amount: N = float(1)) => {
-  const v = P.sub(cameraPosition), d = length(v), dir = v.div(max(d, 0.001)), hgt = exp(max(P.y.sub(G.fog.w), 0).mul(G.fog.z).negate()), f = float(1).sub(exp(max(d.sub(G.fog.y), 0).mul(G.fog.x).mul(hgt).negate())).mul(G.fogMix).mul(amount);
+  const v = P.sub(cameraPosition), d = length(v), dir = v.div(max(d, 0.001)), f = hazed(P, amount);
   return mix(mix(c, G.mistCol, smoothstep(G.mist.x, G.mist.x.sub(G.mist.y), P.y).mul(G.mist.z).mul(amount)), horizon(dir).mul(G.fogTint), f);
 };
 

@@ -75,7 +75,7 @@ export class Game implements IGame {
     await this.until(() => c.done); this.saves.seen(id); this.cut = null; this.hud.skip(null); this.skipK = 0; silhouette(0); p.locked = lk; p.mover.halt(); look.letterbox.value = 0; look.aperture.value = 0; this.stage.shadowRange = 15; this.rig.take(o.blend ?? 1.1, o.yaw); if (!o.keepHud) this.hud.show(true); this.lastHp = this.lastLight = -1;
   }
   /** kill everything in `make` (waves), then go on */
-  async fight(waves: (() => Foe[])[], gap = 0.8) { for (const w of waves) { const L = w(); for (const f of L) this.add(f); await this.until(() => L.every((f) => !f.alive)); await this.wait(gap); } }
+  async fight(waves: (() => Foe[])[], gap = 0.8) { for (const w of waves) { const L = w(); for (const f of L) this.add(f); await this.until(() => L.every((f) => !f.alive)); await this.wait(gap); /* the last of them has come apart before the next ones rise */ let late = 0; await this.until(() => L.every((f) => f.gone) || ++late > 150); } }
   fade(to: number, sec: number, col = '#000000') { look.fadeCol.value.set(col); const a = look.fade.value as number; let t = 0; const f = (dt: number) => { t += dt; look.fade.value = lerp(a, to, clamp(t / sec)); if (t >= sec) this.always.splice(this.always.indexOf(f), 1); }; this.always.push(f); return this.until(() => t >= sec); }
   /** remember that this happened; false if it already had */
   once(id: string) { if (this.done.has(id)) return false; this.done.add(id); return true; }

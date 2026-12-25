@@ -41,7 +41,7 @@ export class Stage {
     this.r.setPixelRatio(1); this.r.setSize(this.w, this.h, false); this.post.setSize(this.w, this.h); this.cam.aspect = this.w / this.h; this.cam.updateProjectionMatrix();
   }
   /** the picture's sharpness on top of the quality chosen, 1 or a little less */ res = 1;
-  setQuality(q: Quality) { this.q = q; const Q = QUALITY[q]; this.post.useWarp = q !== 'low'; if (this.sun.shadow.mapSize.x !== Q.shadow) { this.sun.shadow.mapSize.set(Q.shadow, Q.shadow); this.sun.shadow.map?.setSize(Q.shadow, Q.shadow); } this.resize(); }
+  setQuality(q: Quality) { this.q = q; const Q = QUALITY[q]; this.post.useWarp = q !== 'low'; this.post.useWet = q !== 'low'; this.post.wetSteps.value = q === 'medium' ? 18 : 26; if (this.sun.shadow.mapSize.x !== Q.shadow) { this.sun.shadow.mapSize.set(Q.shadow, Q.shadow); this.sun.shadow.map?.setSize(Q.shadow, Q.shadow); } this.resize(); }
 
   setMood(m: Mood, dur = 0) { if (dur <= 0) { this.mood = m; this.from = null; this.mix(m, m, 1); } else { this.from = this.snapshot(); this.mood = m; this.mt = 0; this.md = dur; } }
   private cur: Mood = MOOD0;

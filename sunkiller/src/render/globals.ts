@@ -27,6 +27,7 @@ export const G = {
   wind: uniform(new THREE.Vector3(0.6, 0.4, 0.2)) as N,
   /** blasts running over the ground: centre x z, how far the front has got, how hard. Plants, ash and flames answer to them */
   blast: uniformArray(Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, -99, 0)), 'vec4') as N,
+  /** still water in this place: its height, how much of a mirror it is seen from above, how rough */ sea: uniform(new THREE.Vector3(-1e4, 0.3, 1)) as N,
   /** rings running over still water: where they began (x z), when, how strong */
   rings: uniformArray(Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, -99, 0)), 'vec4') as N,
   // the ring in which colour and daylight have come back (The Last Noon, Daybreak): centre, radius

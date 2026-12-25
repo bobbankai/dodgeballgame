@@ -7,7 +7,7 @@ import { loadGlb } from '../core/assets';
 import type { Move } from '../anim/pose';
 import { OutlineMaterial } from '../render/cel';
 import type { Hit, IGame } from '../game/types';
-import { Hushborn, V, eyeLight, turns } from './hush';
+import { Hushborn, spareBody, V, eyeLight, turns } from './hush';
 import { clamp, damp, ease, lerp } from '../core/math';
 
 const HANG = { L: ['c', 0.22, -0.52, 0.10, 'd/i', 'claw', 'bod'], R: ['c', 0.22, -0.52, 0.10, 'd/i', 'claw', 'bod'] } as const;
@@ -53,7 +53,7 @@ export async function stockHusks(n: number) { const need: Promise<void>[] = []; 
 export class Husk extends Hushborn {
   b: Body; act: Actor; glow; private did = false; private v = 0; private poise = 0; private from = V(); private slot = 0;
   constructor(g: IGame, x: number, z: number, o: { delay?: number; hp?: number; yaw?: number } = {}) {
-    super(g); this.name = 'Husk'; this.radius = 0.62; this.height = 3.0; this.hp = this.max = o.hp ?? 8.5; const b = pool.pop(); if (!b) throw new Error('no husk in stock'); this.b = b; this.act = b.a; this.glow = b.a.glow; this.pos.set(x, g.player.pos.y, z); this.ground0(); this.see(); this.yaw = o.yaw ?? Math.atan2(this.dx, this.dz); this.delay = o.delay ?? 0; this.glow.dissolve.value = 0; this.glow.flash.value = 0; b.eye.k.value = 1; this.targetable = false; this.act.anim.clear(); this.act.loco.speed = 0;
+    super(g); this.name = 'Husk'; this.radius = 0.62; this.height = 3.0; this.hp = this.max = o.hp ?? 8.5; const b = spareBody(g, Husk, pool); if (!b) throw new Error('no husk in stock'); this.b = b; this.act = b.a; this.glow = b.a.glow; this.pos.set(x, g.player.pos.y, z); this.ground0(); this.see(); this.yaw = o.yaw ?? Math.atan2(this.dx, this.dz); this.delay = o.delay ?? 0; this.glow.dissolve.value = 0; this.glow.flash.value = 0; b.eye.k.value = 1; this.targetable = false; this.act.anim.clear(); this.act.loco.speed = 0;
   }
   eyes(o: THREE.Vector3) { return this.act.worldPos('head', o, V(0, 0.11, 0.1)); }
   protected skins() { return this.act.skins.filter((m) => m.name === 'body'); } protected spine() { return ['handL', 'lowerArmL', 'upperChest', 'head', 'upperChest', 'hips', 'lowerLegR', 'footR'].map((n) => this.act.worldPos(n, V())); }
@@ -84,5 +84,5 @@ export class Husk extends Hushborn {
     if (this.hp <= 0) { this.act.play(FALL, { fade: 0.08 }); this.end(24); this.g.audio.sfx('husk_die', { pos: this.pos }); return true; }
     if (this.poise > 3.6) this.reel(); else if (this.st === 'walk') this.cool = Math.min(this.cool, 0.8); return true;
   }
-  remove() { if (this.act.root.parent) this.act.remove(); if (!pool.includes(this.b)) pool.push(this.b); turns.end(this); this.gone = true; }
+  remove() { if (this.out) return; this.out = true; if (this.act.root.parent) this.act.remove(); if (!pool.includes(this.b)) pool.push(this.b); turns.end(this); this.gone = true; }
 }

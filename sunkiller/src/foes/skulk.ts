@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { Giant } from '../chars/giant';
 import { loadGlb } from '../core/assets';
 import type { Hit, IGame } from '../game/types';
-import { Hushborn, V, turns } from './hush';
+import { Hushborn, spareBody, V, turns } from './hush';
 import { clamp, damp, wrapPi } from '../core/math';
 
 const K = 0.27, pool: Giant[] = []; export const skulks = pool;
@@ -12,7 +12,7 @@ export async function stockSkulks(n: number) { const need: Promise<void>[] = [];
 export class Skulk extends Hushborn {
   b: Giant; glow; private side = Math.random() < 0.5 ? 1 : -1; private want = 4.6 + Math.random() * 1.8; private swap = 1 + Math.random() * 2; private bank = 0; private pitch = 0; private lx = 0; private lz = 1; private lv = 0; private bit = false; private sp = 0; howler = false;
   constructor(g: IGame, x: number, z: number, o: { delay?: number; hp?: number; yaw?: number; howl?: boolean; up?: boolean } = {}) {
-    super(g); this.name = 'Skulk'; this.radius = 0.5; this.height = 1.35; this.trunk = [[0.62, 0.34], [0, 0.36], [-0.62, 0.34]]; this.hp = this.max = o.hp ?? 3.6; const b = pool.pop(); if (!b) throw new Error('no skulk in stock'); this.b = b; this.glow = b.glow; this.howler = !!o.howl; this.pos.set(x, g.player.pos.y, z); this.ground0(); this.see(); this.yaw = o.yaw ?? Math.atan2(this.dx, this.dz); this.delay = o.delay ?? 0; b.glow.dissolve.value = 0; b.glow.flash.value = 0; b.eye.value = 1.1; b.heart.value = 0.5; b.speed = 1; b.look.w = 1; this.targetable = false; if (o.up) { this.go('prowl'); this.targetable = true; b.play('idle', { fade: 0, speed: 1.5 }); this.place(); b.addTo(g.stage.scene); b.show(true); b.settle(); } else this.go('wait');
+    super(g); this.name = 'Skulk'; this.radius = 0.5; this.height = 1.35; this.trunk = [[0.62, 0.34], [0, 0.36], [-0.62, 0.34]]; this.hp = this.max = o.hp ?? 3.6; const b = spareBody(g, Skulk, pool); if (!b) throw new Error('no skulk in stock'); this.b = b; this.glow = b.glow; this.howler = !!o.howl; this.pos.set(x, g.player.pos.y, z); this.ground0(); this.see(); this.yaw = o.yaw ?? Math.atan2(this.dx, this.dz); this.delay = o.delay ?? 0; b.glow.dissolve.value = 0; b.glow.flash.value = 0; b.eye.value = 1.1; b.heart.value = 0.5; b.speed = 1; b.look.w = 1; this.targetable = false; if (o.up) { this.go('prowl'); this.targetable = true; b.play('idle', { fade: 0, speed: 1.5 }); this.place(); b.addTo(g.stage.scene); b.show(true); b.settle(); } else this.go('wait');
   }
   eyes(o: THREE.Vector3) { return this.b.worldPos('head', o); }
   protected skins() { return this.b.skins; } protected spine() { return ['head', 'neck2', 'chest', 'spine2', 'hips', 'tail'].map((n) => this.b.worldPos(n, V())); }
@@ -51,5 +51,5 @@ export class Skulk extends Hushborn {
     if (this.hp <= 0) { b.play('death', { fade: 0.05, speed: 1.9 }); this.shoved(h, 1.5); this.end(); return true; }
     g.audio.sfx('skulk_yelp', { pos: this.pos, rate: 0.95 + Math.random() * 0.15 }); const big = (h.knock ?? 0) > 1.6 || h.kind !== 'light'; if (h.kind !== 'light' || this.st !== 'leap') { b.play(big ? 'thrown' : 'hurt', { fade: 0.04, speed: big ? 2 : 2.1 }); this.go(big ? 'thrown' : 'hurt'); this.targetable = true; } return true;
   }
-  remove() { if (this.b.root.parent) this.b.remove(); if (!pool.includes(this.b)) pool.push(this.b); turns.end(this); this.gone = true; }
+  remove() { if (this.out) return; this.out = true; if (this.b.root.parent) this.b.remove(); if (!pool.includes(this.b)) pool.push(this.b); turns.end(this); this.gone = true; }
 }
