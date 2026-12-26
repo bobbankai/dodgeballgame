@@ -1,0 +1,9 @@
+// node tools/fx/sheet.mjs <out dir> [names | all]   one strip per effect: six moments, for the eye. The same staging as judge.mjs. PAR browsers, VIEW which side (0..2), Q quality, W H size
+import { createRequire } from 'module'; import fs from 'fs'; import { LIST } from './list.mjs';
+const { chromium } = createRequire(import.meta.url)('/opt/node22/lib/node_modules/playwright'), [out, pick = 'all'] = process.argv.slice(2), Q = pick === 'all' ? Object.keys(LIST) : pick.split(','), t0 = Date.now(), W = +(process.env.W ?? 310), H = +(process.env.H ?? 200); fs.mkdirSync(out, { recursive: true });
+await Promise.all([...Array(+(process.env.PAR ?? 2))].map(async () => {
+  const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--disable-gpu-watchdog'] }), p = await b.newPage({ viewport: { width: 320, height: 200 } }); p.on('pageerror', (e) => console.log('[error]', String(e.stack ?? e).slice(0, 400)));
+  await p.goto(`http://localhost:${process.env.PORT ?? 5199}/dev/fx.html?q=${process.env.Q ?? 'medium'}`, { waitUntil: 'load', timeout: 60000 }); await p.waitForFunction(() => window.__ready || window.__failed, null, { timeout: 60000 });
+  for (let n; (n = Q.shift()); ) { const e = LIST[n], h = e.hit, T = h > 0.05 ? [h * 0.6, h + 0.03, h + 0.09, h + 0.2, h + 0.5, h + 1.2] : [0.03, 0.09, 0.18, 0.35, 0.75, 1.5]; try { const d = await p.evaluate(async ([js, o]) => { await window.__fx(js, o); return window.__last; }, [e.js, { fov: 40, ...e.o, w: W, h: H, times: T, views: [e.o.views[+(process.env.VIEW ?? 0)]] }]); fs.writeFileSync(`${out}/${n}.png`, Buffer.from(d.split(',')[1], 'base64')); } catch (x) { console.log(n, 'FAILED', String(x).slice(0, 400)); } }
+  await b.close();
+})); console.log('sheets in', ((Date.now() - t0) / 1000).toFixed(0) + 's');

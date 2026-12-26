@@ -1,0 +1,43 @@
+// Lightning, the way this world does it. The dark is a solid thing, so when light is forced through it, it cracks: angular, forked,
+// running from one end to the other, white for a blink, then gold, then breaking up into embers. The Hush answers with its own: black
+// at the heart and cold at the edge. Paths are made here a few times a second; the shader draws, shakes and cools them. One draw call.
+import * as THREE from 'three/webgpu';
+import { G } from '../render/globals';
+import { noise } from '../render/noise';
+import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cross, distance, exp, float, max, mix, normalize, positionGeometry, pow, saturate, select, smoothstep, step, varying, vec2, vec3, vec4 } from '../render/tsl';
+import { Rng, clamp } from '../core/math';
+
+type P3 = THREE.Vector3 | (() => THREE.Vector3);
+export interface BoltOpts {
+  a: P3; b: P3; /** width of the core, metres */ w?: number; /** how far it strays, as a part of its length */ jag?: number; /** chance of a fork at each joint */ fork?: number; /** seconds one stroke lasts */ life?: number; /** seconds the tip needs to get across */ grow?: number;
+  /** keep striking for this long */ dur?: number; /** strokes a second while it does */ rate?: number; color?: string; i?: number; /** the Hush: black heart, cold rim */ dark?: boolean; /** halvings: 3 blunt .. 6 fine */ fine?: number; delay?: number; /** every joint, as it is reached */ joint?: (p: THREE.Vector3, delay: number, k: number) => void; /** each stroke */ each?: (a: THREE.Vector3, b: THREE.Vector3) => void;
+}
+const CAP = 1500, ST = 16;
+
+export class Bolts {
+  mesh: THREE.Mesh; private a = new Float32Array(CAP * ST); private ib: any; private head = 0; private used = 0; private dirty = false; private run: { o: BoltOpts; t: number; next: number }[] = []; private rng = new Rng(23); private c = new THREE.Color(); private until = -1;
+  constructor() {
+    for (let i = 0; i < CAP; i++) this.a[i * ST + 8] = -1e4; const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.ib = new THREE.InstancedInterleavedBuffer(this.a, ST); this.ib.setUsage(THREE.DynamicDrawUsage); 'ABCD'.split('').forEach((k, i) => g.setAttribute('b' + k, new THREE.InterleavedBufferAttribute(this.ib, 4, i * 4))); g.instanceCount = 0;
+    const m = new THREE.NodeMaterial(); m.name = 'bolt'; m.transparent = true; m.depthWrite = false; m.lights = false; (m as any).fog = false; m.side = THREE.DoubleSide; m.blending = THREE.CustomBlending; m.blendSrc = m.blendSrcAlpha = THREE.OneFactor; m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+    const [A, B, C_, D] = 'ABCD'.split('').map((k) => attribute('b' + k, 'vec4')), t = G.time.sub(C_.x), u = t.div(C_.y), on = step(0, t).mul(step(u, 1)), q = positionGeometry, sd = D.w;
+    const shake = (p: any) => p.add(noise(vec2(p.x.add(p.y.mul(0.7)).mul(0.55).add(sd), p.z.sub(p.y.mul(0.6)).mul(0.55).add(G.time.mul(1.7)))).rgb.sub(0.5).mul(C_.z.mul(saturate(t.mul(9))))), a = shake(A.xyz), b = shake(B.xyz), ax = normalize(b.sub(a).add(vec3(0, 1e-5, 0))), W = mix(A.w, B.w, q.x).mul(on), P = mix(a, b, q.x).add(ax.mul(q.x.sub(0.5).mul(2)).mul(W)), side = normalize(cross(cameraPosition.sub(P), ax)), px = distance(P, cameraPosition).mul(0.0011), wide = max(W, px.mul(on).mul(step(1e-5, W)));
+    m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(P.add(side.mul(q.y).mul(wide).mul(5)), 1)); const vq = varying(q.xy), vu = varying(u), vC = varying(C_), vD = varying(D), vP = varying(P), vL = varying(distance(a, b)), thin = varying(W.div(max(wide, 1e-6)));
+    m.fragmentNode = Fn(() => {
+      const y = abs(vq.y).mul(5), x = vq.x, n = noise(vec2(vq.x.mul(vL).mul(0.9).add(vD.w.mul(3)), vD.w.mul(5).add(vP.y.mul(0.2)))).b, hold = smoothstep(n.sub(0.12), n.add(0.10), float(1.12).sub(vu.mul(vu).mul(1.25))), core = smoothstep(1.0, 0.62, y).mul(hold), sheath = exp(y.sub(1).max(0).mul(-1.35)).mul(smoothstep(5, 3.2, y)).mul(hold.mul(0.8).add(0.2)), h = pow(saturate(float(1).sub(vu)), 1.5), dark = vC.w; void x;
+      const hot = mix(mix(vec3(0.75, 0.12, 0.015), vD.rgb.mul(1.7), smoothstep(0.10, 0.45, h)), vec3(3.6, 3.3, 2.7), smoothstep(0.55, 0.92, h)), gold = hot.mul(core.mul(1.25)).add(vD.rgb.mul(sheath.mul(h)).mul(0.42)), cold = vD.rgb.mul(sheath.sub(core).max(0)).mul(h.mul(1.5).add(0.15));
+      const al = select(dark.greaterThan(0.5), core.mul(smoothstep(0, 0.25, h)).mul(0.97).add(sheath.mul(h).mul(0.25)), core.mul(h).mul(0.6)); return vec4(mix(gold, cold, step(0.5, dark)).mul(thin), al.mul(thin)); })();
+    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 23; this.mesh.name = 'bolts'; this.mesh.visible = false;
+  }
+  private seg(a: THREE.Vector3, b: THREE.Vector3, wa: number, wb: number, born: number, life: number, o: BoltOpts, seed: number, k: number) { const j = this.head * ST, A = this.a, i = (o.i ?? 1) * k; this.head = (this.head + 1) % CAP; this.used = Math.max(this.used, this.head === 0 ? CAP : this.head); A[j] = a.x; A[j + 1] = a.y; A[j + 2] = a.z; A[j + 3] = wa; A[j + 4] = b.x; A[j + 5] = b.y; A[j + 6] = b.z; A[j + 7] = wb; A[j + 8] = born; A[j + 9] = life; A[j + 10] = 0.10; A[j + 11] = o.dark ? 1 : 0; A[j + 12] = this.c.r * i; A[j + 13] = this.c.g * i; A[j + 14] = this.c.b * i; A[j + 15] = seed; this.until = Math.max(this.until, born + life); this.dirty = true; }
+  /** a broken line from a to b: halve it, push the middle aside, again */
+  private path(a: THREE.Vector3, b: THREE.Vector3, jag: number, fine: number) { let L = [a.clone(), b.clone()]; const R = this.rng, d = new THREE.Vector3(), s = new THREE.Vector3(); for (let k = 0; k < fine; k++) { const M: THREE.Vector3[] = [L[0]]; for (let i = 1; i < L.length; i++) { const p = L[i - 1], q = L[i], l = d.copy(q).sub(p).length(); R.sphere(s); s.addScaledVector(d, -s.dot(d) / Math.max(1e-6, l * l)).normalize(); M.push(new THREE.Vector3().lerpVectors(p, q, R.range(0.36, 0.64)).addScaledVector(s, l * jag * R.range(0.45, 1) * (k ? 1 : 1.15)), q); } L = M; } return L; }
+  private stroke(o: BoltOpts, a: THREE.Vector3, b: THREE.Vector3, w: number, born: number, grow: number, life: number, depth: number, k: number) {
+    const R = this.rng, fine = Math.max(1, (o.fine ?? 5) - depth), L = this.path(a, b, o.jag ?? 0.16, fine), n = L.length - 1, seed = R.next() * 10; let done = 0, all = 0; for (let i = 0; i < n; i++) all += L[i].distanceTo(L[i + 1]); const len = a.distanceTo(b), d = new THREE.Vector3(), f = new THREE.Vector3();
+    for (let i = 0; i < n; i++) { const u = done / all, t = born + grow * u, l = L[i].distanceTo(L[i + 1]), wa = w * (1 - 0.62 * u) * (depth ? 1 - u * 0.75 : 1), v = (done + l) / all, wb = w * (1 - 0.62 * v) * (depth ? Math.max(0.04, 1 - v) : 1); this.seg(L[i], L[i + 1], wa, wb, t, life * (1 - 0.25 * depth), o, seed, k); done += l;
+      if (i > 0) o.joint?.(L[i], t - G.time.value, k); if (i > 0 && depth < 2 && R.next() < (o.fork ?? 0.3) * (depth ? 0.5 : 1)) { d.copy(L[i + 1]).sub(L[i]).normalize(); R.sphere(f); f.addScaledVector(d, -f.dot(d)).normalize(); const an = R.range(0.42, 1.05); f.multiplyScalar(Math.sin(an)).addScaledVector(d, Math.cos(an)); this.stroke(o, L[i], f.multiplyScalar(len * (1 - u * 0.6) * R.range(0.16, 0.42)).add(L[i]), wa * 0.6, t, grow * 0.7, life * 0.85, depth + 1, k * 0.85); } }
+  }
+  private hit(o: BoltOpts, k = 1) { const at = (p: P3) => (typeof p === 'function' ? p() : p).clone(), a = at(o.a), b = at(o.b); this.c.set(o.color ?? (o.dark ? '#7d74d6' : '#ffa62e')); o.each?.(a, b); this.stroke(o, a, b, o.w ?? 0.022, G.time.value, o.grow ?? 0.045, o.life ?? 0.26, 0, k); }
+  add(o: BoltOpts) { this.run.push({ o, t: -(o.delay ?? 0), next: 0 }); if (!o.delay) this.update(0); }
+  update(dt: number) { const L = this.run; this.run = []; for (const r of L) { r.t += dt; if (r.t < 0) { this.run.push(r); continue; } const D = r.o.dur ?? 0; if (r.t >= r.next) { this.hit(r.o, D ? 0.65 + 0.35 * Math.sin(Math.PI * clamp(r.t / D)) : 1); r.next = r.t + (1 / (r.o.rate ?? 14)) * this.rng.range(0.7, 1.35); } if (r.t < D) this.run.push(r); } this.mesh.visible = this.until > G.time.value; if (this.dirty) { this.dirty = false; (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.used; this.ib.needsUpdate = true; } }
+  clear() { this.run = []; for (let i = 0; i < this.used; i++) this.a[i * ST + 8] = -1e4; this.dirty = true; this.head = 0; this.until = -1; this.mesh.visible = false; this.rng = new Rng(23); }
+}
