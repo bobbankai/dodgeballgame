@@ -95,6 +95,7 @@ class CelModel extends THREE.LightingModel {
       const w = isChar ? smoothstep(-0.06, 0.16, n2).mul(0.72).add(smoothstep(-0.5, 1, n2).mul(0.36)) : smoothstep(-0.12, 0.6, n2); pl = pl.add(C4.rgb.mul(att.mul(w)).mul(vec3(1).add(vec3(0.5, 0.06, -0.04).mul(skin).mul(smoothstep(0.35, 0.0, abs(n2)))))); specCol = specCol.add(C4.rgb.mul(att).mul(pow(saturate(dot(R, ld)), 22)));
     }
     if (isChar && kind !== 'giant') { const m = max(max(pl.r, max(pl.g, pl.b)), 0.0001), K = 0.62, R0 = 0.62; pl = pl.mul(select(m.greaterThan(K), float(K).add(float(1).sub(exp(m.sub(K).div(-R0))).mul(R0)).div(m), float(1))); } // a lamp held to a face lights it, it does not bleach it
+    if (kind === 'hair') { const m = max(max(specCol.r, max(specCol.g, specCol.b)), 0.0001), K = 0.35, R0 = 0.35; specCol = specCol.mul(select(m.greaterThan(K), float(K).add(float(1).sub(exp(m.sub(K).div(-R0))).mul(R0)).div(m), float(1))); } // dark hair shines in a strong light, it does not turn pale
     light = light.add(pl);
     // feet on the ground
     if (!isChar) { let bl: N = float(1); for (let i = 0; i < MAX_BLOBS; i++) { const b = G.blobs.element(i), dx = P.sub(b.xyz), dd = length(vec3(dx.x, dx.y.mul(1.6), dx.z)).div(b.w); bl = bl.mul(float(1).sub(smoothstep(1, 0.1, dd).mul(0.62))); } light = light.mul(bl); }
@@ -134,8 +135,8 @@ class CelModel extends THREE.LightingModel {
         }
       }
       if (o.inner) { // a hand on the sun: it runs in under the skin and through the clothes, a bright front with a glow behind it
-        const q = attribute('position', 'vec3') as N, nq = attribute('normal', 'vec3') as N, w = g.pour.w, on = step(0.001, w).mul(g.pourK), d = distance(q, g.pour.xyz).add(triNoise(q, nq, 4.6).r.sub(0.5).mul(0.14)), see = kind === 'face' ? step(0.5, uv().x).mul(step(uv().y, 0.5)).oneMinus() : kind === 'hair' ? float(0.20) : mix(float(0.34), float(1), skin);
-        const inn = smoothstep(w, w.sub(0.17), d).mul(on).mul(see), fr = exp(d.sub(w).div(0.032).pow(2).negate()).mul(on), vein = smoothstep(0.60, 0.76, triNoise(q, nq, 6.5).b); c = mix(c, base.mul(g.pourCol).mul(2.0).add(g.pourCol.mul(0.20)), inn.mul(0.62)); c = c.add(g.pourCol.mul(vein).mul(inn).mul(pulse)).add(mix(g.pourCol, g.hot, 0.55).mul(fr).mul(see.mul(1.7).add(0.25)));
+        const q = attribute('position', 'vec3') as N, nq = attribute('normal', 'vec3') as N, w = g.pour.w, on = step(0.001, w).mul(g.pourK), d = distance(q, g.pour.xyz).add(triNoise(q, nq, 4.6).r.sub(0.5).mul(0.14)), see = kind === 'face' ? step(0.5, uv().x).mul(step(uv().y, 0.5)).oneMinus() : kind === 'hair' ? float(0.02) : mix(float(0.12), float(1), skin);
+        const inn = smoothstep(w, w.sub(0.17), d).mul(on).mul(see), fr = exp(d.sub(w).div(0.032).pow(2).negate()).mul(on), vein = smoothstep(0.60, 0.76, triNoise(q, nq, 6.5).b); c = mix(c, base.mul(g.pourCol).mul(2.0).add(g.pourCol.mul(0.20)), inn.mul(0.62)); c = c.add(g.pourCol.mul(vein).mul(inn).mul(pulse).mul(skin.mul(0.75).add(0.25))).add(mix(g.pourCol, g.hot, 0.55).mul(fr).mul(see.mul(1.7).add(kind === 'hair' ? 0 : 0.06)));
       }
       if (g.scars) c = g.scars.draw(c, base, P);
       { // it burns white round the wound, and from there the light runs along every edge of the body

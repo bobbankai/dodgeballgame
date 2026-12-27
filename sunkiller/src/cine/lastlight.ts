@@ -175,7 +175,7 @@ export const WAVE: Move = { alive: 0.8, drag: 0.07, step: false, keys: [
 
 /** how she holds the lance: beside her, or across the way */
 const UPRIGHT = { x: -0.27, y: 0.985, z: 0.16, dir: [-0.03, 1, 0.04] as [number, number, number], slide: -0.14 }, ACROSS = { x: -0.45, y: 0.95, z: 0.30, dir: [-0.80, 0.60, 0.02] as [number, number, number], slide: -0.20 };
-const staff = (who: Extra, k: number) => { const m = (a: number, b: number) => lerp(a, b, k), A = UPRIGHT, B = ACROSS, q = k * (Math.PI / 2 - Math.atan2(B.dir[1], -B.dir[0])), s = Math.sin(q), up = Math.cos(q); carry(who, { x: m(A.x, B.x), y: m(A.y, B.y) + 0.05 * Math.sin(Math.PI * k), z: m(A.z, B.z), dir: [m(A.dir[0], 0) - s, up, 0.03], slide: m(A.slide, B.slide) }); };
+export const staff = (who: Extra, k: number) => { const m = (a: number, b: number) => lerp(a, b, k), A = UPRIGHT, B = ACROSS, q = k * (Math.PI / 2 - Math.atan2(B.dir[1], -B.dir[0])), s = Math.sin(q), up = Math.cos(q); carry(who, { x: m(A.x, B.x), y: m(A.y, B.y) + 0.05 * Math.sin(Math.PI * k), z: m(A.z, B.z), dir: [m(A.dir[0], 0) - s, up, 0.03], slide: m(A.slide, B.slide) }); };
 /** where the guard stands, and how */
 export function post(g: Game, K: Kids) { const { guard } = K, w = (g.world as Sunstair).spots.guard; guard.show(true); guard.at(w.p.x, w.p.y, w.p.z, w.yaw); guard.hands = {}; guard.anim.clear(); guard.play(POST, { fade: 0, at: 3.2, speed: 0 }); staff(guard, 0); guard.settle(); }
 
