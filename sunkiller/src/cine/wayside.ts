@@ -67,9 +67,10 @@ export function bell(g: Game, W: Sunstair, K: Kids) {
   // and the whole sky answers
   c.shot(1.40, { p: [[0.70, 0.26, 2.42], [0.78, 0.22, 2.50]], l: [[0.04, 1.75, 0.2], [0.05, 2.5, 0.2], [0.15, 4.4, 0.2], [0.10, 5.2, 0.2]], fov: [60, 68], hand: 0.2, sh: 7, e: 'io' });
   c.sfx(1.52, 'bell', { v: 1 }).kick(1.52, 0.35, 0.8).at(1.56, () => { W.pigeons.burst(); g.fx.warp({ kind: 'ring', p: top(), r: [0.4, 9], life: 1.1, k: 0.7 }); g.fx.burst({ n: 26, p: top().add(V(0, 0.7, 0)), box: V(1.2, 0.2, 0.3), dir: V(0, 1, 0), cone: 1.3, speed: [0.3, 1.6], life: [2.4, 5], size: [0.03, 0.06], color: ['#fff6ea', '#e9d9c4'], add: 0, alpha: 1, bright: 1, grav: 0.28, drag: 1.8, swirl: 0.7, spr: 'feather', spin: [1, 4] }); }).sfx(1.58, 'wings', { v: 1 }).sfx(1.75, 'wings', { v: 0.7, rate: 0.85 }).at(2.9, () => { W.bell.ring(0.25); }).sfx(3.45, 'bell', { v: 0.45, rate: 1.0 });
-  // she laughs, for the first time in eleven days
-  c.shot(4.15, { p: [[-0.62, 1.12, 1.00], [-0.54, 1.16, 0.84]], l: [[-0.06, 1.15, 0.03], [-0.06, 1.18, 0.03]], fov: [34, 31], hand: 0.22, ap: 0.09, range: 0.26, sh: 3, e: 'io', focus: her, key: [22, 20], keyMul: 0.85, near: 0.04 });
+  // she laughs, for the first time in eleven days. (They have stepped past the rope: it swings behind them now)
+  const Z = 1.15; c.at(4.05, () => { stand(c, g, boy, 0, Z, 0); boy.settle(); ride.mount(); });
+  c.shot(4.15, { p: [[-0.62, 1.12, Z + 1.00], [-0.54, 1.16, Z + 0.84]], l: [[-0.06, 1.15, Z + 0.03], [-0.06, 1.18, Z + 0.03]], fov: [34, 31], hand: 0.22, ap: 0.09, range: 0.26, sh: 3, e: 'io', focus: her, key: [62, 18], keyMul: 0.6, near: 0.04 });
   c.feel(3.9, girl, 'laugh', 1, 0.2).feel(4.3, boy, 'joy', 0.7, 0.4).feel(5.9, girl, 'smile', 0.8, 0.4).line(6.0, 'p47', girl).feel(6.9, boy, 'resolve', 0.5, 0.25).line(7.15, 'p48', boy).feel(8.6, girl, 'joy', 0.7, 0.4).feel(9.0, boy, 'smile', 0.6, 0.5); mist(c, 5.2, boy, 0.8); mist(c, 6.75, boy, 0.6);
-  track(c, 2.6, 5.7, girl, () => c.w(-0.9, 2.5, 3.2), 1, 0.12, 5); track(c, 2.6, 6.9, boy, () => c.w(-0.7, 2.2, 3.2), 0.8, 0.1, 5); track(c, 5.7, T, girl, () => faceOf(boy).add(c.o(0.1, 0, 0.35)), 0.8, 0, 6); track(c, 6.9, T, boy, () => c.w(0.9, 1.25, 2.2), 0.7, 0.05, 6);
+  track(c, 2.6, 5.7, girl, () => c.w(-0.9, 2.5, 3.2 + (c.t > 4.05 ? Z : 0)), 1, 0.12, 5); track(c, 2.6, 6.9, boy, () => c.w(-0.7, 2.2, 3.2 + (c.t > 4.05 ? Z : 0)), 0.8, 0.1, 5); track(c, 5.7, T, girl, () => c.w(-0.12, 1.12, Z + 0.95), 0.8, 0, 6); track(c, 6.9, T, boy, () => c.w(0.9, 1.25, 2.2 + Z), 0.7, 0.05, 6);
   c.at(T, () => {}); c.end = () => { done(g, K); }; return c;
 }

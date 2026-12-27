@@ -22,7 +22,7 @@ export function beaten(g: Game, W: Above, m: Giant, C: THREE.Vector3) {
   /** the first cut, the second, the hooves, the eye, where he loses hold of it, the antlers, the pillar, the ground */
   const K1 = 1.85, K2 = 2.38, H = 3.68, K3 = 6.62, R = K3 + 0.44, K = R + 1.56, P = K + 0.40, A1 = K + 1.0, /** when the quiet begins */ O = A1 + 1.37 - 3.3, YAW = -32;
   c.at(0, () => {
-    g.stage.setMood(dusk(W)); col.mend(); m.at(c.w(0, 0, 10.4).x, W.ground(c.w(0, 0, 10.4).x, c.w(0, 0, 10.4).z), c.w(0, 0, 10.4).z, 180); m.heal(); m.look.at = null; m.speed = 1; m.play('roar', { fade: 0, at: 1.30 }); m.eye.value = 2.4; m.heart.value = 0.7; m.glow.haze.value = 0.3; m.settle(); a.look.at = null; a.feel('rage', 0.75, 0); a.glow.power.value = 0.7; a.glow.heat.value = 1.2; s.into(0.25, -11.4, 0, 8.6);
+    g.stage.setMood(dusk(W)); for (const q of W.columns) q.mend(); m.at(c.w(0, 0, 10.4).x, W.ground(c.w(0, 0, 10.4).x, c.w(0, 0, 10.4).z), c.w(0, 0, 10.4).z, 180); m.heal(); m.look.at = null; m.speed = 1; m.play('roar', { fade: 0, at: 1.30 }); m.eye.value = 2.4; m.heart.value = 0.7; m.glow.haze.value = 0.3; m.settle(); a.look.at = null; a.feel('rage', 0.75, 0); a.glow.power.value = 0.7; a.glow.heat.value = 1.2; s.into(0.25, -11.4, 0, 8.6);
     m.onStep = (f, q) => { q.y = W.ground(q.x, q.z); g.fx.dust({ p: q, r: 1.6, n: 10, size: 0.5, life: 1.5, dark: '#0a0a10', light: '#434754' }); void f; if (!loud) return; const k = loud * Math.min(1, 10 / Math.max(1, q.distanceTo(a.pos))); g.audio.sfx('mourner_step', { v: 0.5 + 0.5 * k, pos: q }); c.jolt(0.25 + 0.85 * k, 0.55); hop(0.4 + k); };
     if (gl) { gl.fear = 1; gl.k = 0; } for (const l of W.lamps) if (l.id.startsWith('ring') && l.lit) l.light(false, true);
   });
