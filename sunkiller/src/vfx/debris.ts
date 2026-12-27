@@ -67,6 +67,8 @@ export class Rubble {
       const k = (1 - gone * gone) * /* nothing may fill the lens */ (lens.p ? clamp((s.p.distanceTo(lens.p) - s.r * 3 - 0.5) / 1.8) : 1); a.copy(s.s).multiplyScalar(k); m4.compose(s.p, s.q, a); m4.elements[13] -= gone * s.s.y * 0.7; this.mesh.setMatrixAt(i, m4); H[i * 2] = s.heat * Math.exp(-s.t * 1.5); H[i * 2 + 1] = (i * 0.618) % 1; });
     this.mesh.instanceMatrix.needsUpdate = true; this.heat.needsUpdate = true; if (!live) this.mesh.visible = false;
   }
+  /** under a cut: no stone lies between these two places any more, `r` to either side */
+  part(a: THREE.Vector3, b: THREE.Vector3, r: number) { const dx = b.x - a.x, dz = b.z - a.z, L = Math.max(1e-6, dx * dx + dz * dz); this.S.forEach((s, i) => { if (!s.on) return; const u = clamp(((s.p.x - a.x) * dx + (s.p.z - a.z) * dz) / L); if (Math.hypot(s.p.x - a.x - dx * u, s.p.z - a.z - dz * u) > r + s.r) return; s.on = false; this.m4.makeScale(0, 0, 0); this.m4.setPosition(0, -900, 0); this.mesh.setMatrixAt(i, this.m4); }); this.mesh.instanceMatrix.needsUpdate = true; }
   clear() { for (const s of this.S) s.on = false; this.zero(); this.mesh.visible = false; this.rng = new Rng(41); this.head = 0; }
 }
 void exp; void max; void vec2; void G;

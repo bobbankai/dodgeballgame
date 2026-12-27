@@ -59,4 +59,4 @@ export const thud = (q: number, d: number, f: number, n: number): [number, numbe
   return [(Math.cos(an) * x - Math.sin(an) * y) * s, Math.sin(an) * x + Math.cos(an) * y, Math.sin(w * 0.8 * q + 0.25) * a * end * s * 0.7];
 };
 /** the ground going on shaking under him, about -1..1: a rumble that can be followed by eye */
-export const rumble = (t: number, n: number) => noise1(t * 5.2, n) * 0.8 + noise1(t * 9.5, n + 7) * 0.3;
+export const rumble = (t: number, n: number) => noise1(t * 4.4, n) * 0.85 + noise1(t * 7.4, n + 7) * 0.22;

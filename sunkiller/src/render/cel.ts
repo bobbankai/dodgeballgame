@@ -18,13 +18,18 @@ export const SCARS = 8;
 const row = () => uniformArray(Array.from({ length: SCARS }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4') as N;
 export class Scars {
   /** its middle, and half its length */ c = row(); /** which way it runs, and how hard it burns: 1 just made, 0 cold, above 1 about to burst */ d = row(); /** square to it, along the skin, and how much of it is there yet, 0..1 */ n = row(); /** out of the body, and how deep it may reach */ o = row(); count = uniform(0, 'int') as N;
+  /** cuts that went through all of it at once, in the world's space: flat ones, all through one place. xyz square to the cut, w how hard it burns */ r = row(); rays = uniform(0, 'int') as N; hub = uniform(new THREE.Vector3()) as N;
   /** the torn edges are burnt black, the inside is what was let in */
-  draw(c: N, base: N): N {
+  draw(c: N, base: N, P: N): N {
     const q = attribute('position', 'vec3') as N, out = c.toVar(); (Loop as any)(this.count, ({ i }: any) => {
       const C = this.c.element(i), D = this.d.element(i), K = this.n.element(i), O = this.o.element(i), r = q.sub(C.xyz), a = dot(r, D.xyz).div(C.w), j = noise(vec2(a.mul(0.42).add(float(i).mul(0.31)), 0.37)), fine = noise(vec2(a.mul(1.9).add(float(i).mul(0.17)), 0.71)).a.sub(0.5);
       const x = abs(dot(r, K.xyz).add(j.r.sub(0.5).mul(C.w).mul(0.16)).add(fine.mul(C.w).mul(0.035))), e = pow(saturate(float(1).sub(a.mul(a))), 0.75), w = e.mul(C.w).mul(0.052), h = D.w, on = step(abs(dot(r, O.xyz)), O.w).mul(smoothstep(K.w.mul(2.06).sub(1), K.w.mul(2.06).sub(1.10), a)).mul(step(0.001, e)).toVar();
       const f = h.mul(smoothstep(1.0, 0.12, x.div(max(w, 1e-4))).mul(0.85).add(0.42)), col = mix(mix(vec3(0.50, 0.055, 0.010), vec3(2.5, 0.92, 0.17), smoothstep(0.10, 0.42, f)), vec3(4.8, 3.8, 2.3), smoothstep(0.55, 1.0, f));
       out.assign(mix(out, out.mul(0.16), smoothstep(w.mul(3.0), w.mul(1.15), x).mul(on).mul(0.85))); out.assign(mix(out, col.mul(max(h, 0.25).add(0.35)), smoothstep(w.mul(1.05), w.mul(0.62), x).mul(on))); out.addAssign(base.mul(0.75).add(0.06).mul(vec3(1.9, 0.82, 0.24)).mul(exp(x.div(C.w).mul(-5.5))).mul(e).mul(h).mul(on).mul(1.15));
+    });
+    (Loop as any)(this.rays, ({ i }: any) => {
+      const R = this.r.element(i), j = noise(vec2(P.x.add(P.z).mul(0.23).add(float(i).mul(0.37)), P.y.mul(0.19).add(float(i).mul(0.11)))), x = abs(dot(P.sub(this.hub), R.xyz).add(j.r.sub(0.5).mul(0.26))), h = R.w, w = h.mul(0.06).add(0.045), on = step(0.001, h), f = h.mul(smoothstep(1.0, 0.12, x.div(w)).mul(0.85).add(0.42)), col = mix(mix(vec3(0.50, 0.055, 0.010), vec3(2.5, 0.92, 0.17), smoothstep(0.10, 0.42, f)), vec3(4.8, 3.8, 2.3), smoothstep(0.55, 1.0, f));
+      out.assign(mix(out, out.mul(0.16), smoothstep(w.mul(3.0), w.mul(1.15), x).mul(on).mul(0.85))); out.assign(mix(out, col.mul(max(h, 0.25).add(0.35)), smoothstep(w.mul(1.05), w.mul(0.62), x).mul(on))); out.addAssign(base.mul(0.75).add(0.06).mul(vec3(1.9, 0.82, 0.24)).mul(exp(x.mul(-2.0))).mul(h).mul(on).mul(1.0));
     }); return out;
   }
 }
@@ -132,7 +137,7 @@ class CelModel extends THREE.LightingModel {
         const q = attribute('position', 'vec3') as N, nq = attribute('normal', 'vec3') as N, w = g.pour.w, on = step(0.001, w).mul(g.pourK), d = distance(q, g.pour.xyz).add(triNoise(q, nq, 4.6).r.sub(0.5).mul(0.14)), see = kind === 'face' ? step(0.5, uv().x).mul(step(uv().y, 0.5)).oneMinus() : kind === 'hair' ? float(0.20) : mix(float(0.34), float(1), skin);
         const inn = smoothstep(w, w.sub(0.17), d).mul(on).mul(see), fr = exp(d.sub(w).div(0.032).pow(2).negate()).mul(on), vein = smoothstep(0.60, 0.76, triNoise(q, nq, 6.5).b); c = mix(c, base.mul(g.pourCol).mul(2.0).add(g.pourCol.mul(0.20)), inn.mul(0.62)); c = c.add(g.pourCol.mul(vein).mul(inn).mul(pulse)).add(mix(g.pourCol, g.hot, 0.55).mul(fr).mul(see.mul(1.7).add(0.25)));
       }
-      if (g.scars) c = g.scars.draw(c, base);
+      if (g.scars) c = g.scars.draw(c, base, P);
       { // it burns white round the wound, and from there the light runs along every edge of the body
         const fk = saturate(g.flash), near = select(g.at.w.greaterThan(0.01), exp(distance(P, g.at.xyz).div(max(g.at.w, 0.01)).pow(2).negate()), float(1)), ed = pow(float(1).sub(saturate(dot(Nw, V))), 2.2), lines = triNoise(P, Nw, 0.9).b; const eat = triNoise(P, Nw, 2.6).r.sub(0.5), sh = near.mul(fk).mul(1.25).add(eat.mul(0.55)).toVar(); /* a drawn burn, not a glow: two flat steps with a torn edge that shrink back to where it went in */ c = mix(c, vec3(1.9, 0.62, 0.12), smoothstep(0.33, 0.38, sh).mul(smoothstep(0, 0.04, fk)).mul(0.85)); c = mix(c, g.flashCol.mul(1.25), smoothstep(0.42, 0.48, sh).mul(0.95)); c = mix(c, vec3(3.0, 2.75, 2.2), smoothstep(0.74, 0.82, sh)); c = c.add(g.flashCol.mul(fk).mul(near.oneMinus()).mul(ed.mul(1.5).add(smoothstep(0.62, 0.70, lines).mul(0.20)))); }
       const fr = pow(float(1).sub(saturate(dot(Nw, V))), 1.6), sw = noise(P.xy.mul(0.55).add(vec2(0, G.time.mul(-0.10)))).r.mul(0.5).add(0.75);

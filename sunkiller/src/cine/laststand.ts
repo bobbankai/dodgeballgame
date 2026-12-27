@@ -7,7 +7,7 @@ import type { Giant } from '../chars/giant';
 import { look } from '../render/post';
 import { V, blow, calm, faceOf, mist, open, stand } from './kit';
 import { DEAD, RISE, THROWN, dusk } from './above';
-import { DIVE, HANG, SKID, SPIKE, Stunt, TOSSED, TRAIL, clock, crash, cutIn, edge, haste, scrape } from './fight';
+import { DIVE, HANG, SKID, SPIKE, Stunt, TOSSED, TRAIL, clock, crash, cutIn, drag, edge, haste, scrape } from './fight';
 import { gale, roar } from '../vfx/acts';
 import { clamp, lerp, rad, sstep } from '../core/math';
 
@@ -30,7 +30,7 @@ export function beaten(g: Game, W: Above, m: Giant, C: THREE.Vector3) {
   edge(c, g, 0, R, { len: 0.96, power: 1.1, i: 1.7, r: 6, life: 0.22, trail: [[1.56, 2.02], [2.12, 2.62], [K3 - 0.075, K3 + 0.03]] }); const free = (t: number) => c.at(t, () => a.anim.stopOver(0.05));
 
   // ── 1. it roars, and he goes past us at a dead run, the blade tearing the ground behind him ──
-  s.run(0.001, 1.42, [[0.10, -6], [-0.9, 0.9]], { v0: 8.6, push: 0.06 }); c.play(0.002, a, TRAIL, { layer: 'over', mask: 'armR', fade: 0.02, loop: true }); scrape(c, g, 0, 1.42);
+  s.run(0.001, 1.42, [[0.10, -6], [-0.9, 0.9]], { v0: 8.6, push: 0.06 }); c.play(0.002, a, TRAIL, { layer: 'over', mask: 'armR', fade: 0.02, loop: true }); drag(c, g, a, 0, 1.41); scrape(c, g, 0, 1.42);
   c.shot(0, { p: [[-1.05, 0.30, -9.7], [-0.75, 0.42, -8.9]], l: () => c.w(0, 3.1, 7).lerp(chest().lerp(head(), 0.15), 0.9 * sstep(0.10, 0.40, c.t)), fov: [60, 54], op: 2.6, firm: 0.55, hand: 0.5, shake: 0.10, sh: 16, sc: [0, 3, 0], ap: 0.012, range: 9, focus: chest, rimMul: 2.0, keyMul: 1.1, roll: [-4, 2] });
   c.sfx(0.03, 'mourner_roar', { v: 0.8 }).at(0.06, () => { roar(g.fx, head, m.pos.clone(), 22, 0.9, c.d(0, 0, -1), 0.4); gale(g.fx, c.w(0, 0, -6), c.d(0, 0, -1), 1.0, 0); }).sfx(0.0, 'slide', { v: 0.7 }).kick(0.10, 1.6, 1.0, 14); for (const t of [0.12, 0.40, 0.68, 0.96, 1.22]) c.sfx(t, 'step_ash', { v: 0.9, rate: 1.15 });
   // ── 2. his face ──
@@ -52,7 +52,7 @@ export function beaten(g: Game, W: Above, m: Giant, C: THREE.Vector3) {
   c.shot(3.90, { p: [[-15.6, 0.42, -7.9], [-15.9, 0.40, -8.3]], l: [[-6.2, 3.3, 0.6], [-7.6, 2.7, -0.6]], fov: [46, 50], op: 1.6, hand: 0.4, sh: 20, sc: [-4, 3, 2], ap: 0.012, range: 7, focus: chest, rimMul: 2.2, keyMul: 1.2, roll: [3, -3], e: 'io' }); c.tween(H + 0.10, H + 0.62, (_, k) => { blow(a, c.d(-0.62, 0.25, -0.75), 17 * (1 - k) * Math.min(1, k * 8), 0.7 * (1 - k)); }, 'linear').at(H + 0.63, () => blow(a, V(0, 1, 0), 0, 0));
   // ── 7. it lowers its head to sweep him away, and one antler comes to rest on the ground like a fallen tree ──
   c.at(4.05, () => { m.play('sweep', { at: 0.30, fade: 0.42 }); }); clock(c, m, [4.05, 0.30], [4.66, 0.92], [5.2, 1.04], [6.2, 1.30], [K3 + 0.10, 1.36]); c.sfx(4.35, 'whoosh_big', { v: 0.7, rate: 0.7 }); crash(c, g, 4.64, () => gy(-11.4, -1.0), 1.9, { shake: 0.55, hold: 0.0, stones: 8, v: 0.6, wave: [1, 5], life: 0.4 });
-  c.at(4.30, () => { a.anim.clear(); s.into(-14.9, -7.1, 31.2, 9.0, 0.6); }); s.run(4.301, 4.76, [[-12.72, -3.45]], { v0: 9.0, push: 0.05 }); c.play(4.302, a, TRAIL, { layer: 'over', mask: 'armR', fade: 0.02, loop: true }); free(4.74); scrape(c, g, 4.31, 4.74);
+  c.at(4.30, () => { a.anim.clear(); s.into(-14.9, -7.1, 31.2, 9.0, 0.6); }); s.run(4.301, 4.76, [[-12.72, -3.45]], { v0: 9.0, push: 0.05 }); c.play(4.302, a, TRAIL, { layer: 'over', mask: 'armR', fade: 0.02, loop: true }); free(4.74); drag(c, g, a, 4.30, 4.80, { inn: 0.01 }); scrape(c, g, 4.31, 4.74);
   c.shot(4.30, { p: [[-16.5, 0.34, -9.4], [-14.2, 0.26, -5.5]], l: [() => c.w(-11.8, 2.4, -0.5), () => chest().lerp(head(), 0.30)], fov: [57, 63], op: 2.8, hand: 0.5, shake: 0.06, sh: 16, sc: [-11, 3, -1], ap: 0.01, range: 8, focus: chest, rimMul: 2.2, keyMul: 1.2, roll: [-3, 3] }); for (const t of [4.33, 4.58]) c.sfx(t, 'step_ash', { v: 0.9, rate: 1.2 });
   // ── 8. he does not go round it ──
   s.fly(4.76, 5.17, () => crown(0), { clip: 'LeapB', at: 1.42, speed: 1.25, up: 0.95, fade: 0.10 }); c.sfx(4.76, 'dodge', { v: 0.7 }).sfx(5.17, 'step_wood', { v: 1, rate: 0.8 }).feel(4.8, a, 'rage', 1, 0.1);
@@ -105,7 +105,7 @@ export function beaten(g: Game, W: Above, m: Giant, C: THREE.Vector3) {
   c.sfx(5.1, 'heart', { v: 0.55 }).sfx(6.3, 'heart', { v: 0.6 }).sfx(7.05, 'breath', { v: 0.7 }).sfx(8.3, 'breath', { v: 0.8 }); for (const t of [3.9, 5.1, 6.3, 7.5, 8.6, 9.6]) c.tween(t, t + 0.9, (_, k) => { beat = Math.exp(-k * 4) * sstep(0, 0.17, k); a.glow.power.value = 0.12 + 0.42 * beat; }, 'linear'); let beat = 0; c.at(3.85, () => { g.fx.light({ p: () => fist().add(V(0, 0.12, 0)), color: '#ffa24a', i: 1.0, r: 1.5, life: 6.8, curve: () => 0.12 + 0.88 * beat }); });
   // it takes its time
   c.at(6.1, () => { const p = c.w(0.4, 0, 20.6); m.at(p.x, W.ground(p.x, p.z), p.z, 180); m.play('walk', { fade: 0, at: 0.3 }); m.speed = 0.85; m.eye.value = 2.6; m.settle(); loud = 1; }).tween(6.1, 15.1, (_, k) => { const q = c.w(0.4, 0, lerp(20.6, 4.5, k)); m.pos.x = q.x; m.pos.z = q.z; }, 'linear');
-  c.shot(6.85, { p: [[X + 1.05, 0.25, Z + 2.35], [X + 1.35, 0.24, Z + 2.05]], l: [[X, 0.44, Z + 0.5], [X + 0.02, 0.38, Z + 0.5]], fov: [40, 36], hand: 0.26, ap: 0.04, range: 1.6, focus: eye, sh: 7, rimMul: 2.2, keyMul: 1.3, e: 'io' }).feel(6.9, a, 'anger', 0.7, 0.3).feel(7.86, a, 'pain', 1, 0.08).feel(8.5, a, 'anger', 0.8, 0.4).at(7.93, () => { const p = c.w(X + 0.1, 0.03, Z + 0.4); g.fx.dust({ p, r: 0.3, n: 5, size: 0.2, life: 0.9, dark: '#2b303c', light: '#7a8194' }); hop(0.5); }).sfx(7.93, 'step_ash', { v: 1, rate: 0.7 }).kick(7.93, 0.7, 0.4);
+  c.shot(6.85, { p: [[X - 1.30, 0.36, Z + 2.65], [X - 1.02, 0.30, Z + 2.25]], l: [[X + 0.02, 0.50, Z + 0.1], [X + 0.04, 0.42, Z + 0.2]], fov: [36, 33], hand: 0.26, ap: 0.04, range: 1.6, focus: eye, sh: 7, rimMul: 2.2, keyMul: 1.3, e: 'io' }).feel(6.9, a, 'anger', 0.7, 0.3).feel(7.86, a, 'pain', 1, 0.08).feel(8.5, a, 'anger', 0.8, 0.4).at(7.93, () => { const p = c.w(X + 0.1, 0.03, Z + 0.4); g.fx.dust({ p, r: 0.3, n: 5, size: 0.2, life: 0.9, dark: '#2b303c', light: '#7a8194' }); hop(0.5); }).sfx(7.93, 'step_ash', { v: 1, rate: 0.7 }).kick(7.93, 0.7, 0.4);
   c.shot(9.55, { p: [[-0.55, 0.28, -15.8], [-0.35, 0.26, -15.5]], l: [[1.1, 2.6, -6], [1.1, 3.9, -6]], fov: [54, 58], hand: 0.2, e: 'io', sh: 22, sc: [0, 5, -4], ap: 0.01, range: 14, rimMul: 2.4, keyMul: 1.5 });
   // one knee. he has never told anyone this
   c.shot(11.2, { p: [[X - 1.0, 0.52, Z + 2.9], [X - 0.72, 0.60, Z + 2.35]], l: [() => a.worldPos('chest', V()).add(V(0, 0.10, 0)), () => a.worldPos('neck', V()).add(V(0, 0.02, 0))], fov: [36, 32], hand: 0.24, e: 'io', sh: 5, ap: 0.06, range: 1, rimMul: 1.8, key: [28, 9], keyMul: 1.7, fillMul: 1.3 }).line(11.6, 'a23', a).feel(11.3, a, 'sad', 0.7, 0.6).feel(13.2, a, 'anger', 0.7, 0.9).sfx(11.02, 'step_stone', { v: 0.8, rate: 0.8 }).kick(11.02, 0.35, 0.3).tween(11.4, 14.4, (u) => { heat = u; });

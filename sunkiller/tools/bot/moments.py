@@ -1,11 +1,10 @@
 """moments.py <clip> [from] [to] [--png out.png]: where a film is uneven. For every picture: how fast the camera goes (dx, dy in picture widths a second, turn, zoom), how much of the picture moves, how badly each picture's movement fits the one before.
 Prints a table by shot (cuts found by the same rule as gauge.py) and the worst moments."""
 import sys, numpy as np, cv2; sys.path.insert(0,__file__.rsplit('/',1)[0]); import gauge
-from gauge import read
+from gauge import read, cuts
 def run(f,a=0,b=None):
     X,fps=read(f,a,b); n,H,W=X.shape[:3]; G=[cv2.cvtColor(x,cv2.COLOR_BGR2GRAY) for x in X]; hs=[cv2.calcHist([cv2.resize(x,(120,68))],[0,1,2],None,[6,6,6],[0,256]*3).ravel()/8160 for x in X]
-    d=np.array([np.abs(G[i+1].astype(np.int16)-G[i]).mean() for i in range(n-1)]); hd=np.array([np.abs(hs[i+1]-hs[i]).sum() for i in range(n-1)]); med=lambda x,k: np.array([np.median(np.r_[x[max(0,i-k):i],x[i+1:i+k+1]]) for i in range(len(x))])
-    cut=[i for i in range(n-1) if hd[i]>0.30 and d[i]>2.2*med(d,5)[i]+2]; cut=[c for k,c in enumerate(cut) if k==0 or c-cut[k-1]>2]
+    d=np.array([np.abs(G[i+1].astype(np.int16)-G[i]).mean() for i in range(n-1)]); hd=np.array([np.abs(hs[i+1]-hs[i]).sum() for i in range(n-1)]); cut=cuts(G,hd,d)
     D=cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_FAST); K=fps/W; yy,xx=np.mgrid[0:H:8,0:W:8]; pts=np.stack([xx.ravel(),yy.ravel()],1).astype(np.float32); prev=None; R=[]
     for i in range(n-1):
         if i in cut: prev=None; R.append([np.nan]*6); continue

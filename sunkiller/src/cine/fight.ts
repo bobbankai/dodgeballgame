@@ -11,6 +11,7 @@ import type { Giant } from '../chars/giant';
 import type { Move } from '../anim/pose';
 import type { Track } from '../anim/animator';
 import { LIB, hipsAt, hipsYaw, type Clip } from '../anim/clip';
+import { basisRot } from '../anim/rig';
 import { look } from '../render/post';
 import { GOLD, arriveLight, leaveLight, quake, slam, wound } from '../vfx/acts';
 import type { Trail } from '../vfx/fx';
@@ -186,6 +187,15 @@ export function crash(c: Cut, g: Game, t: number, at: () => THREE.Vector3, r: nu
     for (let i = 0; i < 9; i++) { const an = (i / 9) * 6.283 + 0.3, d = V(Math.cos(an), 0.28, Math.sin(an)); g.fx.dust({ p: p.clone().addScaledVector(d, r * 0.7), r: r * 0.4, n: 4, size: 0.34 * Math.sqrt(r), life: 1.5, dir: d.multiplyScalar(r * 2.6), dark: '#1a1d27', light: '#5b6373', delay: 0.02 }); } }).kick(t, 3.2 * S, 0.9, 16).stop(t + 0.012, o.hold ?? 0.06); if (o.snd !== null) c.sfx(t, o.snd ?? 'mourner_slam', { v: o.v ?? 1 }).sfx(t + 0.02, 'sub_drop', { v: 0.6 * S }).sfx(t + 0.10, 'rock_fall', { v: 0.5 * S }); return c;
 }
 
+/** he runs and lets the blade drag: his hand is held where the point really cuts along the ground, whatever his hips and shoulders do. Play `TRAIL` with it for the fist; end it before he swings */
+export function drag(c: Cut, g: Game, a: Actor, t0: number, t1: number, { out = 0.20, inn = 0.08, off = 0.14 } = {}) {
+  const pos = V(), rot = new THREE.Quaternion(), d = V(), f = V(), h = V(), B0 = V(-0.408, 0, 0.913), F0 = V(-1, 0, 0), pole = V(-0.5, -0.2, -1), L = 1.34, s0 = c.shift; let on = false;
+  c.drives.push(() => {
+    const t = c.t - s0, w = Math.min(clamp((t - t0) / inn), clamp((t1 - t) / off)); if (w <= 0) { if (on) { delete a.hands.R; on = false; } return; } on = true;
+    a.worldPos('hips', h); a.root.worldToLocal(h); const sway = Math.sin((t - t0) * 9) * 0.02, W = g.world; pos.set(h.x - 0.36, h.y - 0.02 + sway, h.z - 0.20); d.set(-out, 0, -1).normalize(); let y = 0; if (W) { const q = a.root.localToWorld(pos.clone().addScaledVector(d, 1.05)), k = W.ground(q.x, q.z, q.y + 1); if (Number.isFinite(k)) y = k - a.root.position.y; }
+    const fall = clamp(pos.y - y - 0.015, 0.2, L * 0.96); d.multiplyScalar(Math.sqrt(L * L - fall * fall)).setY(-fall).normalize(); f.set(-0.25, -1, 0.25).addScaledVector(d, -f.dot(d)).normalize(); basisRot(B0, F0, d, f, rot); a.hands.R = { pos, rot, w, pole };
+  }); return c;
+}
 /** the tip drags along the ground: sparks, and a line that stays hot behind it */
 export function scrape(c: Cut, g: Game, t0: number, t1: number, k = 1) {
   const p = V(), q = V(), last = V(); let run = 0; return c.at(t0, () => { g.blade.ends(p, last); run = 0; }).tween(t0, t1, () => {

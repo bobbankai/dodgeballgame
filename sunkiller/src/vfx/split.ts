@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { CelMaterial } from '../render/cel';
 import { noise } from '../render/noise';
-import { attribute, exp, mix, saturate, smoothstep, uniform, varying, vec3, type N } from '../render/tsl';
+import { abs, attribute, exp, float, length, min, mix, saturate, smoothstep, uniform, varying, vec2, vec3, type N } from '../render/tsl';
 import { Rng, clamp } from '../core/math';
 import { movers } from '../render/motion';
 import { ember } from './marks';
@@ -30,17 +30,17 @@ function mesh(F: Face[], n: P3 | null, d: number) {
 
 interface Part { m: THREE.Mesh; v: P3; w: P3; c: P3; r: number; rest: boolean }
 export class Split {
-  group = new THREE.Group(); private F: Face[]; private parts: Part[] = []; private heat = uniform(0) as N; private mat: THREE.Material; private a = V(); private q = new THREE.Quaternion(); private t = 0; /** a half comes down: where, how hard */ onLand: ((p: P3, v: number) => void) | null = null;
+  group = new THREE.Group(); private F: Face[]; private parts: Part[] = []; private heat = uniform(0) as N; /** the way the blade went through it, and across that */ private ua = uniform(new THREE.Vector3(1, 0, 0)) as N; private ub = uniform(new THREE.Vector3(0, 0, 1)) as N; private mat: THREE.Material; private a = V(); private q = new THREE.Quaternion(); private t = 0; /** a half comes down: where, how hard */ onLand: ((p: P3, v: number) => void) | null = null;
   constructor(private r: number, h: number, colors: [string, string], private floor: (x: number, z: number, y: number) => number, seed = 3) {
     const top = uniform(new THREE.Color(colors[0])) as N, inner = uniform(new THREE.Color(colors[1])) as N, L = varying(attribute('position', 'vec3')) as N, f = varying(attribute('face', 'vec3')) as N;
-    this.mat = new CelMaterial({ kind: 'world', color: '#ffffff', ramp: [0.42, 0.60], albedo: () => { const n = noise(L.xy.mul(0.9).add(L.z.mul(0.7))).r, n2 = noise(L.xz.mul(1.9)).b; return mix(mix(top.mul(n.mul(0.5).add(0.72)), inner.mul(n2.mul(0.9).add(0.45)), f.x), vec3(0.05, 0.03, 0.03), f.y); }, emissive: () => { const n = noise(L.xy.mul(1.7).add(L.z.mul(1.1))).r, rim = exp(f.z.div(-0.045)).mul(0.9), h = saturate(this.heat.mul(mix(rim, n.mul(0.9).add(0.42), smoothstep(0.4, 0.6, f.y)))); return ember(h, vec3(1.0, 0.55, 0.14)); } });
+    this.mat = new CelMaterial({ kind: 'world', color: '#ffffff', ramp: [0.42, 0.60], albedo: () => { const n = noise(L.xy.mul(0.9).add(L.z.mul(0.7))).r, n2 = noise(L.xz.mul(1.9)).b; return mix(mix(top.mul(n.mul(0.5).add(0.72)), inner.mul(n2.mul(0.9).add(0.45)), f.x), vec3(0.05, 0.03, 0.03), f.y); }, emissive: () => { const u = L.dot(this.ua), w = L.dot(this.ub), /* scored by the edge as it went through */ n = noise(vec2(u.mul(0.16), w.mul(1.5).add(u.mul(0.05)))).r.mul(0.62).add(noise(vec2(u.mul(0.5), w.mul(4.2))).r.mul(0.38)), m = noise(vec2(u, w).mul(1.3)).g, rim = exp(f.z.div(-0.045)).mul(0.85), /* dark glass with a few scores still running, hottest along the edge */ edge = exp(min(float(this.r).sub(length(L.xz)), float(h * 0.5).sub(abs(L.y))).max(0).div(-0.055)).mul(0.72), face = smoothstep(0.58, 0.72, n).mul(m.mul(0.9).add(0.25)).mul(0.8).add(edge).add(m.mul(0.07)), all = saturate(this.heat.sub(0.88).div(0.27)).mul(0.6), glow = saturate(this.heat.mul(mix(rim, face, smoothstep(0.4, 0.6, f.y))).add(all.mul(f.y))); return ember(glow, vec3(1.0, 0.55, 0.14)); } });
     this.F = drum(r, h, new Rng(seed)); this.group.name = 'split'; this.add(this.F, null, 0);
   }
   private add(F: Face[], n: P3 | null, d: number) { const g = mesh(F, n, d); g.computeBoundingSphere(); const c = g.boundingSphere!.center.clone(), m = new THREE.Mesh(g, this.mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.name = 'split'; movers(m); this.group.add(m); const p = { m, v: V(), w: V(), c, r: this.r * (n ? 0.45 : 0.9), rest: true }; this.parts.push(p); return p; }
   /** the whole stone, here and turned like this */ put(p: P3, q: THREE.Quaternion) { const x = this.parts[0]; x.m.position.copy(p); x.m.quaternion.copy(q); x.m.updateMatrixWorld(true); return this; }
   /** cut through `p` along the plane with this normal: both halves go on with `v`, thrown apart at `apart` m/s */
   cut(p: P3, n: P3, v: P3, apart: number, spin = 3) {
-    const w = this.parts[0], qi = w.m.quaternion.clone().invert(), ln = n.clone().normalize().applyQuaternion(qi), d = p.clone().sub(w.m.position).applyQuaternion(qi).dot(ln), at = w.m.position.clone(), q = w.m.quaternion.clone(); this.group.remove(w.m); w.m.geometry.dispose(); this.parts = [];
+    const w = this.parts[0], qi = w.m.quaternion.clone().invert(), ln = n.clone().normalize().applyQuaternion(qi), d = p.clone().sub(w.m.position).applyQuaternion(qi).dot(ln), at = w.m.position.clone(), q = w.m.quaternion.clone(); this.group.remove(w.m); w.m.geometry.dispose(); this.parts = []; const al = n.clone().cross(v).normalize().applyQuaternion(qi); this.ua.value.copy(al); this.ub.value.copy(ln).cross(al).normalize();
     for (const s of [1, -1]) { const h = this.add(half(this.F, ln.clone().multiplyScalar(s), d * s), ln, d); h.m.position.copy(at); h.m.quaternion.copy(q); h.v.copy(v).addScaledVector(n, s * apart); h.w.copy(n).cross(v).normalize().multiplyScalar(s * spin); h.rest = false; h.m.updateMatrixWorld(true); } this.heat.value = 1.15; this.t = 0;
   }
   update(dt: number) {
