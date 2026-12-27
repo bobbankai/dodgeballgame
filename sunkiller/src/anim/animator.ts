@@ -75,6 +75,9 @@ export class Animator {
   best(clips: (Clip | string)[], from = 0, to = 0.3, n = 8): { clip: Clip; at: number } { let lo = 9, r = { clip: LIB[clips[0] as string] ?? (clips[0] as Clip), at: from }; for (const x of clips) { const c = typeof x === 'string' ? LIB[x] : x; for (let i = 0; i <= n; i++) { const t = from + ((to - from) * i) / n; sampleClip(c, t, this.s, this.body.hipH, false); const d = legGap(this.o0, this.s) + i * 0.004; if (d < lo) { lo = d; r = { clip: c, at: t }; } } } return r; }
   /** go back to walking / standing */ free(fade = 0.25) { if (this.cur) { this.cur = null; this.req = fade; } }
   stopOver(fade = 0.2) { for (const t of this.over) t.stop(fade); }
+  /** the root is about to turn by `dy` and to be set under the hips: what the body was doing is kept, as seen from there. Answers where the hips were, from the old root */
+  rebase(dy: number) { const c = Math.cos(dy), s = Math.sin(dy), x = this.o0.p.x, z = this.o0.p.z; for (const P of [this.o0, this.o1]) { yawBy(P, 0, -dy); const px = P.p.x - x, pz = P.p.z - z; P.p.x = px * c - pz * s; P.p.z = pz * c + px * s; } return { x, z }; }
+  /** which way the hips were last seen facing, from the root, radians */ get faced() { const q = this.o0.q; return Math.atan2(2 * (q[0] * q[2] + q[3] * q[1]), 1 - 2 * (q[0] * q[0] + q[1] * q[1])); }
   /** a hard cut: nothing carries over */ clear() { this.cur = null; this.over = []; this.req = 0; }
   get top(): Track | undefined { return this.cur ?? undefined; } get base(): Track[] { return this.cur ? [this.cur] : []; }
   private advance(t: Track, dt: number) {

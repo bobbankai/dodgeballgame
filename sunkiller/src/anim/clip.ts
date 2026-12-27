@@ -19,6 +19,14 @@ export function sampleClip(c: Clip, t: number, out: Pose, hipH: number, loop = c
   const at = (e: number) => { const p1 = p[i * 3 + e], p2 = p[j * 3 + e], d = p[N * 3 + e] - p[e], p0 = h >= 0 ? p[h * 3 + e] - (i === 0 ? d : 0) : 2 * p1 - p2, p3 = k >= 0 ? p[k * 3 + e] + (j === N ? d : 0) : 2 * p2 - p1; return (p0 * w0 + p1 * w1 + p2 * w2 + p3 * w3) * hipH; }; out.p.set(at(0), at(1), at(2));
 }
 
+/** only where the hips are, metres, on the same curve `sampleClip` draws */
+export function hipsAt(c: Clip, t: number, H: number, out: { x: number; y: number; z: number }) {
+  const x = Math.min(Math.max(t, 0), c.dur) * c.fps, N = c.n - 1, i = Math.min(Math.floor(x), N), j = Math.min(i + 1, N), u = x - i, u2 = u * u, u3 = u2 * u, w0 = -0.5 * u3 + u2 - 0.5 * u, w1 = 1.5 * u3 - 2.5 * u2 + 1, w2 = -1.5 * u3 + 2 * u2 + 0.5 * u, w3 = 0.5 * u3 - 0.5 * u2, P = c.p;
+  const at = (e: number) => { const p1 = P[i * 3 + e], p2 = P[j * 3 + e], p0 = i > 0 ? P[(i - 1) * 3 + e] : 2 * p1 - p2, p3 = j < N ? P[(j + 1) * 3 + e] : 2 * p2 - p1; return (p0 * w0 + p1 * w1 + p2 * w2 + p3 * w3) * H; }; out.x = at(0); out.y = at(1); out.z = at(2); return out;
+}
+/** which way the hips face at a moment of a clip, radians */
+export function hipsYaw(c: Clip, t: number) { const i = Math.min(c.n - 1, Math.max(0, Math.round(t * c.fps))) * NB * 4, q = c.q; const x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3]; return Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)); }
+
 export const LIB: Record<string, Clip> = {};
 export async function loadLibrary() {
   await Promise.all(['lib', 'act', 'gait', 'perf'].map(async (f) => { const [h, b] = await Promise.all([loadJson<any>(`anim/${f}.json`), loadBin(`anim/${f}.bin`)]); unpack(h, b); })); mirrored();
