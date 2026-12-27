@@ -99,8 +99,8 @@ export class Actor {
     for (let i = 0; i < NB; i++) this.bones[i].quaternion.fromArray(q as any, i * 4); this.bones[0].position.copy(P.p); if (this.bones[0].parent && (this.bones[0].parent as any).isBone) this.bones[0].position.sub(this.bones[0].parent.position); this.root.updateMatrixWorld(true);
     if (!this.freeze) { this.hair?.update(dt, t); if (this.cloths.length) { const r = this.root.position, gy = this.under || this.feet.air ? -1e9 : this.ground ? this.ground(r.x, r.z, r.y + 0.8) : r.y, fl = Number.isFinite(gy) ? gy : r.y; for (const c of this.cloths) { c.floor = fl; c.update(dt, t); } } } if (this.face) { this.face.gaze.set(gx, gy); this.face.update(dt, t); this.see(); } this.ride?.update(dt);
   }
-  /** the root is set under the hips and turned to `yaw` (radians, world) while the body stays exactly as it is; whatever is played next takes over from there */
-  swivel(yaw: number) { const r = this.root, y0 = r.rotation.y, d = wrapPi(yaw - y0), h = this.anim.rebase(d), c = Math.cos(y0), s = Math.sin(y0); r.position.x += h.x * c + h.z * s; r.position.z += h.z * c - h.x * s; r.rotation.y = y0 + d; this.ld.applyAxisAngle(UPV, -d); r.updateMatrixWorld(true); }
+  /** the root is set under the hips, turned to `yaw` (radians, world) and raised by `up` while the body stays exactly as it is; whatever is played next takes over from there */
+  swivel(yaw: number, up = 0) { const r = this.root, y0 = r.rotation.y, d = wrapPi(yaw - y0), h = this.anim.rebase(d, up); r.position.y += up; const c = Math.cos(y0), s = Math.sin(y0); r.position.x += h.x * c + h.z * s; r.position.z += h.z * c - h.x * s; r.rotation.y = y0 + d; this.ld.applyAxisAngle(UPV, -d); r.updateMatrixWorld(true); }
   /** a hand held somewhere, written like a pose key: position in character space and 'fingers/palm' */
   hold(s: Side, pos: THREE.Vector3 | null, orient?: string, w = 1) { if (!pos) { delete this.hands[s]; return; } this.hands[s] = { pos, rot: orient ? handRot(orient, s, new THREE.Quaternion()) : undefined, w }; }
 }

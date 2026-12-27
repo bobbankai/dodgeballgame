@@ -5,13 +5,30 @@ import * as THREE from 'three/webgpu';
 import { G, MAX_BLOBS, MAX_LIGHTS } from './globals';
 import { told } from './motion';
 import { noise, triNoise } from './noise';
+import { Loop } from 'three/tsl';
 import { horizon } from './sky';
 import {
   Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cross, diffuseColor, distance, dot, exp, float, length, max, min, mix, modelViewMatrix, normalLocal, normalWorld, normalize, positionLocal, positionWorld, pow, reflect,
-  saturate, screenSize, select, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, frontFacing, type N,
+  saturate, screenSize, select, sin, smoothstep, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, frontFacing, type N,
 } from './tsl';
 
 /** state shared by all the materials of one actor */
+/** Cuts that stay open in a hide. Each is a line drawn on the unposed body, so it goes wherever the skin goes */
+export const SCARS = 8;
+const row = () => uniformArray(Array.from({ length: SCARS }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4') as N;
+export class Scars {
+  /** its middle, and half its length */ c = row(); /** which way it runs, and how hard it burns: 1 just made, 0 cold, above 1 about to burst */ d = row(); /** square to it, along the skin, and how much of it is there yet, 0..1 */ n = row(); /** out of the body, and how deep it may reach */ o = row(); count = uniform(0, 'int') as N;
+  /** the torn edges are burnt black, the inside is what was let in */
+  draw(c: N, base: N): N {
+    const q = attribute('position', 'vec3') as N, out = c.toVar(); (Loop as any)(this.count, ({ i }: any) => {
+      const C = this.c.element(i), D = this.d.element(i), K = this.n.element(i), O = this.o.element(i), r = q.sub(C.xyz), a = dot(r, D.xyz).div(C.w), j = noise(vec2(a.mul(0.42).add(float(i).mul(0.31)), 0.37)), fine = noise(vec2(a.mul(1.9).add(float(i).mul(0.17)), 0.71)).a.sub(0.5);
+      const x = abs(dot(r, K.xyz).add(j.r.sub(0.5).mul(C.w).mul(0.16)).add(fine.mul(C.w).mul(0.035))), e = pow(saturate(float(1).sub(a.mul(a))), 0.75), w = e.mul(C.w).mul(0.052), h = D.w, on = step(abs(dot(r, O.xyz)), O.w).mul(smoothstep(K.w.mul(2.06).sub(1), K.w.mul(2.06).sub(1.10), a)).mul(step(0.001, e)).toVar();
+      const f = h.mul(smoothstep(1.0, 0.12, x.div(max(w, 1e-4))).mul(0.85).add(0.42)), col = mix(mix(vec3(0.50, 0.055, 0.010), vec3(2.5, 0.92, 0.17), smoothstep(0.10, 0.42, f)), vec3(4.8, 3.8, 2.3), smoothstep(0.55, 1.0, f));
+      out.assign(mix(out, out.mul(0.16), smoothstep(w.mul(3.0), w.mul(1.15), x).mul(on).mul(0.85))); out.assign(mix(out, col.mul(max(h, 0.25).add(0.35)), smoothstep(w.mul(1.05), w.mul(0.62), x).mul(on))); out.addAssign(base.mul(0.75).add(0.06).mul(vec3(1.9, 0.82, 0.24)).mul(exp(x.div(C.w).mul(-5.5))).mul(e).mul(h).mul(on).mul(1.15));
+    }); return out;
+  }
+}
+
 export class Glow {
   /** how far the light has climbed: 0 none, 1 shoulder, 1.5 jaw */ power = uniform(0) as N;
   /** brightness of the cracks */ heat = uniform(1) as N; col = uniform(new THREE.Color('#ffb53a')) as N; hot = uniform(new THREE.Color('#fff3cf')) as N;
@@ -21,6 +38,7 @@ export class Glow {
   /** made of light: 0 flesh .. 1 spirit */ spirit = uniform(0) as N; spiritCol = uniform(new THREE.Color('#ffd98a')) as N;
   /** extra ambient, so a face can be kept readable */ fill = uniform(1) as N; tint = uniform(new THREE.Color(1, 1, 1)) as N; /** eyes brimming, 0..1 */ wet = uniform(0) as N; /** a tear on its way down each cheek: left, right, 0 none .. 1 at the jaw */ tear = uniform(new THREE.Vector2()) as N; /** in the unposed face: middle of the left iris (x, y) and its radius */ eyeAt = uniform(new THREE.Vector3(0, -9, 0.015)) as N; opacity = uniform(1) as N;
   /** light poured into a body: where it goes in (in the unposed body, metres) and how far it has run from there; how strong; its colour */ pour = uniform(new THREE.Vector4(0, 0, 0, 0)) as N; pourK = uniform(0) as N; pourCol = uniform(new THREE.Color('#ffb648')) as N;
+  /** open cuts (giants) */ scars: Scars | null = null;
   /** multiplies the scene's rim light */ rim = uniform(1) as N; /** how much the air between hides it: below 1 it stays a dark shape however far off it is */ haze = uniform(1) as N;
   /** hair marked at the tip: how much, and what colour it turns (burnt straw; a grey streak) */ tips = uniform(1) as N; tipCol = uniform(new THREE.Color('#e8b45c')) as N;
   /** where his eyes are (world); in close-ups the strands in front of them let them through, each eye as far as it looks this way (veil: left, right, 0..1) */ eyeL = uniform(new THREE.Vector3(0, -999, 0)) as N; eyeR = uniform(new THREE.Vector3(0, -999, 0)) as N; veil = uniform(new THREE.Vector2()) as N;
@@ -114,6 +132,7 @@ class CelModel extends THREE.LightingModel {
         const q = attribute('position', 'vec3') as N, nq = attribute('normal', 'vec3') as N, w = g.pour.w, on = step(0.001, w).mul(g.pourK), d = distance(q, g.pour.xyz).add(triNoise(q, nq, 4.6).r.sub(0.5).mul(0.14)), see = kind === 'face' ? step(0.5, uv().x).mul(step(uv().y, 0.5)).oneMinus() : kind === 'hair' ? float(0.20) : mix(float(0.34), float(1), skin);
         const inn = smoothstep(w, w.sub(0.17), d).mul(on).mul(see), fr = exp(d.sub(w).div(0.032).pow(2).negate()).mul(on), vein = smoothstep(0.60, 0.76, triNoise(q, nq, 6.5).b); c = mix(c, base.mul(g.pourCol).mul(2.0).add(g.pourCol.mul(0.20)), inn.mul(0.62)); c = c.add(g.pourCol.mul(vein).mul(inn).mul(pulse)).add(mix(g.pourCol, g.hot, 0.55).mul(fr).mul(see.mul(1.7).add(0.25)));
       }
+      if (g.scars) c = g.scars.draw(c, base);
       { // it burns white round the wound, and from there the light runs along every edge of the body
         const fk = saturate(g.flash), near = select(g.at.w.greaterThan(0.01), exp(distance(P, g.at.xyz).div(max(g.at.w, 0.01)).pow(2).negate()), float(1)), ed = pow(float(1).sub(saturate(dot(Nw, V))), 2.2), lines = triNoise(P, Nw, 0.9).b; const eat = triNoise(P, Nw, 2.6).r.sub(0.5), sh = near.mul(fk).mul(1.25).add(eat.mul(0.55)).toVar(); /* a drawn burn, not a glow: two flat steps with a torn edge that shrink back to where it went in */ c = mix(c, vec3(1.9, 0.62, 0.12), smoothstep(0.33, 0.38, sh).mul(smoothstep(0, 0.04, fk)).mul(0.85)); c = mix(c, g.flashCol.mul(1.25), smoothstep(0.42, 0.48, sh).mul(0.95)); c = mix(c, vec3(3.0, 2.75, 2.2), smoothstep(0.74, 0.82, sh)); c = c.add(g.flashCol.mul(fk).mul(near.oneMinus()).mul(ed.mul(1.5).add(smoothstep(0.62, 0.70, lines).mul(0.20)))); }
       const fr = pow(float(1).sub(saturate(dot(Nw, V))), 1.6), sw = noise(P.xy.mul(0.55).add(vec2(0, G.time.mul(-0.10)))).r.mul(0.5).add(0.75);

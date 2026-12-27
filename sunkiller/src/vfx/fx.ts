@@ -144,7 +144,7 @@ export class Fx {
   bolt(o: BoltOpts) { this.bolts.add(o); }
   strand(o: StrandOpts) { this.strands.add(o, this.lod(o.p) * (0.4 + 0.6 * this.parts.quality)); }
   /** a pillar stands at p (it is hit travelling along `yaw`, radians) until the function that comes back is called: then it bursts */
-  column(kind: 'body' | 'top', o: { p: THREE.Vector3; yaw: number; s?: number; life?: number; heat?: number }) { return this.pillars[kind].add({ p: o.p, r: o.s ?? 1, yaw: o.yaw + Math.PI, life: o.life ?? 9, heat: o.heat ?? 0, hold: true }) ?? (() => {}); }
+  column(kind: 'body' | 'top', o: { p: THREE.Vector3; yaw: number; s?: number; life?: number; heat?: number; /** it belongs to the place */ keep?: boolean }) { const q = { p: o.p, r: o.s ?? 1, yaw: o.yaw + Math.PI, life: o.life ?? 9, heat: o.heat ?? 0, hold: true, keep: o.keep }, go = this.pillars[kind].add(q) ?? (() => {}); return Object.assign(go, { off: () => this.pillars[kind].drop(q) }); }
   rupture(o: RuptureOpts) { if (this.pool_(o.p.x, o.p.z) !== null) this.splash({ p: o.p, r: o.r * 1.15, n: 26, delay: o.delay }); this.ruptures.add(o); }
   rubble(o: RubbleOpts) { this.stones.add(o, this.lod(o.p) * (0.4 + 0.6 * this.parts.quality)); }
   /** flakes that come away exactly where a body is burning (or gather where it is being made) */

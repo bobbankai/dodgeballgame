@@ -1,7 +1,7 @@
 // Something enormous. The body is sculpted, rigged and animated in Blender; here it gets its material, its weight in the
 // world (rags and lanterns that swing, a head that finds you) and the moments the cutscenes ask of it.
 import * as THREE from 'three/webgpu';
-import { CelMaterial, Glow, OutlineMaterial } from '../render/cel';
+import { CelMaterial, Glow, OutlineMaterial, SCARS, Scars } from '../render/cel';
 import { clearing } from '../render/peek';
 import { G } from '../render/globals';
 import { movers } from '../render/motion';
@@ -15,14 +15,14 @@ import { Lanterns } from './lanterns';
 const v = () => new THREE.Vector3(), a = v(), b = v(), c = v(), d = v(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3();
 const D0 = new Float32Array(3), D1 = new Float32Array(3);
 interface Rag { bones: THREE.Object3D[]; len: number[]; p: THREE.Vector3[]; o: THREE.Vector3[]; dir: THREE.Vector3[] }
-export interface GiantOpts { name: string; scale?: number; neck?: string[]; eye?: string; heart?: string; ragWind?: number; outline?: number; /** small ones: eyes that are simply lit, not a ring round a dark sun */ dots?: boolean }
+export interface GiantOpts { name: string; scale?: number; neck?: string[]; eye?: string; heart?: string; ragWind?: number; outline?: number; /** small ones: eyes that are simply lit, not a ring round a dark sun */ dots?: boolean; /** big enough for cuts that stay open */ scars?: boolean }
 
 export class Giant {
   root = new THREE.Group(); model: THREE.Group; name: string; mixer: THREE.AnimationMixer; clips: Record<string, THREE.AnimationClip> = {}; glow = new Glow(); act: THREE.AnimationAction | null = null; time = 0; speed = 1; info: any; scale: number;
   /** eyes and the thing in its chest */ eye = uniform(1) as N; eyeCol = uniform(new THREE.Color('#cfe6ff')) as N; heart = uniform(0.55) as N; heartCol = uniform(new THREE.Color('#9fc8ff')) as N;
   look: { at: THREE.Vector3 | null; w: number; speed: number; yaw: number; pitch: number } = { at: null, w: 1, speed: 1.6, yaw: 1.1, pitch: 0.8 }; private lw = 0; private ly = 0; private lp = 0; private neck: THREE.Object3D[]; rags: Rag[] = []; lanterns?: Lanterns; private fresh = true; private acc = 0; ragWind: number; freeze = false; meshes: THREE.Mesh[] = []; /** what it is made of, without eyes and heart */ skins: THREE.Mesh[] = []; ink: THREE.Mesh[] = []; onStep?: (foot: string, at: THREE.Vector3) => void; private lt = 0;
   constructor(public glb: Glb, o: GiantOpts) {
-    this.name = this.root.name = o.name; this.model = glb.scene; this.root.add(this.model); this.scale = o.scale ?? 1; this.root.scale.setScalar(this.scale); this.ragWind = o.ragWind ?? 1; this.info = {}; this.model.traverse((x: any) => { if (x.userData?.info) this.info = JSON.parse(x.userData.info); }); this.mixer = new THREE.AnimationMixer(this.model); for (const k of (glb as any).animations ?? []) this.clips[k.name] = k; this.neck = (o.neck ?? ['neck1', 'neck2', 'neck3', 'neck4', 'head']).map((n) => this.bone(n)).filter(Boolean);
+    this.name = this.root.name = o.name; this.model = glb.scene; this.root.add(this.model); this.scale = o.scale ?? 1; this.root.scale.setScalar(this.scale); this.ragWind = o.ragWind ?? 1; if (o.scars) this.glow.scars = new Scars(); this.info = {}; this.model.traverse((x: any) => { if (x.userData?.info) this.info = JSON.parse(x.userData.info); }); this.mixer = new THREE.AnimationMixer(this.model); for (const k of (glb as any).animations ?? []) this.clips[k.name] = k; this.neck = (o.neck ?? ['neck1', 'neck2', 'neck3', 'neck4', 'head']).map((n) => this.bone(n)).filter(Boolean);
     const lit = (u: N, col: N) => { const m = new THREE.NodeMaterial(); m.name = 'giant-glow'; m.lights = false; (m as any).fog = false; m.fragmentNode = Fn(() => { const V = normalize(cameraPosition.sub(positionWorld)), f = saturate(dot(normalize(normalWorld), V)), n = noise(vec2(positionWorld.x.add(positionWorld.z).mul(0.21), positionWorld.y.mul(0.25).sub(G.time.mul(0.12)))).r; const ring = smoothstep(0.30, 0.52, f).mul(float(1).sub(smoothstep(0.74, 0.86, f))), haze = smoothstep(0.0, 0.5, f).mul(0.35); if (o.dots) return vec4(mix(col, vec3(1), smoothstep(0.35, 0.8, f).mul(0.8)).mul(smoothstep(0.05, 0.6, f).mul(3.2)).mul(u).add(0.002), 1); return vec4(mix(col, vec3(1), ring.mul(0.55)).mul(ring.mul(n.mul(1.6).add(2.2)).add(haze.mul(float(1).sub(smoothstep(0.74, 0.86, f))))).mul(u).add(0.002), 1); })(); return m; };
     const ink: any[] = []; this.model.traverse((x: any) => {
       if (!x.isMesh) return; x.frustumCulled = false; x.castShadow = x.receiveShadow = true; this.meshes.push(x); const n: string = x.name;
@@ -70,7 +70,7 @@ export class Giant {
   /** seconds into the current clip, and how long it is */ get t() { return this.act?.time ?? 0; } get dur() { return this.act?.getClip().duration ?? 1; } get done() { return !this.act || (!this.act.isRunning() && this.act.time >= this.dur - 1e-3); } get clip() { return this.act?.getClip().name ?? ''; }
   private steps() { const ev = this.info.events?.[this.clip]; if (!ev || !this.onStep) return; const t = this.t, w = t < this.lt - 1e-4; for (const [k, foot] of ev) if (w ? k > this.lt || k <= t : k > this.lt && k <= t) this.onStep(foot, this.worldPos(this.bone(foot) ? foot : foot === 'surface' || foot === 'roar' ? 'head' : 'chest', v())); this.lt = t; }
   update(dt: number) {
-    if (!this.freeze) { this.time += dt; this.blend(dt); this.steps(); } else if (this.seen) this.put(this.now); this.root.updateMatrixWorld(true); this.aim(dt); this.cloth(this.freeze ? 0 : dt); this.lanterns?.update(this.freeze ? 0 : dt, this.time);
+    if (!this.freeze) { this.time += dt; this.blend(dt); this.steps(); } else if (this.seen) this.put(this.now); this.root.updateMatrixWorld(true); this.aim(dt); if (this.cuts.length) this.burn(dt); this.cloth(this.freeze ? 0 : dt); this.lanterns?.update(this.freeze ? 0 : dt, this.time);
   }
   private aim(dt: number) {
     this.lw = damp(this.lw, this.look.at ? this.look.w : 0, this.look.speed, dt); const h = this.neck[this.neck.length - 1]; if (!h || this.lw < 0.002) return; if (this.look.at) { a.setFromMatrixPosition(h.matrixWorld); b.copy(this.look.at).sub(a); h.getWorldQuaternion(qa); c.set(0, -1, 0).applyQuaternion(qa); const y = wrapPi(Math.atan2(b.x, b.z) - Math.atan2(c.x, c.z)), p = Math.atan2(b.y, Math.hypot(b.x, b.z)) - Math.atan2(c.y, Math.hypot(c.x, c.z)); this.ly = damp(this.ly, clamp(y, -this.look.yaw, this.look.yaw), this.look.speed * 2, dt); this.lp = damp(this.lp, clamp(p, -this.look.pitch, this.look.pitch), this.look.speed * 2, dt); }
@@ -82,6 +82,17 @@ export class Giant {
       for (let s = 0; s < n; s++) { d.copy(p).sub(o).multiplyScalar(0.985); if (d.length() > 0.5) d.setLength(0.5); o.copy(p); p.add(d); p.y -= 9.8 * h * h; const g = (0.25 + noise1(this.time * 0.55 + ri * 0.9 + i * 0.35, 4) * 1.5) * this.ragWind * 5 * h * h; p.x += W.x * g; p.z += W.z * g; p.addScaledVector(b, 1.6 * h * h * 9.8 * 0.35); d.copy(p).sub(a).normalize(); p.copy(a).addScaledVector(d, L); } if (p.y < 0.05) p.y = 0.05;
       d.copy(p).sub(a).normalize(); qb.setFromUnitVectors(b, d); qc.copy(qa).invert().multiply(qb).multiply(qa); k.quaternion.copy(qc); k.updateMatrix(); k.matrixWorld.multiplyMatrices(par.matrixWorld, k.matrix); } });
   }
+  /** a cut that stays open: at a point of the world, in the part that `bone` moves. `along` is the way the edge went, `out` is away from the body, `len` metres from end to end */
+  scar(bone: string, p: THREE.Vector3, along: THREE.Vector3, out: THREE.Vector3, len = 2.4, o: { deep?: number; grow?: number; burn?: number } = {}) {
+    const S = this.glow.scars, m = this.skins.find((x) => (x as any).isSkinnedMesh) as THREE.SkinnedMesh | undefined; if (!S || !m) return; const i = m.skeleton.bones.findIndex((b) => b.name === bone); if (i < 0) return; let k = this.cuts.length; if (k >= SCARS) { k = this.cuts.reduce((x, y, j) => (y.t > this.cuts[x].t ? j : x), 0); }
+    const M = new THREE.Matrix4().multiplyMatrices(m.skeleton.bones[i].matrixWorld, m.skeleton.boneInverses[i]).multiply(m.bindMatrix).invert(), z = v().setFromMatrixColumn(M, 0).length(), P = p.clone().applyMatrix4(M), D = along.clone().normalize(), O = out.clone().addScaledVector(D, -out.dot(D)).normalize(), N = v().crossVectors(D, O).normalize(); for (const x of [D, O, N]) x.transformDirection(M);
+    S.c.array[k].set(P.x, P.y, P.z, (len / 2) * z); S.d.array[k].set(D.x, D.y, D.z, 1); S.n.array[k].set(N.x, N.y, N.z, 0); S.o.array[k].set(O.x, O.y, O.z, (o.deep ?? 1.1) * z); this.cuts[k] = { t: 0, grow: o.grow ?? 0.07, burn: o.burn ?? 1, bone, rest: P, dir: D, half: (len / 2) * z }; S.count.value = this.cuts.length; this.burn(0);
+  }
+  /** the open cuts, oldest first; `blaze` (0..1) makes all of them burn as if just made, above 1 they are about to burst */ cuts: { t: number; grow: number; burn: number; bone: string; rest: THREE.Vector3; dir: THREE.Vector3; half: number }[] = []; blaze = 0;
+  /** they close */ heal() { this.cuts = []; this.blaze = 0; if (this.glow.scars) this.glow.scars.count.value = 0; }
+  /** a place along cut `i` in the world: u from -1 to 1 */
+  cutAt(i: number, u: number, out = v()) { const k = this.cuts[i], m = this.skins.find((x) => (x as any).isSkinnedMesh) as THREE.SkinnedMesh, j = m.skeleton.bones.findIndex((b) => b.name === k.bone); return out.copy(k.rest).addScaledVector(k.dir, k.half * u).applyMatrix4(m.bindMatrix).applyMatrix4(m.skeleton.boneInverses[j]).applyMatrix4(m.skeleton.bones[j].matrixWorld); }
+  private burn(dt: number) { const S = this.glow.scars; if (!S) return; this.cuts.forEach((k, i) => { k.t += dt; const h = k.burn * (0.24 + 0.34 * Math.exp(-k.t / 1.6) + 0.42 * Math.exp(-k.t / 0.16)) * (0.94 + 0.06 * Math.sin(k.t * 9 + i * 2)); S.d.array[i].w = Math.max(h, this.blaze); S.n.array[i].w = clamp(k.t / k.grow); }); }
   settle() { this.fresh = true; this.lanterns?.reset(); this.root.updateMatrixWorld(true); }
   void() { void smoothstep; void float; }
 }
