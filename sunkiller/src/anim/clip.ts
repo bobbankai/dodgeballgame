@@ -21,7 +21,7 @@ export function sampleClip(c: Clip, t: number, out: Pose, hipH: number, loop = c
 
 export const LIB: Record<string, Clip> = {};
 export async function loadLibrary() {
-  await Promise.all(['lib', 'act', 'gait'].map(async (f) => { const [h, b] = await Promise.all([loadJson<any>(`anim/${f}.json`), loadBin(`anim/${f}.bin`)]); unpack(h, b); })); mirrored();
+  await Promise.all(['lib', 'act', 'gait', 'perf'].map(async (f) => { const [h, b] = await Promise.all([loadJson<any>(`anim/${f}.json`), loadBin(`anim/${f}.bin`)]); unpack(h, b); })); mirrored();
 }
 /** some pieces are needed starting on either foot */
 export function mirrored() { const map = BONES.map((b) => (/[LR]$/.test(b) ? B[b.slice(0, -1) + (b.endsWith('L') ? 'R' : 'L')] : B[b])); for (const n of ['Stop', 'StopB', 'StopJog', 'Start']) if (LIB[n]) LIB[n + '_'] = mirrorClip(LIB[n], n + '_', map); }

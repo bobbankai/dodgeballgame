@@ -7,6 +7,7 @@ import { noise } from './noise';
 import { hazed } from './cel';
 import { A as SKY, horizon } from './sky';
 import { SEEN, slope } from './water';
+import { Movers } from './motion';
 import { Break, Fn, If, abs, atan, clamp, cos, dot, exp, float, floor, fract, interleavedGradientNoise, length, luminance, max, min, mix, mod, normalize, perspectiveDepthToViewZ, pow, reflect, saturate, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, texture, uniform, uv, vec2, vec3, vec4, Loop, type N } from './tsl';
 
 const f = (v: number) => uniform(v) as N, V2 = (x = 0.5, y = 0.5) => uniform(new THREE.Vector2(x, y)) as N, V3 = (x = 1, y = 1, z = 1) => uniform(new THREE.Vector3(x, y, z)) as N, C = (h: string) => uniform(new THREE.Color(h)) as N;
@@ -18,6 +19,7 @@ export const look = {
   /** impact frames: 1 = light is paper, 2 = inverted; `ink` / `paper` are display colours */ impact: f(0), ink: C('#000000'), paper: C('#ffffff'), thresh: f(0.4),
   /** speed lines: + white, - black */ lines: f(0), linesR: f(0.32),
   /** the cut: angle (rad), offset along it, brightness and thickness of the seam */ cutA: f(0), cutOff: f(0), cutGlow: f(0), cutW: f(0.004), cutCol: C('#ffd27a'), cutX: f(2), /** how far above the middle it runs, and how far the halves have come apart (parts of the picture's height) */ cutY: f(0), cutGap: f(0),
+  /** how long the shutter stays open, in parts of the time between two pictures: 0.5 is film */ shutter: f(0.5),
   focus: f(5), aperture: f(0), focusRange: f(0.8), hurt: f(0), mono: f(0), wobble: f(0),
 };
 export type LookKey = keyof typeof look;
@@ -30,13 +32,15 @@ class Pass {
   run(r: THREE.WebGPURenderer, t: THREE.RenderTarget | null) { r.setRenderTarget(t); this.mesh.render(r); }
 }
 const rt = (o: any = {}) => { const t = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, ...o }); return t; };
-const LV = 6;
+const LV = 6, PICK = { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter };
 
 export class Post {
   scene: THREE.RenderTarget; half = rt(); /** what the water mirrors, as light to add to it */ wet = rt(); vol = rt(); shaft = rt(); dof = rt(); dof0 = rt(); down = Array.from({ length: LV }, () => rt()); up = Array.from({ length: LV - 1 }, () => rt());
   private cam = { near: f(0.1), far: f(1000), right: V3(), up: V3(), fwd: V3(), pos: V3(), sun: V2(), sunVis: f(0) };
   private pWet: Pass; private vp = uniform(new THREE.Matrix4()) as N; private uWet = f(0); wetSteps = uniform(18, 'int') as N; private pHalf: Pass; private pDown: Pass[]; private pUp: Pass[]; private pVol: Pass; private pShaft: Pass; private pDof: Pass; private pDofB: Pass; private pOut: Pass; private w = 0; private h = 0;
   useDof = true; useVol = true; useWet = true; bloomLevels = LV; /** the bent air (vfx/warp.ts): a scene of cards, drawn only while some are alive */ warps: { scene: THREE.Scene; count: number } | null = null; warp = rt(); useWarp = true; private uWarp = f(0); /** distance from the lens at a point of the screen (0..1, from the top left) */ viewZ!: (q: N) => N; private sea!: (q: N) => N;
+  /** streaks: things that move while the shutter is open */ useBlur = true; /** 0..1 on top of `look.shutter`: the player's wish, and less while he steers */ blur = 1; private movers = new Movers(); private flow = rt(PICK); private far1 = rt(PICK); private far2 = rt(PICK); private far3 = rt(PICK); private streak = rt(); private pFlow!: Pass; private pFar!: Pass[]; private pStreak!: Pass; private uShut = f(0); private uStreak = f(0); private tileK = f(4); taps = uniform(9, 'int') as N; private then = uniform(new THREE.Matrix4()) as N; private still = true; private lastT = -1; private lastP = new THREE.Vector3(); private lastF = new THREE.Vector3();
+  private own = f(1); private began: THREE.Matrix4 | null = null; /** the next picture has nothing to do with the last one: a cut, a jump. Told where the new camera stood one picture ago, its own movement still streaks */ cutTo(cam?: THREE.PerspectiveCamera) { this.still = true; this.began = cam ? new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse) : null; } /** real seconds since the last picture: whoever runs the clock adds to it */ since = 0;
   constructor(samples: number) {
     this.scene = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthBuffer: true, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }); this.scene.depthTexture = new THREE.DepthTexture(4, 4); this.scene.depthTexture.type = THREE.FloatType;
     const c = this.cam, tS = this.scene.texture, tD = this.scene.depthTexture, px = (t: THREE.Texture) => vec2(1).div(vec2(texture(t).size(0))), viewZ = (q: N) => perspectiveDepthToViewZ(texture(tD, q).r, c.near, c.far).negate(); this.viewZ = viewZ;
@@ -84,11 +88,33 @@ export class Post {
     })(), 'dof');
     // the gaps between the samples, filled
     this.pDofB = new Pass(Fn(() => { const q = uv(), p = px(this.dof0.texture), T = (x: number, y: number) => texture(this.dof0.texture, q.add(vec2(x, y).mul(p))); return T(0, 0).mul(4).add(T(1.3, 0.4).add(T(-0.4, 1.3)).add(T(-1.3, -0.4)).add(T(0.4, -1.3)).mul(2.4)).add(T(1.6, 2.2).add(T(-2.2, 1.6)).add(T(-1.6, -2.2)).add(T(2.2, -1.6)).mul(1.4)).div(19.2); })(), 'dof-fill');
+    // how far every point of the picture travels while the shutter is open, and the longest path in each neighbourhood
+    const MAX = 0.085, wide = vec2(G.pixel.mul(this.uW), 1);
+    this.pFlow = new Pass(Fn(() => {
+      const full = vec2(texture(tS).size(0)), q = floor(uv().mul(full)).add(0.5).div(full), z = viewZ(q).toVar(), m = texture(this.movers.target.texture, uv()).toVar(), h = this.then.mul(vec4(c.pos.add(rayAt(q).mul(min(z, 500))), 1)).toVar(), cam = select(h.w.greaterThan(0.01), q.sub(vec2(h.x.div(h.w).mul(0.5).add(0.5), h.y.div(h.w).mul(-0.5).add(0.5))), vec2(0));
+      const v = select(m.z.greaterThan(0).and(this.own.greaterThan(0.5)).and(abs(m.z.sub(z)).lessThan(z.mul(0.03).add(0.06))), m.xy, cam).mul(this.uShut).toVar(), L = length(v.mul(wide)).toVar(), k = min(float(1), float(MAX).div(max(L, 1e-5))); return vec4(v.mul(k), z, L.mul(k));
+    })(), 'flow');
+    const longest = (src: THREE.Texture, n: number, span: N) => Fn(() => { const q = uv(), p = px(src), best = vec4(0).toVar(); Loop(n * n, ({ i }: any) => { const x = float(i.mod(n)), y = float(i.div(n)), s = texture(src, q.add(vec2(x, y).add(0.5).div(n).sub(0.5).mul(span).mul(p))).toVar(); If(s.w.greaterThan(best.w), () => { best.assign(s); }); }); return best; })();
+    this.pFar = [new Pass(longest(this.flow.texture, 4, float(4)), 'far1'), new Pass(longest(this.far1.texture, 6, this.tileK), 'far2'), new Pass(longest(this.far2.texture, 3, float(3)), 'far3')];
+    // Then the exposure: at each moment the shutter is open, does something in front pass over this point, or has what was here moved away and let us see behind it?
+    this.pStreak = new Pass(Fn(() => {
+      const q = uv(), j = interleavedGradientNoise(screenCoordinate.xy), j2 = interleavedGradientNoise(screenCoordinate.xy.add(vec2(37, 17))), n = texture(this.far3.texture, q.add(vec2(j2, fract(j2.mul(7.31))).sub(0.5).mul(px(this.far3.texture)).mul(0.55))).toVar(), out = vec4(0).toVar();
+      If(n.w.greaterThan(0.0009), () => {
+        const c0 = texture(this.flow.texture, q).toVar(), acc = vec3(0).toVar(), ws = float(0).toVar(), own = mix(n.xy, c0.xy, smoothstep(0, 0.002, c0.w)).toVar(), num = float(this.taps), l0 = max(c0.w, 1e-5);
+        Loop(this.taps, ({ i }: any) => {
+          const t = float(i).add(j).div(num).sub(0.5), d = select(i.mod(2).equal(1), own, n.xy), S = q.add(d.mul(t)), s = texture(this.flow.texture, S).toVar(), e = d.mul(wide), L = max(length(e), 1e-5), D = abs(t).mul(L), dir = e.div(L), l1 = max(s.w, 1e-5);
+          const front = saturate(float(1).sub(s.z.sub(c0.z).div(c0.z.mul(0.02).add(0.02)))), cov = (l: N) => saturate(l.mul(0.56).sub(D).div(l.mul(0.12).add(1e-5))), al = (w: N, l: N) => saturate(abs(dot(w.mul(wide).div(l), dir)).mul(1.6).sub(0.6)), w = max(front.mul(cov(s.w)).mul(al(s.xy, l1)), front.oneMinus().mul(cov(c0.w)).mul(al(c0.xy, l0)));
+          const h = texture(this.half.texture, S).rgb, b = texture(this.dof.texture, S); acc.addAssign(select(look.aperture.greaterThan(0.001), mix(h, b.rgb, smoothstep(0.05, 0.75, b.a)), h).mul(w)); ws.addAssign(w);
+        });
+        out.assign(vec4(acc.div(max(ws, 1e-4)), ws.div(num).mul(smoothstep(0.0011, 0.0032, n.w))));
+      });
+      return out;
+    })(), 'streak');
     this.pOut = new Pass(this.composite(tS), 'composite');
   }
   private composite(tS: THREE.Texture) {
     const bloom = this.up[0].texture, vol = this.vol.texture, shaft = this.shaft.texture, dof = this.dof.texture, S = look, t = G.time;
-    const wet = this.wet.texture, grab = (q: N, add: N) => { const s = max(texture(tS, q).rgb.add(add), 0), d = texture(dof, q); return select(S.aperture.greaterThan(0.001), mix(s, d.rgb, smoothstep(0.05, 0.75, d.a)), s); };
+    const wet = this.wet.texture, grab = (q: N, add: N) => { const s = max(texture(tS, q).rgb.add(add), 0), d = texture(dof, q), b = texture(this.streak.texture, q); return mix(select(S.aperture.greaterThan(0.001), mix(s, d.rgb, smoothstep(0.05, 0.75, d.a)), s), b.rgb, b.a.mul(this.uStreak)); };
     const soft4 = (t: THREE.Texture, q: N) => { const p = vec2(1).div(vec2(texture(t).size(0))), T = (x: number, y: number) => texture(t, q.add(vec2(x, y).mul(p))).rgb; return T(-0.9, -0.4).add(T(0.4, -0.9)).add(T(0.9, 0.4)).add(T(-0.4, 0.9)).mul(0.25); };
     return Fn(() => {
       const asp = G.pixel.mul(this.uW), q0 = uv(), q = q0.toVar(), p0 = q0.sub(0.5).mul(vec2(asp, 1));
@@ -127,18 +153,28 @@ export class Post {
   private uW = f(1280);
   setSize(w: number, h: number) {
     if (w === this.w && h === this.h) return; this.w = w; this.h = h; this.uW.value = w; G.pixel.value = 1 / h; const q = (t: THREE.RenderTarget, d: number) => t.setSize(Math.max(2, Math.ceil(w / d)), Math.max(2, Math.ceil(h / d)));
-    this.scene.setSize(w, h); q(this.half, 2); q(this.wet, 2); q(this.warp, 2); q(this.vol, 4); q(this.shaft, 4); q(this.dof, 2); q(this.dof0, 2); this.down.forEach((t, i) => q(t, 4 << i)); this.up.forEach((t, i) => q(t, 4 << i));
+    this.scene.setSize(w, h); q(this.half, 2); q(this.wet, 2); q(this.warp, 2); q(this.vol, 4); q(this.shaft, 4); q(this.dof, 2); q(this.dof0, 2); q(this.movers.target, 2); q(this.flow, 2); q(this.streak, 2); q(this.far1, 8); const tk = Math.min(8, Math.max(2, Math.round(h / 8 / 22))); this.tileK.value = tk; q(this.far2, 8 * tk); q(this.far3, 8 * tk); this.still = true; this.down.forEach((t, i) => q(t, 4 << i)); this.up.forEach((t, i) => q(t, 4 << i));
   }
   private m = new THREE.Matrix4(); private v = new THREE.Vector3();
+  private motion(r: THREE.WebGPURenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
+    const c = this.cam, t = G.time.value as number, F = c.fwd.value as THREE.Vector3, P = c.pos.value as THREE.Vector3, on = this.useBlur && this.blur > 0.01 && look.shutter.value > 0.01; if (!on) { this.uStreak.value = 0; this.still = true; return; }
+    // a jump nobody told us about: another place, another direction, or a long time since the last picture
+    const real = this.since > 0 ? this.since : t - this.lastT; this.since = 0; if (this.still || real > 0.13 || real <= 0 || P.distanceToSquared(this.lastP) > 9 || F.dot(this.lastF) < 0.80 * F.length() * this.lastF.length()) this.still = true; this.own.value = 1; if (this.began) { /* the first picture of a shot: only the lens moves */ this.then.value.copy(this.began); this.began = null; this.own.value = 0; this.still = real > 0.13 || real <= 0; }
+    const still = this.still; this.still = false; this.lastT = t; this.lastP.copy(P); this.lastF.copy(F); /* open for as long as a film camera's, whatever the frame rate: a 60 Hz screen joins its streaks end to end */ this.uShut.value = still ? 0 : Math.min(1, look.shutter.value / 24 / real) * this.blur; this.uStreak.value = still ? 0 : 1;
+    this.movers.draw(r, scene, cam, this.then.value, Math.max(0, Math.min(0.13, real))); if (!still) { this.pFlow.run(r, this.flow); this.pFar[0].run(r, this.far1); this.pFar[1].run(r, this.far2); this.pFar[2].run(r, this.far3); this.pStreak.run(r, this.streak); }
+    this.then.value.copy(this.m);
+  }
   render(r: THREE.WebGPURenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, out: THREE.RenderTarget | null = null) {
     const c = this.cam, e = cam.matrixWorld.elements, th = Math.tan((cam.fov * Math.PI) / 360) / cam.zoom; c.near.value = cam.near; c.far.value = cam.far; c.pos.value.setFromMatrixPosition(cam.matrixWorld); c.right.value.set(e[0], e[1], e[2]).multiplyScalar(th * cam.aspect); c.up.value.set(e[4], e[5], e[6]).multiplyScalar(th); c.fwd.value.set(-e[8], -e[9], -e[10]);
     const s = this.v.copy(SKY.dir.value), face = s.dot(c.fwd.value); this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); s.multiplyScalar(500).add(c.pos.value).applyMatrix4(this.m); c.sun.value.set(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5); const off = Math.max(Math.abs(s.x), Math.abs(s.y)); c.sunVis.value = Math.max(0, Math.min(1, (face - 0.1) * 2.5)) * Math.max(0, Math.min(1, 2.4 - off));
+    // the renderer counts pictures by the browser's clock; we may draw several in one tick, or wait a minute between two
+    (r as any)._nodes?.nodeFrame?.update();
     SEEN.water = false; r.setRenderTarget(this.scene); r.render(scene, cam); const wet = this.useWet && SEEN.water; this.uWet.value = wet ? 1 : 0; if (wet) { this.vp.value.copy(this.m); this.pWet.run(r, this.wet); }
     const wn = this.useWarp && this.warps ? this.warps.count : 0; this.uWarp.value = wn ? 1 : 0; if (wn) { r.setRenderTarget(this.warp); r.render(this.warps!.scene, cam); }
     this.pHalf.run(r, this.half); for (let i = 0; i < LV; i++) this.pDown[i].run(r, this.down[i]); for (let i = LV - 2; i >= 0; i--) this.pUp[i].run(r, this.up[i]);
     this.pVol.run(r, this.vol); if (look.god.value > 0.001) this.pShaft.run(r, this.shaft);
     if (look.aperture.value > 0.001) { this.pDof.run(r, this.dof0); this.pDofB.run(r, this.dof); }
-    this.pOut.run(r, out); r.setRenderTarget(null);
+    this.motion(r, scene, cam); this.pOut.run(r, out); r.setRenderTarget(null);
   }
 }
 void normalize;

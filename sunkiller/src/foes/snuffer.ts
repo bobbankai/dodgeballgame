@@ -1,5 +1,6 @@
 // The Snuffer: a candle snuffer that has got loose. It hangs in the air like a coat on a hook, spits small pieces of night,
 // and when nobody is watching it lowers itself over a lamp. Made and moved entirely in code: the robe is simulated cloth.
+import { movers } from '../render/motion';
 import * as THREE from 'three/webgpu';
 import { CelMaterial, Glow, OutlineMaterial } from '../render/cel';
 import { noise } from '../render/noise';
@@ -22,7 +23,7 @@ class Body {
     const m = new CelMaterial({ kind: 'char', side: THREE.DoubleSide, glow: this.glow, albedo: () => { const u: N = uv(), k = noise(u.mul(vec2(2.2, 0.5))).r, l = noise(u.mul(vec2(9, 1.2))).a; return mix(vec3(0.010, 0.009, 0.018), vec3(0.085, 0.072, 0.125), k.mul(0.7).add(l.mul(0.5)).sub(0.15).clamp(0, 1)).mul(mix(float(1.3), float(0.5), smoothstep(0, 0.2, u.y).oneMinus())); }, mask: (() => { const u: N = uv(), k = noise(vec2(u.x.mul(2.6), 0.21)).r.mul(0.42).add(noise(vec2(u.x.mul(9.3), u.y.mul(0.4).add(0.6))).a.mul(0.24)); return u.y.add(k).lessThan(1.12); })() }); this.mesh = new THREE.Mesh(this.cloth.geo, m); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
   /** cloth and iron, for the flakes when it comes apart */ skins() { return [this.mesh, this.bell.children[0] as THREE.Mesh]; }
-  add(s: THREE.Object3D) { s.add(this.root, this.mesh); } off() { this.root.removeFromParent(); this.mesh.removeFromParent(); }
+  add(s: THREE.Object3D) { movers(this.root, this.mesh); s.add(this.root, this.mesh); } off() { this.root.removeFromParent(); this.mesh.removeFromParent(); }
 }
 /** a piece of night, spat. cut it and it goes back as light */
 interface Spit { p: THREE.Vector3; v: THREE.Vector3; t: number; mine: boolean; m: THREE.Mesh; trail: any }

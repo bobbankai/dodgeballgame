@@ -3,6 +3,7 @@
 // lights, contact shadows, height fog that takes its colour from the sky, and the gold that runs up Lior's arm.
 import * as THREE from 'three/webgpu';
 import { G, MAX_BLOBS, MAX_LIGHTS } from './globals';
+import { told } from './motion';
 import { noise, triNoise } from './noise';
 import { horizon } from './sky';
 import {
@@ -141,7 +142,7 @@ export class CelMaterial extends THREE.NodeMaterial {
     if (o.albedo) rgb = o.albedo({ P: positionWorld, N: normalWorld, base: rgb });
     if (o.detail) { const n = triNoise(positionWorld, normalWorld, 0.35).r.mul(0.6).add(triNoise(positionWorld, normalWorld, 1.9).b.mul(0.4)); rgb = rgb.mul(mix(float(1), n.mul(1.5).add(0.25), o.detail)); }
     this.colorNode = vec4(rgb, c.a);
-    if (o.position) this.positionNode = o.position; else if (o.bias) this.positionNode = toward(positionLocal, o.bias);
+    if (o.position) this.positionNode = told(o.position); else if (o.bias) this.positionNode = toward(positionLocal, o.bias);
     if (o.alphaTest) this.alphaTest = o.alphaTest;
     if (kind === 'overlay' || o.transparent) { this.transparent = true; this.depthWrite = false; }
     if (g) { const P = positionWorld, N0 = normalWorld, dn = triNoise(P, N0, 0.55).r.mul(0.6).add(triNoise(P, N0, 1.7).g.mul(0.4)); this.maskNode = g.dissolve.lessThan(0.001).or(dn.greaterThan(g.dissolve.mul(1.15).sub(0.08))); if (kind === 'overlay') this.opacityNode = g.opacity.mul(g.spirit.mul(0.5).oneMinus()); }

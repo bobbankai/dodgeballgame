@@ -38,7 +38,7 @@ export class Game implements IGame {
   frame(real: number) {
     const dt = Math.min(real, 1 / 18); this.frames++; this.time += dt; this.input.update(dt); if (this.asleep) { this.audio.update(dt, this.stage.cam); return false; }
     if (this.input.pressed('pause') && !this.paused && this.alive) this.pause(); if (this.paused) { this.audio.update(dt, this.stage.cam); return false; }
-    this.saves.tick(dt); let wd = dt; const c = this.cut;
+    this.saves.tick(dt); let wd = dt; const c = this.cut, post = this.stage.post; post.since += dt; /* while he steers, the eye follows him: less of it */ post.blur = !this.data.settings.blur ? 0 : c ? 1 : 0.6;
     if (c) {
       this.input.enabled = false; const canSkip = c.skippable; if (canSkip && this.input.stirred) this.hud.hint(); if (canSkip && this.input.down('skip')) { this.skipK = Math.min(1, this.skipK + dt / 0.7); this.hud.skip(this.skipK); if (this.skipK >= 1) { this.skipK = 0; this.hud.skip(null); c.skip(); } } else if (this.skipK > 0) { this.skipK = Math.max(0, this.skipK - dt * 3); if (this.skipK > 0) this.hud.skip(this.skipK); else this.hud.hint(); }
       if (!c.done) wd = c.update(dt); this.world?.update(wd); for (const f of this.always) f(wd); this.stage.tick(wd);

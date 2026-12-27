@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { CelMaterial, Glow, OutlineMaterial, before } from '../render/cel';
 import { lens } from '../render/globals';
+import { movers } from '../render/motion';
 import { float, texture, uv } from '../render/tsl';
 import { B, BONES, Body, Fk, NB, type Side } from '../anim/rig';
 import { Animator, Loco, type PlayOpts } from '../anim/animator';
@@ -33,7 +34,7 @@ export class Actor {
       else if (n === 'face_overlay') { x.material = new CelMaterial({ kind: 'overlay', map: T.overlay, glow: g }); x.castShadow = false; x.renderOrder = 2; } else if (n === 'hair') { x.material = new CelMaterial({ kind: 'hair', map: T.hair, glow: g, alphaTest: 0.5, inner: true, mask: before(g).lessThan(0.02), ...o.mats?.hair }); add.push(x); }
     });
     if (o.outline !== 0) for (const x of add) { const m = x.clone(false); m.material = new OutlineMaterial({ map: x.material.o.map, glow: this.glow, width: o.outline ?? 1.5, mask: x.name === 'hair' ? before(this.glow).lessThan(0.02) : undefined }); m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.name = x.name + '_ink'; if (m.isSkinnedMesh) m.bind(x.skeleton, x.bindMatrix); m.morphTargetInfluences = x.morphTargetInfluences; m.morphTargetDictionary = x.morphTargetDictionary; x.parent.add(m); this.ink.push(m); }
-    if (this.skins.some((x) => x.morphTargetDictionary)) this.face = new Face(this.model, [find('eyeL'), find('eyeR')]); this.portrait(find('eyeL'), find('eyeR'), o); if (glb.extras.chains?.length) this.hair = new Springs(this.model, glb.extras);
+    if (this.skins.some((x) => x.morphTargetDictionary)) this.face = new Face(this.model, [find('eyeL'), find('eyeR')]); this.portrait(find('eyeL'), find('eyeR'), o); if (glb.extras.chains?.length) this.hair = new Springs(this.model, glb.extras); movers(this.root);
   }
   /** the strands in front of the eyes, drawn once more as glass (close-ups only) */ glass: THREE.Mesh[] = []; private eyeB: THREE.Object3D[] = [];
   /** what a drawn face needs: light that turns on it like on an egg, not on every bump, and eyes that are never lost behind the fringe */
@@ -59,7 +60,7 @@ export class Actor {
   feel(e: Emotion, amt = 1, time = 0.35) { this.face?.set(e, amt, time); }
   /** settle hair and cloth after a teleport or a cut */
   settle() { this.hair?.reset(); for (const c of this.cloths) c.reset(); this.ld.set(0, 0, 0); this.feet.reset(); }
-  addCloth(c: Cloth, mat: THREE.Material, ink?: number, bias = 0) { const m = new THREE.Mesh(c.geo, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.cloths.push(c); this.clothMeshes.push(m); if (ink) { const k = new THREE.Mesh(c.geo, new OutlineMaterial({ glow: this.glow, width: ink, color: '#1a1208', bias })); k.frustumCulled = false; m.add(k); } return m; }
+  addCloth(c: Cloth, mat: THREE.Material, ink?: number, bias = 0) { const m = new THREE.Mesh(c.geo, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; movers(m); this.cloths.push(c); this.clothMeshes.push(m); if (ink) { const k = new THREE.Mesh(c.geo, new OutlineMaterial({ glow: this.glow, width: ink, color: '#1a1208', bias })); k.frustumCulled = false; m.add(k); } return m; }
   show(on: boolean) { this.root.visible = on; for (const m of this.clothMeshes) m.visible = on; }
   addTo(s: THREE.Object3D) { s.add(this.root); for (const m of this.clothMeshes) s.add(m); return this; }
   remove() { this.root.removeFromParent(); for (const m of this.clothMeshes) m.removeFromParent(); }

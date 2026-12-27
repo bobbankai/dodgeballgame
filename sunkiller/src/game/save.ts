@@ -5,7 +5,7 @@
 import type { Run, SaveData, Settings } from './types';
 
 const KEY = 'sunkiller.save', BAK = KEY + '.bak', EVERY = 3, CLOUD_EVERY = 45;
-export const SETTINGS: Settings = { quality: 'auto', master: 1, music: 0.8, voice: 1, sfx: 0.9, subs: true, shake: 1, sens: 1, invert: false, rumble: true, difficulty: 'normal' };
+export const SETTINGS: Settings = { quality: 'auto', master: 1, music: 0.8, voice: 1, sfx: 0.9, subs: true, shake: 1, sens: 1, invert: false, rumble: true, blur: true, difficulty: 'normal' };
 export const blank = (settings: Settings = { ...SETTINGS }): SaveData => ({ v: 1, chapter: 0, point: '', lights: 0, beads: '', seen: [], endings: [], settings, run: null, stamp: 0, time: 0 });
 
 const num = (x: any, d: number, lo = -1e6, hi = 1e6) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d), str = (x: any, d = '') => (typeof x === 'string' ? x.slice(0, 64) : d), list = (x: any): string[] => (Array.isArray(x) ? [...new Set(x.filter((e) => typeof e === 'string').map((e) => e.slice(0, 64)))].slice(0, 400) : []);

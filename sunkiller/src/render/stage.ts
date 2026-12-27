@@ -34,14 +34,14 @@ export class Stage {
     this.r = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: !!o.gl, alpha: false } as any);
     this.r.toneMapping = THREE.NoToneMapping; this.r.outputColorSpace = THREE.LinearSRGBColorSpace; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; await this.r.init(); this.gl = !(this.r.backend as any).isWebGPUBackend; const dev = (this.r.backend as any).device; if (!this.gl && dev?.lost) void dev.lost.then(() => this.onLost?.());
     lens.p = this.cam.position; host.append(this.r.domElement); this.r.domElement.className = 'gl'; this.post = new Post(Q.msaa); this.sky = makeSky(); this.scene.add(this.sky);
-    const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.set(Q.shadow, Q.shadow); s.bias = -0.0006; s.normalBias = 0.022; s.radius = 1.6; s.camera.near = 1; s.camera.far = 160; this.scene.add(this.sun, this.sun.target); writeSky(SKYB, SKY0); this.setMood(MOOD0); this.resize();
+    const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.set(Q.shadow, Q.shadow); s.bias = -0.0006; s.normalBias = 0.022; s.radius = 1.6; s.camera.near = 1; s.camera.far = 160; this.scene.add(this.sun, this.sun.target); writeSky(SKYB, SKY0); this.setMood(MOOD0); this.setQuality(this.q);
   }
   resize(w = innerWidth, h = innerHeight) {
     const Q = QUALITY[this.q]; let k = Math.min(devicePixelRatio || 1, Q.scale); const px = w * h * k * k; if (px > Q.px) k *= Math.sqrt(Q.px / px); k *= this.res; this.w = Math.max(16, Math.round(w * k)); this.h = Math.max(16, Math.round(h * k));
     this.r.setPixelRatio(1); this.r.setSize(this.w, this.h, false); this.post.setSize(this.w, this.h); this.cam.aspect = this.w / this.h; this.cam.updateProjectionMatrix();
   }
   /** the picture's sharpness on top of the quality chosen, 1 or a little less */ res = 1;
-  setQuality(q: Quality) { this.q = q; const Q = QUALITY[q]; this.post.useWarp = q !== 'low'; this.post.useWet = q !== 'low'; this.post.wetSteps.value = q === 'medium' ? 18 : 26; if (this.sun.shadow.mapSize.x !== Q.shadow) { this.sun.shadow.mapSize.set(Q.shadow, Q.shadow); this.sun.shadow.map?.setSize(Q.shadow, Q.shadow); } this.resize(); }
+  setQuality(q: Quality) { this.q = q; const Q = QUALITY[q]; this.post.useWarp = q !== 'low'; this.post.useWet = q !== 'low'; this.post.useBlur = q !== 'low'; this.post.taps.value = q === 'medium' ? 7 : q === 'high' ? 9 : 11; this.post.wetSteps.value = q === 'medium' ? 18 : 26; if (this.sun.shadow.mapSize.x !== Q.shadow) { this.sun.shadow.mapSize.set(Q.shadow, Q.shadow); this.sun.shadow.map?.setSize(Q.shadow, Q.shadow); } this.resize(); }
 
   setMood(m: Mood, dur = 0) { if (dur <= 0) { this.mood = m; this.from = null; this.mix(m, m, 1); } else { this.from = this.snapshot(); this.mood = m; this.mt = 0; this.md = dur; } }
   private cur: Mood = MOOD0;

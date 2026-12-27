@@ -1,4 +1,5 @@
 // Everyone else. Each is loaded once, dressed (capes, scarves, lamps, lances) and lent out by name.
+import { movers } from '../render/motion';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Actor } from './actor';
@@ -35,7 +36,7 @@ export function lance(fine: boolean): Staff {
 /** the small lamp Hesper has kept burning since that day */
 export function beltLamp() { const B = '#a87c38', D = '#4d3b22', P: Part[] = [{ g: cyl(0.030, 0.034, 0.012, -0.088), c: D }, { g: cyl(0.010, 0.034, 0.024, -0.008), c: B }, { g: new THREE.TorusGeometry(0.014, 0.003, 5, 12).translate(0, 0.012, 0), c: B }]; for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; P.push({ g: new THREE.CylinderGeometry(0.003, 0.003, 0.066, 4).translate(Math.cos(a) * 0.027, -0.05, Math.sin(a) * 0.027), c: B }); } const g = made(P, 0.6), l = glassLamp(cyl(0.022, 0.022, 0.062, -0.05)); g.add(l.mesh); l.k.value = 1; return { group: g, lamp: l.k }; }
 /** put a thing in a hand the way a blade lies across a palm; `along` turns its long axis to where the blade would point */
-export function hold(a: Actor, side: 'L' | 'R', o: THREE.Object3D, y = 0) { const s = side === 'R' ? -1 : 1, g = new THREE.Group(); g.position.set(s * 0.078, -0.028, 0.012); g.rotation.y = s * 0.42; o.rotation.x = Math.PI / 2; o.position.set(0, 0, y); g.add(o); a.bone('hand' + side).add(g); return g; }
+export function hold(a: Actor, side: 'L' | 'R', o: THREE.Object3D, y = 0) { const s = side === 'R' ? -1 : 1, g = new THREE.Group(); g.position.set(s * 0.078, -0.028, 0.012); g.rotation.y = s * 0.42; o.rotation.x = Math.PI / 2; o.position.set(0, 0, y); g.add(o); movers(o); a.bone('hand' + side).add(g); return g; }
 
 const Q = () => new THREE.Quaternion(), M = () => new THREE.Matrix4(), frame = (u: THREE.Vector3, w: THREE.Vector3) => { const y = u.clone().normalize(), z = w.clone().addScaledVector(y, -w.dot(y)).normalize(); return M().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z); };
 /** carry the staff upright beside them, butt near the ground. `lean` tips it [ahead, outward] in degrees, `dir` says outright where it points [left, up, ahead]; null lets the arm go */

@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { CelMaterial, Glow, OutlineMaterial } from '../render/cel';
 import { clearing } from '../render/peek';
 import { G } from '../render/globals';
+import { movers } from '../render/motion';
 import { noise } from '../render/noise';
 import { Fn, cameraPosition, dot, float, mix, normalWorld, normalize, positionWorld, saturate, smoothstep, uniform, vec2, vec3, vec4, type N } from '../render/tsl';
 import type { Glb } from '../core/assets';
@@ -27,7 +28,7 @@ export class Giant {
       if (!x.isMesh) return; x.frustumCulled = false; x.castShadow = x.receiveShadow = true; this.meshes.push(x); const n: string = x.name;
       if (n.startsWith(o.eye ?? 'eyes')) { x.material = lit(this.eye, this.eyeCol); x.castShadow = false; } else if (n.startsWith(o.heart ?? 'heart')) { x.material = lit(this.heart, this.heartCol); x.castShadow = false; } else { this.skins.push(x); x.material = new CelMaterial({ kind: 'giant', vc: true, glow: this.glow, mask: clearing(), detail: 0.35, side: n.startsWith('rag') ? THREE.DoubleSide : THREE.FrontSide, rim: 1.15 }); } if (o.outline && !n.startsWith("rag") && x.geometry.attributes.color) ink.push(x);
     });
-    for (const x of ink) { const m = x.clone(false); m.material = new OutlineMaterial({ glow: this.glow, width: o.outline, mask: clearing() }); m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.name = x.name + '_ink'; m.bind(x.skeleton, x.bindMatrix); x.parent.add(m); this.ink.push(m); }
+    for (const x of ink) { const m = x.clone(false); m.material = new OutlineMaterial({ glow: this.glow, width: o.outline, mask: clearing() }); m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.name = x.name + '_ink'; m.bind(x.skeleton, x.bindMatrix); x.parent.add(m); this.ink.push(m); } movers(this.model);
     this.root.updateMatrixWorld(true); for (const names of this.info.rags ?? []) { const bones = names.map((n: string) => this.bone(n)).filter(Boolean) as THREE.Object3D[]; if (!bones.length) continue; const r: Rag = { bones, len: [], p: [], o: [], dir: [] }; bones.forEach((k, i) => { const nx = bones[i + 1]?.position.clone() ?? r.dir[i - 1].clone().multiplyScalar(r.len[i - 1]); r.len.push(nx.length()); r.dir.push(nx.normalize()); r.p.push(v()); r.o.push(v()); }); this.rags.push(r); }
     if (this.info.hooks) { this.lanterns = new Lanterns(this.info.hooks.map((h: number[]) => new THREE.Vector3(...(h as [number, number, number]))), this.bone('head'), [0.75, 1.35]); }
   }
