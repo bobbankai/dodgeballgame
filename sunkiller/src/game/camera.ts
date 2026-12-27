@@ -4,18 +4,18 @@ import * as THREE from 'three/webgpu';
 import { G } from '../render/globals';
 import type { IGame, World } from './types';
 import type { Player } from './player';
-import { clamp, damp, ease, lerp, noise1, rad, wrapPi } from '../core/math';
+import { clamp, damp, ease, lerp, noise1, rad, thud, wrapPi } from '../core/math';
 
 const V = () => new THREE.Vector3(), v0 = V(), v1 = V(), v2 = V(), q0 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 export class Rig {
-  /** where it looks, seen from above (radians, 0 = +z) */ yaw = 0; /** + looks down */ pitch = 0.16; dist = 4.2; fov = 50; private piv = V(); private d = 4.2; private first = true; private from: { p: THREE.Vector3; q: THREE.Quaternion; f: number; t: number; dur: number } | null = null; private free = 9; private shakes: { a: number; t: number; d: number }[] = []; private st = 0; private sideK = 0;
+  /** where it looks, seen from above (radians, 0 = +z) */ yaw = 0; /** + looks down */ pitch = 0.16; dist = 4.2; fov = 50; private piv = V(); private d = 4.2; private first = true; private from: { p: THREE.Vector3; q: THREE.Quaternion; f: number; t: number; dur: number } | null = null; private free = 9; private shakes: { a: number; t: number; d: number; n: number }[] = []; private kn = 0; private st = 0; private sideK = 0;
   /** a place may ask for more room, or a different height */ far = 1; lift = 0; /** pulls the eye towards something worth seeing */ hint: { p: THREE.Vector3; w: number; until: number } | null = null; private t = 0; private wob = 0; /** looking up past him at something huge */ private tilt = 0; private rise = 0.3;
   constructor(public g: IGame, public p: Player) {}
   /** stand right behind him, now */
   snap(yaw = this.p.yaw) { this.yaw = yaw; this.pitch = 0.16; this.first = true; this.from = null; this.d = this.dist; this.tilt = 0; }
   /** ease over from wherever the camera is */
   take(dur = 1.0, yaw?: number) { const c = this.g.stage.cam; this.from = { p: c.position.clone(), q: c.quaternion.clone(), f: c.fov, t: 0, dur }; if (yaw !== undefined) this.yaw = yaw; else { c.getWorldDirection(v0); this.yaw = Math.atan2(v0.x, v0.z); } this.pitch = 0.16; this.first = true; }
-  kick(a: number, at?: THREE.Vector3) { const k = at ? clamp(1.2 - at.distanceTo(this.p.pos) / 40, 0.05, 1) : 1; this.shakes.push({ a: a * k * this.g.data.settings.shake, t: 0, d: 0.28 + 0.22 * Math.min(3, a) }); if (this.shakes.length > 6) this.shakes.shift(); }
+  kick(a: number, at?: THREE.Vector3) { const k = at ? clamp(1.2 - at.distanceTo(this.p.pos) / 40, 0.05, 1) : 1; this.shakes.push({ a: a * k * this.g.data.settings.shake, t: 0, d: 0.28 + 0.22 * Math.min(3, a), n: this.kn++ }); if (this.shakes.length > 6) this.shakes.shift(); }
   look(p: THREE.Vector3, sec = 2, w = 0.8) { this.hint = { p: p.clone(), w, until: this.t + sec }; }
   /** something the size of a house is in the fight: the eye drops low behind him and looks up, so that his boots and its head are both in the picture */
   private giant(dt: number) { let B: any = null, bd = 48; for (const f of (this.g as any).foes) if (f.boss && f.alive && f.height > 6 && !f.gone) { const d = Math.hypot(f.pos.x - this.p.pos.x, f.pos.z - this.p.pos.z); if (d < bd) { bd = d; B = f; } } if (!B) return null;
@@ -42,7 +42,7 @@ export class Rig {
     const cp = Math.cos(this.pitch), sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), side = p.state === 'charge' ? -0.42 : big ? -1.15 * Math.min(1, seen * 1.6) : T ? -0.35 : -0.10; this.wob = damp(this.wob, side, 5, dt); const pv = v2.set(this.piv.x + cy * this.wob * -1, this.piv.y, this.piv.z + sy * this.wob); v0.set(pv.x - sy * cp * want, pv.y + Math.sin(this.pitch) * want, pv.z - cy * cp * want);
     const k = this.g.world.clear ? this.g.world.clear(pv, v0) : 1, dd = Math.max(0.9, want * k); this.d = dd < this.d ? damp(this.d, dd, 26, dt) : damp(this.d, dd, 3.2, dt); v0.set(pv.x - sy * cp * this.d, pv.y + Math.sin(this.pitch) * this.d, pv.z - cy * cp * this.d); const gy = this.g.world.ground(v0.x, v0.z, v0.y); if (Number.isFinite(gy) && gy > -1e5 && v0.y < gy + 0.25) v0.y = gy + 0.25;
     cam.position.copy(v0); cam.up.copy(UP); v1.set(pv.x + sy * 4, pv.y - Math.tan(this.pitch) * 4 * 0.92, pv.z + cy * 4); cam.lookAt(v1); if (this.tilt > 1e-4) cam.rotateX(this.tilt);
-    this.st += dt; let sx = 0, sY = 0, sr = 0; for (const s of this.shakes) { s.t += dt; const u = s.t / s.d; if (u >= 1) continue; const a = s.a * (1 - u) * (1 - u); sx += noise1(s.t * 17, 3 + s.a) * a; sY += noise1(s.t * 19, 7 + s.a) * a; sr += noise1(s.t * 13, 11) * a; } this.shakes = this.shakes.filter((s) => s.t < s.d); sx += noise1(this.st * 0.4, 1) * 0.05; sY += noise1(this.st * 0.46, 2) * 0.05; cam.rotateZ(sr * 0.022); cam.rotateY(sx * 0.03); cam.rotateX(sY * 0.03);
+    this.st += dt; let sx = 0, sY = 0, sr = 0; for (const s of this.shakes) { s.t += dt; const z = thud(s.t, s.d, s.a > 1.2 ? 14 : 18, s.n); sx += z[0] * s.a * 0.62; sY += z[1] * s.a * 0.62; sr += z[2] * s.a * 0.5; } this.shakes = this.shakes.filter((s) => s.t < s.d); sx += noise1(this.st * 0.4, 1) * 0.05; sY += noise1(this.st * 0.46, 2) * 0.05; cam.rotateZ(sr * 0.022); cam.rotateY(sx * 0.03); cam.rotateX(sY * 0.03);
     if (this.from) { const F = this.from; F.t += dt; const u = ease('io', clamp(F.t / F.dur)); cam.position.lerpVectors(F.p, cam.position, u); q0.copy(cam.quaternion); cam.quaternion.slerpQuaternions(F.q, q0, u); fov = lerp(F.f, fov, u); if (u >= 1) this.from = null; cam.fov = fov; } else cam.fov = cam.fov > 90 || cam.fov < 25 ? fov : damp(cam.fov, fov, 4, dt); const asp = cam.aspect; if (asp < 0.8) cam.fov = Math.min(82, cam.fov * 1.0 + (0.8 - asp) * 40); cam.near = 0.08; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
     G.peek.value.set(p.pos.x, p.pos.y + 1.05, p.pos.z, 1); G.clearing.value = 1; g.stage.focus.set(p.pos.x + sy * 2.5, p.pos.y + 0.8, p.pos.z + cy * 2.5); void rad;
   }

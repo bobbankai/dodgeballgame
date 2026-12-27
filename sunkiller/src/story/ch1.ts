@@ -16,6 +16,7 @@ import { readyLights } from '../game/lights';
 import { daybreak } from '../cine/daybreak';
 import * as scenes from '../cine/above';
 import { beaten } from '../cine/laststand';
+import { mourner as entrance } from '../cine/entrance';
 import type { Foe as Target } from '../cine/context';
 import { rad } from '../core/math';
 
@@ -50,7 +51,7 @@ export const ch1: Chapter = {
     // ── what the road was for ──
     if (t.before('arena')) {
       const C = W.spots.arena.p, rings = ['ring0', 'ring1', 'ring2', 'ring3'].map(lamp); t.goal('The ring of stones|Go in', 'arenaIn'); if (!g.done.has('s:mourner')) await t.past(53);
-      if (await t.scene('mourner', () => scenes.mourner(g, W, M), { yaw: 0, blend: 0.9 })) { t.point('arena'); } else { M.addTo(g.stage.scene); const l = W.spots.lair; M.at(l.p.x, W.ground(l.p.x, l.p.z), l.p.z, 180); M.show(true); M.play('idle', { fade: 0 }); M.eye.value = 1; g.stage.setMood(W.moods.arena); if (p.pos.z < 58) p.tp(V(0, 0, 60), 0); }
+      if (await t.scene('mourner', () => entrance(g, W, M), { yaw: Math.PI, blend: 0.9 })) { t.point('arena'); } else { M.addTo(g.stage.scene); const l = W.spots.lair; M.at(l.p.x, W.ground(l.p.x, l.p.z), l.p.z, 180); M.show(true); M.play('idle', { fade: 0 }); M.eye.value = 1; g.stage.setMood(W.moods.arena); if (p.pos.z < 58) p.tp(V(0, 0, 60), 0); }
       W.shut = true; t.calm = 'mourner'; g.audio.music('mourner', { fade: 1 }); t.glim.fear = 1; t.goal('The Mourner|It only bleeds in the light'); const F = g.add(new MournerFight(g, M, C, rings)); let told = 0; F.freeze(false); void g.wait(2.2).then(() => t.talk('a21')); void t.tip('Light a lamp', 'interact', () => rings.some((l) => l.lit), 30);
       F.onWord = (w) => { if (w === 'dark' && told++ < 3) g.hud.toast('It does not bleed in the dark'); if (w === 'down' && g.once('tip:down')) g.hud.toast('Now. The head'); if (w === 'crash' && g.once('tip:crash')) g.hud.toast('It ran into the light'); }; F.call = () => { for (const s of [-1, 1]) { const a = Math.atan2(p.pos.x - C.x, p.pos.z - C.z) + s * 0.9; g.add(S(C.x + Math.sin(a) * 19, C.z + Math.cos(a) * 19, 0.4 + (s + 1) * 0.3)); } };
       await new Promise<void>((ok) => { F.onBreak = ok; }); for (const f of g.foes) if (f !== F) f.remove(); g.foes = []; g.hud.boss(null); g.hud.objective(null); M.lanterns!.mesh.visible = true;

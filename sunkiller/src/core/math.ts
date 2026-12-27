@@ -52,3 +52,11 @@ export const fbm2 = (x: number, y: number, o = 4) => { let s = 0, a = 0.5, t = 0
 // scratch objects
 export const Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion();
 export const V0 = v3(), V1 = v3(), V2 = v3(), V3 = v3(), V4 = v3(), V5 = v3();
+/** something heavy lands and whoever holds the camera is thrown one way, swings back and settles: one body, one weight, never a tremble (at 24 pictures a second a tremble is only noise).
+ *  `q` seconds since, `d` how long until it is over, `f` how light the blow was (12 the ground itself, 18 a knock), `n` which blow. Returns sideways, up, roll, each about -1..1 */
+export const thud = (q: number, d: number, f: number, n: number): [number, number, number] => {
+  if (q < 0 || q >= d) return [0, 0, 0]; const w = TAU * clamp(f * 0.29, 2.8, 5.6), end = 1 - (q / d) * (q / d), a = Math.exp((-3.4 * q) / d) * end, an = 1.05 + noise1(n * 1.7, 5) * 0.75, s = n % 2 ? 1 : -1, x = Math.sin(w * q) * a, y = Math.sin(w * 0.63 * q) * a * 0.45;
+  return [(Math.cos(an) * x - Math.sin(an) * y) * s, Math.sin(an) * x + Math.cos(an) * y, Math.sin(w * 0.8 * q + 0.25) * a * end * s * 0.7];
+};
+/** the ground going on shaking under him, about -1..1: a rumble that can be followed by eye */
+export const rumble = (t: number, n: number) => noise1(t * 5.2, n) * 0.8 + noise1(t * 9.5, n + 7) * 0.3;

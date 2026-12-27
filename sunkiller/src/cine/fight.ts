@@ -12,7 +12,7 @@ import type { Move } from '../anim/pose';
 import type { Track } from '../anim/animator';
 import { LIB, hipsAt, hipsYaw, type Clip } from '../anim/clip';
 import { look } from '../render/post';
-import { GOLD, arriveLight, leaveLight, slam, wound } from '../vfx/acts';
+import { GOLD, arriveLight, leaveLight, quake, slam, wound } from '../vfx/acts';
 import type { Trail } from '../vfx/fx';
 import { V } from './kit';
 import { clamp, damp, ease, lerp, rad, sstep, wrapPi, type EaseName } from '../core/math';
@@ -35,6 +35,29 @@ export const RUSH: Move = { alive: 0.2, drag: 0.02, step: false, keys: [
   { t: 0, p: [0, -0.34, 0.20], r: [40, -14, 0], c: [66, -26, 0], h: [6, 10, 0], R: ['b', 0.40, 0.22, -0.46, 'bo/d', 'fist', 'bou'], L: ['c', 0.20, -0.06, 0.34, 'fi/i', 'claw', 'dob'], fl: [0.10, 0.62, 0, 0.02, -8], fr: [0.12, -0.70, 8, 0.10, 58] },
   { t: 0.12, e: 'fast', p: [0, -0.42, 0.28], r: [48, -18, 0], c: [78, -32, 0], h: [2, 12, 0], R: ['b', 0.42, 0.34, -0.48, 'bo/d', 'fist', 'bou'], L: ['c', 0.26, -0.10, 0.28, 'fi/i', 'claw', 'dob'], fl: [0.10, 0.74, 0, 0.02, -10], fr: [0.12, -0.80, 8, 0.14, 66] },
   { t: 0.5, p: [0, -0.41, 0.28], r: [47, -17, 0], c: [76, -30, 0], h: [3, 12, 0], R: ['b', 0.42, 0.35, -0.46, 'bo/d', 'fist', 'bou'], L: ['c', 0.27, -0.11, 0.27, 'fi/i', 'claw', 'dob'], fl: [0.10, 0.74, 0, 0.02, -10], fr: [0.12, -0.80, 8, 0.14, 66] }] };
+
+/** sliding backwards, as low as he can get, one hand on the ground, the blade held out behind him and his eyes on whatever did that */
+export const SKID: Move = { alive: 0.3, drag: 0.03, step: false, keys: [
+  { t: 0, p: [0, -0.40, -0.10], r: [22, 24, 0], c: [44, 34, 4], h: [-6, 4, 0], L: ['w', 0.42, 0.05, 0.50, 'fd/d', 'spread', 'oub'], R: ['c', 0.50, 0.10, -0.20, 'bo/d', 'fist', 'bou'], fl: [0.16, 0.44, 8, 0.02, 0], fr: [0.40, -0.52, 46, 0.02, 14] },
+  { t: 0.14, e: 'fast', p: [0.02, -0.50, -0.16], r: [28, 28, 0], c: [54, 40, 6], h: [-14, 2, 0], L: ['w', 0.44, 0.04, 0.46, 'fd/d', 'spread', 'oub'], R: ['c', 0.54, 0.16, -0.26, 'bo/d', 'fist', 'bou'], fl: [0.18, 0.46, 8, 0.02, 0], fr: [0.46, -0.58, 50, 0.02, 14] },
+  { t: 0.60, p: [0.02, -0.46, -0.06], r: [30, 22, 0], c: [50, 30, 4], h: [-16, -2, 0], L: ['w', 0.42, 0.06, 0.48, 'fd/d', 'spread', 'oub'], R: ['c', 0.50, 0.06, -0.28, 'bo/d', 'fist', 'bou'], fl: [0.18, 0.46, 8, 0.02, 0], fr: [0.42, -0.58, 40, 0.02, 24] },
+  { t: 0.90, p: [0, -0.40, 0.12], r: [34, 6, 0], c: [58, 4, 0], h: [-10, 0, 0], L: ['w', 0.38, 0.10, 0.52, 'fd/d', 'spread', 'oub'], R: ['c', 0.44, -0.10, -0.30, 'bd/i', 'fist', 'bou'], fl: [0.14, 0.50, 4, 0.02, 0], fr: [0.26, -0.60, 20, 0.02, 40] }] };
+
+/** a leap onto something that has to be killed from above: both fists over his head, the point downward; then all of him goes into it. The blade must be turned round (`blade.flip`); it lands at 0.74 */
+export const SPIKE: Move = { alive: 0, drag: 0.02, step: false, tumble: true, keys: [
+  { t: 0, p: [0, 0, 0], r: [4, 0, 0], c: [-6, 0, 0], h: [6, 0, 0], R: ['h', 0.12, 0.18, 0.10, 'u/i', 'fist', 'ofu'], L: ['h', 0.05, 0.26, 0.08, 'u/i', 'fist', 'ofu'], fl: [0.10, 0.24, 0, 0.56, -6], fr: [0.12, -0.46, 6, 0.24, 54] },
+  { t: 0.24, p: [0, 0, 0], r: [-14, 0, 0], c: [-34, 0, 0], h: [6, 0, 0], R: ['h', 0.10, 0.24, -0.10, 'ub/i', 'fist', 'ofu'], L: ['h', 0.03, 0.31, -0.09, 'ub/i', 'fist', 'ofu'], fl: [0.11, -0.24, 0, 0.50, 54], fr: [0.13, -0.54, 6, 0.58, 86] },
+  { t: 0.62, p: [0, 0, 0], r: [-2, 0, 0], c: [-26, 0, 0], h: [30, 0, 0], R: ['h', 0.10, 0.26, -0.08, 'ub/i', 'fist', 'ofu'], L: ['h', 0.03, 0.33, -0.07, 'ub/i', 'fist', 'ofu'], fl: [0.13, -0.12, 4, 0.52, 40], fr: [0.15, -0.44, 8, 0.56, 74] },
+  { t: 0.74, e: 'fast', p: [0, -0.36, 0], r: [34, 0, 0], c: [60, 0, 0], h: [34, 0, 0], R: ['w', -0.02, 0.62, 0.50, 'ffu/i', 'fist', 'oub'], L: ['w', 0.02, 0.72, 0.50, 'ffu/i', 'fist', 'oub'], fl: [0.22, 0.10, 14, 0.02, 0], fr: [0.24, -0.22, 18, 0.02, 30] },
+  { t: 1.0, p: [0, -0.44, 0], r: [38, 0, 0], c: [66, 0, 0], h: [30, 0, 0], R: ['w', -0.02, 0.52, 0.50, 'ffu/i', 'fist', 'oub'], L: ['w', 0.02, 0.62, 0.50, 'ffu/i', 'fist', 'oub'], fl: [0.22, 0.10, 14, 0.02, 0], fr: [0.24, -0.24, 18, 0.02, 34] },
+  { t: 1.5, p: [0, -0.44, 0], r: [38, 0, 0], c: [66, 0, 0], h: [30, 0, 0], R: ['w', -0.02, 0.52, 0.50, 'ffu/i', 'fist', 'oub'], L: ['w', 0.02, 0.62, 0.50, 'ffu/i', 'fist', 'oub'], fl: [0.22, 0.10, 14, 0.02, 0], fr: [0.24, -0.24, 18, 0.02, 34] }] };
+
+/** both fists on a hilt that sticks out of something, and that something is trying to get rid of him */
+export const HANG: Move = { alive: 0.1, drag: 0.05, step: false, tumble: true, keys: [
+  { t: 0, p: [0, -0.2, 0], r: [20, 0, 0], c: [26, 0, 0], h: [-10, 0, 0], R: ['c', 0.05, 0.26, 0.44, 'uf/i', 'fist', 'dof'], L: ['c', 0.05, 0.36, 0.42, 'uf/i', 'fist', 'dof'], fl: [0.14, -0.12, 6, 0.10, 40], fr: [0.16, -0.36, 10, 0.14, 60] },
+  { t: 0.16, p: [0, 0, 0], r: [-14, 8, 4], c: [-6, 6, 4], h: [-24, 0, 0], R: ['c', 0.06, 0.50, 0.20, 'u/i', 'fist', 'ofd'], L: ['c', 0.03, 0.56, 0.20, 'u/i', 'fist', 'ofd'], fl: [0.12, -0.10, 6, -0.16, 60], fr: [0.15, -0.26, 10, -0.12, 70] },
+  { t: 0.42, p: [0, 0, 0], r: [-34, -10, -8], c: [-18, -4, -6], h: [-26, 0, 0], R: ['c', 0.06, 0.50, 0.18, 'u/i', 'fist', 'ofd'], L: ['c', 0.03, 0.56, 0.18, 'u/i', 'fist', 'ofd'], fl: [0.16, -0.46, 6, 0.04, 74], fr: [0.20, -0.70, 14, 0.12, 90] },
+  { t: 0.7, p: [0, 0, 0], r: [-46, -14, -10], c: [-24, -6, -8], h: [-20, 0, 0], R: ['c', 0.06, 0.50, 0.18, 'u/i', 'fist', 'ofd'], L: ['c', 0.10, 0.40, 0.24, 'uo/f', 'spread', 'ofd'], fl: [0.18, -0.60, 6, 0.24, 84], fr: [0.24, -0.82, 14, 0.34, 100] }] };
 
 /** in the air, all of him drawn back like a bow, the blade in both hands behind his head; then it comes down and he goes with it */
 export const DIVE: Move = { alive: 0, drag: 0.03, step: false, tumble: true, keys: [
@@ -133,13 +156,15 @@ export class Stunt {
     }); return this;
   }
   /** anything else that says where he is */ by(t0: number, make: (from: THREE.Vector3) => Place, o: { clip?: string | Clip | Move; at?: number; speed?: number; fade?: number; feet?: boolean; dead?: boolean; melt?: number; yaw?: number } = {}) { const { c, a } = this, on = t0; t0 += c.shift; c.at(on, () => { a.swivel(a.root.rotation.y); this.take(t0, o.yaw !== undefined ? c.anchor.rotation.y + rad(o.yaw) : a.root.rotation.y, make, o); this.hold(o.feet !== false); if (o.clip) a.play(o.clip as any, { root: true, fade: o.fade ?? 0.12, at: o.at ?? 0, speed: o.speed ?? 1 }); }); return this; }
+  /** he has hold of something (a place that moves, in the world): his right fist stays on it, the rest of him goes where that takes him. `yaw` in radians, world */
+  grip(t0: number, on: () => THREE.Vector3, yaw: () => number, o: { clip?: string | Clip | Move; at?: number; speed?: number; fade?: number; melt?: number } = {}) { const { a } = this, d = V(), h = () => a.worldPos('handR', V(), V(-0.06, 0.02, 0)); return this.by(t0, () => { d.copy(h()).sub(a.root.position); let y0 = a.root.rotation.y; return (_t, out) => { const y = yaw(), k = wrapPi(y - y0), q = h().sub(a.root.position); q.applyAxisAngle(UP, k); d.lerp(q, 0.55); y0 = y; out.copy(on()).sub(d); return y; }; }, { feet: false, melt: 0.07, ...o }); }
   /** let go of him: he stays where he is */ free(t: number) { this.c.at(t, () => this.rest()); return this; }
 }
 
 /** the giant's clip is held to the scene: [moment, second of the clip] …, smooth in between. Whoever starts the clip does so at the first of them */
 export function clock(c: Cut, m: Giant, ...keys: [number, number][]) {
   const K = keys.map(([t, v]) => [t + c.shift, v]), n = K.length, d = K.slice(1).map((k, i) => (k[1] - K[i][1]) / (k[0] - K[i][0])), s = K.map((_, i) => (i === 0 ? d[0] : i === n - 1 ? d[n - 2] : (2 * d[i - 1] * d[i]) / Math.max(1e-6, d[i - 1] + d[i]))), at = (t: number) => { let i = 0; while (i < n - 2 && t > K[i + 1][0]) i++; const h = K[i + 1][0] - K[i][0], u = clamp((t - K[i][0]) / h), u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * K[i][1] + (u3 - 2 * u2 + u) * h * s[i] + (3 * u2 - 2 * u3) * K[i + 1][1] + (u3 - u2) * h * s[i + 1]; };
-  c.drives.push((dt) => { if (dt > 1e-6 && c.t >= K[0][0] && c.t <= K[n - 1][0] + dt) m.speed = clamp((at(c.t) - m.t) / dt, 0, 8); }); return c.at(keys[n - 1][0] + 0.02, () => { m.speed = clamp(s[n - 1], 0.3, 1.5); });
+  c.first.push((dt) => { if (dt > 1e-6 && c.t >= K[0][0] && c.t <= K[n - 1][0] + dt) m.speed = clamp((at(c.t) - m.t) / dt, 0, 8); }); return c.at(keys[n - 1][0] + 0.02, () => { m.speed = clamp(s[n - 1], 0.3, 1.5); });
 }
 
 /** the blade is out between these moments: its light runs over the ground and over whoever is near; a ribbon follows it in the windows named */
@@ -149,15 +174,15 @@ export function edge(c: Cut, g: Game, t0: number, t1: number, o: { len?: number;
 }
 
 /** the edge goes into something, at `t`: the breath before it, the held frames, what flies, what stays */
-export function cutIn(c: Cut, g: Game, t: number, o: { p: () => THREE.Vector3; along: () => THREE.Vector3; /** away from the skin */ out: () => THREE.Vector3; m?: Giant; bone?: string; len?: number; k?: number; big?: boolean; hold?: number; snd?: string; swing?: string | null; dark?: number }) {
+export function cutIn(c: Cut, g: Game, t: number, o: { p: () => THREE.Vector3; along: () => THREE.Vector3; /** away from the skin */ out: () => THREE.Vector3; m?: Giant; bone?: string; len?: number; k?: number; big?: boolean; hold?: number; snd?: string; swing?: string | null; /** seconds between the edge going in and the held frames (what flies has opened by then) */ late?: number }) {
   const big = !!o.big, k = o.k ?? 1; if (o.swing !== null) c.sfx(t - 0.10, o.swing ?? 'swing3', { v: 0.9 }); c.at(t, () => {
     const p = o.p(), al = o.along().normalize(), out = o.out().normalize(), W = g.world, y = W ? W.ground(p.x, p.z, p.y + 0.5) : NaN; wound(g.fx, { p, along: al, out, big, k, floor: Number.isFinite(y) ? y : undefined }); if (o.m && o.bone) { o.m.scar(o.bone, p, al, out, o.len ?? 2.2 * k); const w = o.m.glow; w.flash.value = 1; w.at.value.set(p.x, p.y, p.z, 0.9 * k); let f = 0; g.fx.later.push((dt) => { f += dt; w.flash.value = Math.max(0, 1 - f / 0.34); return f > 0.36; }); }
-    look.radial.value = big ? 0.16 : 0.08; }); c.tween(t, t + 0.16, (u) => { look.radial.value = (big ? 0.16 : 0.08) * (1 - u); }, 'out'); c.stop(t + 0.012, o.hold ?? (big ? 0.13 : 0.08)).punch(t, big ? 0.13 : 0.08, big ? 0.6 : 0.4).kick(t, big ? 2.2 : 1.2, big ? 0.6 : 0.4, 22).sfx(t, o.snd ?? 'hit_heavy', { v: big ? 1 : 0.85 }); if (big) c.sfx(t + 0.01, 'impact_big', { v: 0.7 }); return c;
+    look.radial.value = big ? 0.16 : 0.08; }); c.tween(t, t + 0.16, (u) => { look.radial.value = (big ? 0.16 : 0.08) * (1 - u); }, 'out'); c.stop(t + (o.late ?? 0.012), o.hold ?? (big ? 0.13 : 0.08)).punch(t, big ? 0.13 : 0.08, big ? 0.6 : 0.4).kick(t, big ? 2.2 : 1.2, big ? 0.6 : 0.4, 22).sfx(t, o.snd ?? 'hit_heavy', { v: big ? 1 : 0.85 }); if (big) c.sfx(t + 0.01, 'impact_big', { v: 0.7 }); return c;
 }
 
 /** something huge comes down: the ground gives, a wall of dust runs outward, stones as big as heads go up */
-export function crash(c: Cut, g: Game, t: number, at: () => THREE.Vector3, r: number, o: { wave?: [number, number]; life?: number; v?: number; shake?: number; hold?: number; near?: () => THREE.Vector3; stones?: number; snd?: string | null } = {}) {
-  const S = o.shake ?? 1; c.at(t, () => { const p = at(), W = g.world, y = W ? W.ground(p.x, p.z, p.y + 3) : NaN; if (Number.isFinite(y) && y > -50) p.y = y; slam(g.fx, p, r, { wave: o.wave ?? [r * 0.5, r * 3.6], life: o.life ?? 0.7, to: o.near?.() }); g.fx.blast(p, r * 6, 1.1, 26); g.fx.rubble({ p: p.clone().setY(p.y + 0.35), n: o.stones ?? 14, size: [0.07, 0.30], speed: [4, 12], dir: UP, cone: 0.75, r: r * 0.55, heat: 0, life: [2, 3.4] });
+export function crash(c: Cut, g: Game, t: number, at: () => THREE.Vector3, r: number, o: { wave?: [number, number]; life?: number; v?: number; shake?: number; hold?: number; near?: () => THREE.Vector3; stones?: number; snd?: string | null; /** as heavy as the giant itself: the ground goes up like a crown; 0..1 = how much light comes up with it */ quake?: number } = {}) {
+  const S = o.shake ?? 1; c.at(t, () => { const p = at(), W = g.world, y = W ? W.ground(p.x, p.z, p.y + 3) : NaN; if (Number.isFinite(y) && y > -50) p.y = y; slam(g.fx, p, r, { wave: o.wave ?? [r * 0.5, r * 3.6], life: o.life ?? 0.7, to: o.near?.() }); if (o.quake !== undefined) quake(g.fx, p, r, { warm: o.quake, to: o.near?.() }); g.fx.blast(p, r * 6, 1.1, 26); g.fx.rubble({ p: p.clone().setY(p.y + 0.35), n: o.stones ?? 14, size: [0.07, 0.30], speed: [4, 12], dir: UP, cone: 0.75, r: r * 0.55, heat: 0, life: [2, 3.4] });
     for (let i = 0; i < 9; i++) { const an = (i / 9) * 6.283 + 0.3, d = V(Math.cos(an), 0.28, Math.sin(an)); g.fx.dust({ p: p.clone().addScaledVector(d, r * 0.7), r: r * 0.4, n: 4, size: 0.34 * Math.sqrt(r), life: 1.5, dir: d.multiplyScalar(r * 2.6), dark: '#1a1d27', light: '#5b6373', delay: 0.02 }); } }).kick(t, 3.2 * S, 0.9, 16).stop(t + 0.012, o.hold ?? 0.06); if (o.snd !== null) c.sfx(t, o.snd ?? 'mourner_slam', { v: o.v ?? 1 }).sfx(t + 0.02, 'sub_drop', { v: 0.6 * S }).sfx(t + 0.10, 'rock_fall', { v: 0.5 * S }); return c;
 }
 
