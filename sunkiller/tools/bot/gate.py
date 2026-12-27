@@ -1,4 +1,4 @@
-"""gate.py fight|quiet <clip.mp4> [from] [to] [--cam path.json]: does this scene go into the game?
+"""gate.py fight|quiet <clip.mp4> [from] [to] [--cam path.json@seconds into the scene where the film begins]: does this scene go into the game?
  Everything is measured on the finished film the way it is measured on professional ones, and has to fall where theirs fall. The limits below are not taste: they are what 13 fights and 7 quiet scenes from five
  professional animated films measure (Sintel, Tears of Steel, Agent 327, Charge, Spring), and the same films spoiled on purpose (every second picture held, pictures at the wrong moment, a trembling camera,
  movement that stops dead) fall outside. What it cannot see - whether a pose is strong, a face believable, a story told - somebody has to look at."""
@@ -19,6 +19,10 @@ def main():
     if '--cam' in A: i=A.index('--cam'); cam=A[i+1]; del A[i:i+2]
     kind,f=A[0],A[1]; a=float(A[2]) if len(A)>2 else 0; b=float(A[3]) if len(A)>3 else None; k=2 if kind=='fight' else 3; r=gauge.job([f,a,b,os.path.basename(f)])
     if 'error' in r: print(r['error']); return 2
+    if cam: # the real camera, frame by frame, in place of what can be guessed from the pictures (dust, flashes and fog that fill the frame fool the guess)
+        import campath, numpy as np
+        p,_,t0=cam.partition('@'); J=json.load(open(p)); J=json.loads(J) if isinstance(J,str) else J; fps=J['fps']; i0=round((float(t0 or 0)+a)*fps); V=campath.path(J['d'][i0:i0+round(r['sec']*fps)],fps); cv=np.hypot(V[:,0],V[:,1]); cj=np.abs(np.diff(V[:,:2],n=2,axis=0)).sum(1)
+        r['camv']=float(np.nanmedian(cv)); r['camj']=float(np.nanmedian(cj)/max(np.nanmean(cv),0.02))
     bad=[]; print(f"{r['name']}  {r['sec']} s, {r['cuts']} cuts, judged as a {kind} scene")
     for row in LIMITS:
         v=r.get(row[0]); lo,hi=row[k]

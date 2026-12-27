@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { G } from '../render/globals';
 import { noise } from '../render/noise';
-import { Fn, abs, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cross, distance, exp, float, instanceIndex, max, mix, normalize, positionGeometry, pow, saturate, smoothstep, step, uniformArray, varying, vec2, vec3, vec4, type N } from '../render/tsl';
+import { Fn, abs, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cross, distance, dot, exp, float, instanceIndex, max, mix, normalize, positionGeometry, pow, saturate, smoothstep, step, uniformArray, varying, vec2, vec3, vec4, type N } from '../render/tsl';
 import { clamp } from '../core/math';
 
 const MAX = 16;
@@ -21,11 +21,11 @@ export class Strokes {
   constructor() {
     const g = new THREE.InstancedBufferGeometry(), pl = new THREE.PlaneGeometry(1, 2, 32, 1); g.setIndex(pl.index); g.setAttribute('position', pl.getAttribute('position')); g.setAttribute('uv', pl.getAttribute('uv')); g.instanceCount = 0;
     const m = new THREE.NodeMaterial(); m.name = 'stroke'; m.transparent = true; m.depthWrite = false; m.lights = false; (m as any).fog = false; m.side = THREE.DoubleSide; m.blending = THREE.CustomBlending; m.blendSrc = m.blendSrcAlpha = THREE.OneFactor; m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
-    const A = this.A.element(instanceIndex), B = this.B.element(instanceIndex), C = this.C.element(instanceIndex), q = positionGeometry, s = q.x.add(0.5).mul(C.x), P = mix(A.xyz, B.xyz, s), ax = normalize(B.xyz.sub(A.xyz)), full = pow(saturate(s.mul(float(1).sub(s)).mul(4)), 0.62), W = A.w.mul(full).mul(C.w.mul(7).add(1)), px = distance(P, cameraPosition).mul(0.0010), wide = max(W, px), side = normalize(cross(cameraPosition.sub(P), ax));
-    m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(P.add(side.mul(q.y).mul(wide).mul(6)), 1)); const vy = varying(q.y), vs = varying(s), vC = varying(C), vi = varying(B.w), vL = varying(distance(A.xyz, B.xyz)), thin = varying(W.div(max(wide, 1e-6)).mul(smoothstep(0, 0.02, full))), sd = varying(A.x.mul(0.37).add(B.y.mul(0.71)));
+    const A = this.A.element(instanceIndex), B = this.B.element(instanceIndex), C = this.C.element(instanceIndex), q = positionGeometry, s = q.x.add(0.5).mul(C.x), P = mix(A.xyz, B.xyz, s), ax = normalize(B.xyz.sub(A.xyz)), full = pow(saturate(s.mul(float(1).sub(s)).mul(4)), 0.62), W = A.w.mul(full).mul(C.w.mul(7).add(1)), /* never thinner than a pixel and a half: then it only gets fainter, instead of falling apart into beads */ px = distance(P, cameraPosition).mul(G.pixel).mul(1.5).div(cameraProjectionMatrix.element(1).element(1)), wide = max(W, px), side = normalize(cross(cameraPosition.sub(P), ax));
+    m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(P.add(side.mul(q.y).mul(wide).mul(6)), 1)); const vy = varying(q.y), vs = varying(s), vC = varying(C), vi = varying(B.w), vL = varying(distance(A.xyz, B.xyz)), thin = varying(W.div(max(wide, 1e-6)).mul(smoothstep(0, 0.02, full))), sd = varying(A.x.mul(0.37).add(B.y.mul(0.71))), low = varying(dot(P, G.slice.xyz).sub(G.slice.w));
     m.fragmentNode = Fn(() => {
       const h = vC.y, y = abs(vy).mul(6), n = noise(vec2(vs.mul(vL).mul(0.24).add(sd), sd.mul(3).add(vy.mul(0.10)))).b, n2 = noise(vec2(vs.mul(vL).mul(0.9).sub(G.time.mul(0.5)).add(sd), sd)).a, /* the edge of an old one is dry */ dry = smoothstep(n.sub(0.16), n.add(0.16), h.mul(1.3).add(0.30)), core = smoothstep(1.0, 0.50, y).mul(dry), sheath = exp(y.sub(0.8).max(0).mul(-1.05)).mul(smoothstep(6, 3.6, y)), head = exp(vC.x.sub(vs).abs().mul(-14)).mul(vC.z);
-      const hot = mix(mix(vec3(0.95, 0.20, 0.022), vec3(2.3, 1.20, 0.30), smoothstep(0.06, 0.38, h)), vec3(4.2, 3.7, 2.8), smoothstep(0.45, 0.95, h)), k = saturate(h.mul(1.15).add(0.12)), c = hot.mul(core).mul(n2.mul(0.35).add(0.85)).mul(1.15).add(vec3(1.9, 0.92, 0.22).mul(sheath).mul(k).mul(0.40)).add(vec3(4.2, 3.6, 2.6).mul(sheath).mul(head)), fade = float(1).sub(vC.w).mul(vi);
+      const hot = mix(mix(vec3(0.95, 0.20, 0.022), vec3(2.3, 1.20, 0.30), smoothstep(0.06, 0.38, h)), vec3(4.2, 3.7, 2.8), smoothstep(0.45, 0.95, h)), k = saturate(h.mul(1.15).add(0.12)), c = hot.mul(core).mul(n2.mul(0.35).add(0.85)).mul(1.15).add(vec3(1.9, 0.92, 0.22).mul(sheath).mul(k).mul(0.40)).add(vec3(4.2, 3.6, 2.6).mul(sheath).mul(head)), fade = float(1).sub(vC.w).mul(vi).mul(mix(float(1), smoothstep(-0.35, 0.05, low), G.sliceLow));
       return vec4(c.mul(fade).mul(thin), core.mul(k).mul(0.6).mul(fade).mul(thin)).mul(step(0.0001, vC.x)); })();
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 22; this.mesh.name = 'strokes'; this.mesh.visible = false;
   }
