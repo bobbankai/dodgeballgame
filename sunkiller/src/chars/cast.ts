@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Actor } from './actor';
 import { bodyCaps, scarfCloth } from './lior';
-import { loadGlb } from '../core/assets';
+import { loadGlb, url } from '../core/assets';
 import { Cloth } from '../anim/dynamics';
 import { CelMaterial, OutlineMaterial } from '../render/cel';
 import { noise } from '../render/noise';
@@ -38,9 +38,9 @@ export function beltLamp() { const B = '#a87c38', D = '#4d3b22', P: Part[] = [{ 
 export function hold(a: Actor, side: 'L' | 'R', o: THREE.Object3D, y = 0) { const s = side === 'R' ? -1 : 1, g = new THREE.Group(); g.position.set(s * 0.078, -0.028, 0.012); g.rotation.y = s * 0.42; o.rotation.x = Math.PI / 2; o.position.set(0, 0, y); g.add(o); a.bone('hand' + side).add(g); return g; }
 
 const Q = () => new THREE.Quaternion(), M = () => new THREE.Matrix4(), frame = (u: THREE.Vector3, w: THREE.Vector3) => { const y = u.clone().normalize(), z = w.clone().addScaledVector(y, -w.dot(y)).normalize(); return M().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z); };
-/** carry the staff upright beside them, butt near the ground. `lean` tips it [ahead, outward] in degrees; null lets the arm go */
-export function carry(a: Extra, o: { x?: number; y?: number; z?: number; lean?: [number, number]; w?: number; slide?: number } | null = {}) {
-  if (!o || !a.lance) { delete a.hands.R; return; } const g = a.lance.group, s = g.parent!, k = a.body.hipH / 0.95; g.position.set(0, 0, o.slide ?? -0.14); const L = s.quaternion.clone().multiply(g.quaternion), up = V(0, 1, 0).applyQuaternion(L), [f, w] = o.lean ?? [3, 3], d = V(-Math.sin(w * 0.01745), 1, Math.sin(f * 0.01745)).normalize(), src = frame(up, V(-1, 0, 0)), dst = frame(d, V(0.28, 0, 1));
+/** carry the staff upright beside them, butt near the ground. `lean` tips it [ahead, outward] in degrees, `dir` says outright where it points [left, up, ahead]; null lets the arm go */
+export function carry(a: Extra, o: { x?: number; y?: number; z?: number; lean?: [number, number]; dir?: [number, number, number]; w?: number; slide?: number } | null = {}) {
+  if (!o || !a.lance) { delete a.hands.R; return; } const g = a.lance.group, s = g.parent!, k = a.body.hipH / 0.95; g.position.set(0, 0, o.slide ?? -0.14); const L = s.quaternion.clone().multiply(g.quaternion), up = V(0, 1, 0).applyQuaternion(L), [f, w] = o.lean ?? [3, 3], d = (o.dir ? V(...o.dir) : V(-Math.sin(w * 0.01745), 1, Math.sin(f * 0.01745))).normalize(), src = frame(up, V(-1, 0, 0)), dst = frame(d, V(0.28, 0, 1));
   const h = (a.hands.R ??= { pos: V(), w: 1 }); h.pos.set(o.x ?? -0.30, (o.y ?? 1.10) * k, o.z ?? 0.17); h.rot = Q().setFromRotationMatrix(dst.multiply(src.transpose())); h.w = o.w ?? 1; h.world = false; h.pole = V(-0.5, -1, -0.5); h.fingers = 'grip'; return h;
 }
 
@@ -60,7 +60,7 @@ const kept = new Map<string, Promise<Extra>>();
 /** `n` asks for another copy (soldiers, crowds) */
 export function person(who: Who, n = 0): Promise<Extra> {
   const key = who + n, had = kept.get(key); if (had) return had; const p = (async () => {
-    const glb = await loadGlb(`chars/${FILE[who]}.glb`), a = new Actor(glb, { name: who[0].toUpperCase() + who.slice(1), walk: true }) as Extra; a.root.updateMatrixWorld(true);
+    const glb = await loadGlb(`chars/${FILE[who]}.glb`); if (who === 'hespery') { const t = glb.textures.face, y = await new THREE.TextureLoader().loadAsync(url('chars/hespery_face.webp')); y.colorSpace = t.colorSpace; y.flipY = false; y.anisotropy = t.anisotropy; y.wrapS = t.wrapS; y.wrapT = t.wrapT; glb.textures.face = y; /* before the lines and the scar */ } const a = new Actor(glb, { name: who[0].toUpperCase() + who.slice(1), walk: true }) as Extra; a.root.updateMatrixWorld(true); if (a.hair) a.hair.limit = 0.34; // a fringe is not a flag
     if (who === 'hesper' || who === 'hespery') { a.glow.tipCol.value.set('#b4b8c4'); if (who === 'hespery') a.glow.tips.value = 0; cape(a, who === 'hesper' ? 8 : 5, '#a87c38'); a.lance = lance(true); hold(a, 'R', a.lance.group); if (who === 'hesper') { const spot = glb.extras.lamp as number[] | undefined, b = (a.belt = beltLamp()), h = a.bone('hips'); if (spot) { h.add(b.group); b.group.position.copy(h.worldToLocal(V(a.root.position.x + spot[0] - 0.045, spot[1] - 0.035, a.root.position.z + spot[2] + 0.20))); } } }
     if (who === 'vigil') { cape(a, 9, '#7d6536'); a.lance = lance(false); hold(a, 'R', a.lance.group); }
     if (who === 'orli') scarf(a, 0.72, [13, 10]); if (who === 'orli13') scarf(a, 0.92, [13, 10]); return a;

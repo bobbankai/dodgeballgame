@@ -7,7 +7,7 @@ import { noise, triNoise } from './noise';
 import { horizon } from './sky';
 import {
   Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cross, diffuseColor, distance, dot, exp, float, length, max, min, mix, modelViewMatrix, normalLocal, normalWorld, normalize, positionLocal, positionWorld, pow, reflect,
-  saturate, screenSize, select, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, frontFacing, type N,
+  saturate, screenSize, select, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, frontFacing, type N,
 } from './tsl';
 
 /** state shared by all the materials of one actor */
@@ -18,7 +18,8 @@ export class Glow {
   /** struck by light: how hard, its colour, and where it went in (xyz, w = how far it reaches at full strength, metres; 0 = everywhere) */ flash = uniform(0) as N; flashCol = uniform(new THREE.Color('#ffdca0')) as N; at = uniform(new THREE.Vector4(0, 0, 0, 0)) as N;
   /** 0 solid .. 1 gone, burning away along noise */ dissolve = uniform(0) as N; edge = uniform(new THREE.Color('#ffc45a')) as N;
   /** made of light: 0 flesh .. 1 spirit */ spirit = uniform(0) as N; spiritCol = uniform(new THREE.Color('#ffd98a')) as N;
-  /** extra ambient, so a face can be kept readable */ fill = uniform(1) as N; tint = uniform(new THREE.Color(1, 1, 1)) as N; wet = uniform(0) as N; opacity = uniform(1) as N;
+  /** extra ambient, so a face can be kept readable */ fill = uniform(1) as N; tint = uniform(new THREE.Color(1, 1, 1)) as N; /** eyes brimming, 0..1 */ wet = uniform(0) as N; /** a tear on its way down each cheek: left, right, 0 none .. 1 at the jaw */ tear = uniform(new THREE.Vector2()) as N; /** in the unposed face: middle of the left iris (x, y) and its radius */ eyeAt = uniform(new THREE.Vector3(0, -9, 0.015)) as N; opacity = uniform(1) as N;
+  /** light poured into a body: where it goes in (in the unposed body, metres) and how far it has run from there; how strong; its colour */ pour = uniform(new THREE.Vector4(0, 0, 0, 0)) as N; pourK = uniform(0) as N; pourCol = uniform(new THREE.Color('#ffb648')) as N;
   /** multiplies the scene's rim light */ rim = uniform(1) as N; /** how much the air between hides it: below 1 it stays a dark shape however far off it is */ haze = uniform(1) as N;
   /** hair marked at the tip: how much, and what colour it turns (burnt straw; a grey streak) */ tips = uniform(1) as N; tipCol = uniform(new THREE.Color('#e8b45c')) as N;
   /** where his eyes are (world); in close-ups the strands in front of them let them through, each eye as far as it looks this way (veil: left, right, 0..1) */ eyeL = uniform(new THREE.Vector3(0, -999, 0)) as N; eyeR = uniform(new THREE.Vector3(0, -999, 0)) as N; veil = uniform(new THREE.Vector2()) as N;
@@ -31,6 +32,7 @@ export interface CelOpts {
   gloss?: number; rim?: number; side?: THREE.Side; alphaTest?: number; transparent?: boolean;
   /** replace or adjust the painted colour. gets {P, N, base} */ albedo?: (c: { P: N; N: N; base: N }) => N;
   emissive?: (c: { P: N; N: N; V: N; base: N; shadow: N }) => N;
+  /** a body whose vertices rest where they were modelled: light can be poured into it (Glow.pour) */ inner?: boolean;
   position?: N; normal?: (n: N) => N; ao?: N; ramp?: [number, number]; detail?: number; fog?: boolean; foliage?: boolean; mask?: N;
   /** metres towards the camera (loose cloth over other cloth) */ bias?: number;
 }
@@ -82,6 +84,13 @@ class CelModel extends THREE.LightingModel {
       const f = float(1).sub(saturate(dot(Nw, V))), dirn = smoothstep(-0.1, 0.55, dot(Nw, G.rimDir)), e = smoothstep(kind === 'face' ? 0.66 : 0.55, kind === 'face' ? 0.8 : 0.7, f).mul(dirn).mul(ao); c = c.add(G.rim.mul(e).mul(base.mul(0.6).add(0.4)).mul(o.rim ?? 1).mul(g ? g.rim : 1));
     }
     if (o.emissive) c = c.add(o.emissive({ P, N: Nw, V, base, shadow }));
+    if (g && kind === 'face') { // water: a trembling line along the lower lid, a second glint, and what runs over
+      const q = attribute('position', 'vec3') as N, r = g.eyeAt.z, sd = step(0, q.x), ux = abs(q.x).sub(g.eyeAt.x).div(r), uy = q.y.sub(g.eyeAt.y).div(r), iris = step(0.5, uv().x).mul(step(uv().y, 0.5)), tr = sin(G.time.mul(7.3).add(ux.mul(6)).add(sd)).mul(0.035), wl = light.mul(0.55).add(0.30);
+      const pool = smoothstep(0.15, 0.02, abs(length(vec2(ux.mul(0.92), uy.sub(0.04))).sub(0.80).add(tr))).mul(smoothstep(-0.12, -0.42, uy)), dot2 = smoothstep(0.20, 0.13, length(vec2(ux.add(sd.mul(2).sub(1).mul(0.36)).add(tr), uy.add(0.36).add(tr.mul(0.7))))); c = c.add(wl.mul(pool.mul(0.9).add(dot2)).mul(iris).mul(g.wet));
+      const k = mix(g.tear.y, g.tear.x, sd), L = float(4.3), y0 = float(-0.90), s = y0.sub(uy).div(L), cx = sin(s.mul(3.1).add(0.35)).mul(0.24).sub(0.10).add(sin(s.mul(17).add(sd.mul(2))).mul(0.022)), dx = ux.sub(cx), w = float(0.062).add(smoothstep(0.35, 0.0, abs(s.sub(k))).mul(0.034)), in01 = smoothstep(-0.004, 0.012, s).mul(smoothstep(k.add(0.004), k.sub(0.006), s)), tip = k.mul(L).negate().add(y0), dy = uy.sub(tip.add(0.06)), drop = length(vec2(ux.sub(sin(k.mul(3.1).add(0.35)).mul(0.24).sub(0.10)), dy.mul(select(dy.greaterThan(0), float(0.62), float(1))))).sub(0.140);
+      const run = abs(dx).sub(w), on = smoothstep(0.01, 0.05, k).mul(iris.oneMinus()), body = max(smoothstep(0.022, -0.012, run).mul(in01), smoothstep(0.022, -0.012, drop)).mul(on), edge = max(smoothstep(0.035, 0.0, abs(run.add(0.004))).mul(in01).mul(step(0, dx)), smoothstep(0.040, 0.0, abs(drop.add(0.006))).mul(step(dy, 0.03))).mul(on), hl = max(smoothstep(0.022, 0.004, abs(dx.add(w.mul(0.45)))).mul(in01).mul(0.55), smoothstep(0.050, 0.022, length(vec2(ux.sub(sin(k.mul(3.1).add(0.35)).mul(0.24).sub(0.10)).add(0.030), dy.sub(0.035))))).mul(on);
+      c = mix(c, c.mul(vec3(0.94, 0.97, 1.03)).add(wl.mul(0.10)), body); c = c.mul(edge.mul(0.42).oneMinus()); c = c.add(wl.mul(hl).mul(0.95));
+    }
     { // where Lior's cut went through everything that stood in its way: a burning line that eats into both sides
       const sd = abs(dot(P, G.slice.xyz).sub(G.slice.w)), w = G.sliceAt.w, tn = noise(vec2(P.x.add(P.z).mul(0.35), P.y.mul(0.2).sub(G.time.mul(0.12)))).a.sub(0.5), near = smoothstep(G.sliceAt.z, G.sliceAt.z.mul(0.75), distance(P.xz, G.sliceAt.xy)).mul(G.sliceK), a = sd.div(max(w, 0.001)).add(tn.mul(1.3));
       c = mix(c, vec3(1.6, 0.52, 0.09), smoothstep(2.6, 2.2, a).mul(near)); c = mix(c, vec3(2.8, 1.5, 0.42), smoothstep(1.7, 1.45, a).mul(near)); c = mix(c, vec3(4.2, 3.6, 2.5), smoothstep(1.0, 0.8, a).mul(near)); c = c.add(base.mul(vec3(1.7, 0.8, 0.25)).mul(exp(a.max(0).mul(-0.16))).mul(near).mul(0.9));
@@ -99,6 +108,10 @@ class CelModel extends THREE.LightingModel {
           const th = e.g, on = smoothstep(th.sub(0.10), th.add(0.02), g.power).mul(step(0.002, g.power)), front = exp(abs(g.power.sub(th)).mul(-14)).mul(step(0.02, g.power)).mul(step(g.power, 1.05));
           c = c.add(mix(g.col, g.hot, front.mul(0.8).add(saturate(g.heat.sub(1.5).mul(0.4)))).mul(e.r).mul(on.mul(pulse.mul(nn.mul(0.7).add(0.6))).add(front.mul(1.5))).mul(g.heat).mul(3.0));
         }
+      }
+      if (o.inner) { // a hand on the sun: it runs in under the skin and through the clothes, a bright front with a glow behind it
+        const q = attribute('position', 'vec3') as N, nq = attribute('normal', 'vec3') as N, w = g.pour.w, on = step(0.001, w).mul(g.pourK), d = distance(q, g.pour.xyz).add(triNoise(q, nq, 4.6).r.sub(0.5).mul(0.14)), see = kind === 'face' ? step(0.5, uv().x).mul(step(uv().y, 0.5)).oneMinus() : kind === 'hair' ? float(0.20) : mix(float(0.34), float(1), skin);
+        const inn = smoothstep(w, w.sub(0.17), d).mul(on).mul(see), fr = exp(d.sub(w).div(0.032).pow(2).negate()).mul(on), vein = smoothstep(0.60, 0.76, triNoise(q, nq, 6.5).b); c = mix(c, base.mul(g.pourCol).mul(2.0).add(g.pourCol.mul(0.20)), inn.mul(0.62)); c = c.add(g.pourCol.mul(vein).mul(inn).mul(pulse)).add(mix(g.pourCol, g.hot, 0.55).mul(fr).mul(see.mul(1.7).add(0.25)));
       }
       { // it burns white round the wound, and from there the light runs along every edge of the body
         const fk = saturate(g.flash), near = select(g.at.w.greaterThan(0.01), exp(distance(P, g.at.xyz).div(max(g.at.w, 0.01)).pow(2).negate()), float(1)), ed = pow(float(1).sub(saturate(dot(Nw, V))), 2.2), lines = triNoise(P, Nw, 0.9).b; const eat = triNoise(P, Nw, 2.6).r.sub(0.5), sh = near.mul(fk).mul(1.25).add(eat.mul(0.55)).toVar(); /* a drawn burn, not a glow: two flat steps with a torn edge that shrink back to where it went in */ c = mix(c, vec3(1.9, 0.62, 0.12), smoothstep(0.33, 0.38, sh).mul(smoothstep(0, 0.04, fk)).mul(0.85)); c = mix(c, g.flashCol.mul(1.25), smoothstep(0.42, 0.48, sh).mul(0.95)); c = mix(c, vec3(3.0, 2.75, 2.2), smoothstep(0.74, 0.82, sh)); c = c.add(g.flashCol.mul(fk).mul(near.oneMinus()).mul(ed.mul(1.5).add(smoothstep(0.62, 0.70, lines).mul(0.20)))); }

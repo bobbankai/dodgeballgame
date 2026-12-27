@@ -2,14 +2,16 @@
 import * as THREE from 'three/webgpu';
 import type { Game } from '../game/game';
 import type { Sunstair } from '../world/sunstair';
-import type { Extra } from '../chars/cast';
+import { carry, type Extra } from '../chars/cast';
 import type { Ride } from '../chars/ride';
 import type { Bracelet } from '../chars/beads';
 import type { Player } from '../game/player';
-import { V, faceOf, mist, open, palm, reach, stand, stroll, touch, track } from './kit';
+import { V, calm, faceOf, mist, open, palm, reach, stand, stroll, touch, track, weep } from './kit';
 import type { Move } from '../anim/pose';
 import { LETTERS, type Letter } from '../chars/beads';
 import { look } from '../render/post';
+import { RIDE } from '../chars/ride';
+import { clamp, ease, lerp } from '../core/math';
 
 /** everyone who climbs the stair, and what they carry */
 export interface Kids { boy: Extra; girl: Extra; guard: Extra; P: Player; ride: Ride; beads: Bracelet }
@@ -115,4 +117,102 @@ export function beads(g: Game, W: Sunstair, K: Kids) {
   c.shot(31.9, { p: [[2.45, 0.34, -2.3], [2.30, 0.55, -2.6]], l: [[1.75, 1.15, 0], [1.7, 1.35, 0]], fov: [36, 38], hand: 0.2, e: 'io', ap: 0.03, range: 1.5, sh: 6 });
   c.music(31.6, 'prologue', { fade: 3 }); c.at(T, () => {}); c.end = () => { boy.anim.clear(); girl.feet.air = true; boy.hands = {}; girl.hands = {}; boy.look.at = girl.look.at = null; if (!ride.on) { stand(c, g, boy, 1.9, 0, 0); ride.mount(); } ride.sag = 0; for (const l of LETTERS) B.beads[l].lit.value = 0; K.P.tp(boy.pos.clone(), 0); };
   return c;
+}
+
+/** the end of a shift: at ease, the lance across, a look back over her shoulder, and the way open again */
+export const WARD: Move = { alive: 0.8, drag: 0.09, keys: [
+  { t: 0, p: [0.025, -0.012, 0], r: [0, 3, -2], c: [2, 2, 1], h: [7, -4, 3], L: ['b', -0.03, 0.06, -0.16, 'i/b', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.07, 24] },
+  { t: 1.2, p: [0.025, -0.012, 0], r: [0, 2, -2], c: [2, 0, 1], h: [10, -10, 2], L: ['b', -0.03, 0.06, -0.16, 'i/b', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.07, 24] },
+  { t: 1.9, p: [0.03, -0.012, 0], r: [0, 2, -2], c: [2, -7, 1], h: [13, -26, 1], L: ['b', -0.03, 0.06, -0.16, 'i/b', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.07, 24] },
+  { t: 2.3, p: [0.045, -0.022, -0.01], r: [0, 3, -2], c: [1, -1, 0], h: [12, -26, 3], L: ['b', 0.12, 0.02, -0.10, 'di/b', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.07, 24] },
+  { t: 2.72, e: 'fast', p: [-0.07, -0.045, 0.03], r: [3, -10, 3], c: [6, -20, 4], h: [15, -31, -3], L: ['b', 0.20, 0.02, 0.02, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.26, 0.14, 30] },
+  { t: 3.3, p: [-0.06, -0.03, 0.02], r: [2, -9, 2], c: [4, -17, 3], h: [13, -30, -4], L: ['b', 0.19, 0.0, 0.06, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.26, 0.14, 30] },
+  { t: 4.3, p: [-0.06, -0.03, 0.02], r: [2, -9, 2], c: [7, -18, 3], h: [15, -30, 3], L: ['b', 0.21, 0.10, 0.12, 'df/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.26, 0.14, 30] },
+  { t: 5.05, p: [-0.06, -0.03, 0.02], r: [2, -9, 2], c: [8, -18, 3], h: [17, -30, 4], L: ['b', 0.21, 0.25, 0.27, 'f/d', 'flat', 'dob'], fl: [0.10, 0.02, 14], fr: [0.26, 0.14, 30] },
+  { t: 5.6, p: [-0.06, -0.03, 0.02], r: [2, -9, 2], c: [6, -17, 3], h: [13, -31, 6], L: ['b', 0.32, 0.20, 0.22, 'fo/d', 'open', 'dob'], fl: [0.10, 0.02, 14], fr: [0.26, 0.14, 30] },
+  { t: 6.6, p: [-0.055, -0.03, 0.02], r: [2, -9, 2], c: [4, -16, 3], h: [14, -30, 2], L: ['b', 0.18, 0.0, 0.08, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.26, 0.14, 30] },
+  { t: 9.0, p: [-0.05, -0.03, 0.02], r: [2, -9, 2], c: [5, -17, 3], h: [15, -29, 0], L: ['b', 0.18, 0.0, 0.08, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.26, 0.14, 30] },
+  { t: 11.2, p: [-0.05, -0.03, 0.02], r: [2, -9, 2], c: [5, -16, 2], h: [15, -28, -2], L: ['b', 0.18, 0.0, 0.08, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.26, 0.14, 30] },
+  { t: 12.1, p: [-0.05, -0.03, 0.02], r: [2, -9, 2], c: [6, -16, 2], h: [17, -27, -6], L: ['b', 0.18, 0.0, 0.08, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.26, 0.14, 30] },
+  { t: 12.95, p: [-0.05, -0.03, 0.01], r: [0, -16, 1], c: [1, -44, 1], h: [-3, -84, 0], L: ['b', 0.18, 0.0, 0.06, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.26, 0.14, 30] },
+  { t: 13.9, p: [-0.05, -0.03, 0.01], r: [0, -17, 1], c: [0, -47, 1], h: [-5, -88, 1], L: ['b', 0.18, 0.0, 0.06, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.26, 0.14, 30] },
+  { t: 14.7, p: [-0.05, -0.035, 0.02], r: [1, -10, 2], c: [3, -20, 2], h: [13, -31, 1], L: ['b', 0.18, 0.0, 0.08, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.26, 0.14, 30] },
+  { t: 15.05, p: [-0.075, -0.055, 0.02], r: [2, -11, 3], c: [6, -20, 4], h: [15, -31, 0], L: ['b', 0.19, 0.0, 0.08, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.26, 0.14, 30] },
+  { t: 15.5, e: 'fast', p: [0.035, -0.008, -0.01], r: [-1, -3, -2], c: [0, -9, 0], h: [11, -29, 0], L: ['b', 0.18, 0.0, 0.04, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] },
+  { t: 16.1, p: [0.025, -0.015, 0], r: [0, -3, -2], c: [2, -10, 0], h: [12, -29, 0], L: ['b', 0.18, 0.0, 0.06, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] },
+  { t: 16.38, p: [0.025, -0.015, 0], r: [0, -3, -2], c: [4, -11, 0], h: [20, -29, 0], L: ['b', 0.18, 0.05, 0.12, 'df/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] },
+  { t: 17.05, p: [0.01, -0.05, -0.05], r: [9, -12, 0], c: [21, -21, 0], h: [9, -31, 3], L: ['c', 0.075, 0.015, 0.36, 'u/i', 'point', 'do'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] },
+  { t: 17.30, L: ['c', 0.075, -0.012, 0.375, 'uf/i', 'point', 'do'] }, { t: 17.52, L: ['c', 0.075, 0.018, 0.36, 'u/i', 'point', 'do'] }, { t: 17.80, L: ['c', 0.075, -0.012, 0.375, 'uf/i', 'point', 'do'] },
+  { t: 18.05, p: [0.01, -0.052, -0.05], r: [9, -12, 0], c: [22, -21, 0], h: [10, -31, 5], L: ['c', 0.075, 0.016, 0.36, 'u/i', 'point', 'do'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] },
+  { t: 18.8, p: [0.01, -0.05, -0.05], r: [8, -12, 0], c: [20, -21, 0], h: [10, -31, 5], L: ['c', 0.075, 0.012, 0.35, 'u/i', 'point', 'do'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] },
+  { t: 19.7, p: [0.03, -0.01, 0], r: [0, -4, -2], c: [2, -12, 0], h: [9, -36, 0], L: ['b', 0.18, 0.0, 0.06, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] }] };
+/** two fingers to a small girl who is waving */
+export const TWO: Move = { alive: 0.8, drag: 0.08, keys: [
+  { t: 0, p: [0.03, -0.01, 0], r: [0, 2, -2], c: [1, 3, 0], h: [-2, 3, 2], L: ['b', 0.18, 0.0, 0.05, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] },
+  { t: 0.5, p: [0.03, -0.01, 0], r: [0, 2, -2], c: [1, 5, 0], h: [0, 3, 4], L: ['b', 0.20, 0.16, 0.20, 'fu/i', 'two', 'do'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] },
+  { t: 0.95, p: [0.03, -0.01, 0], r: [0, 2, -2], c: [1, 7, 0], h: [3, 2, 6], L: ['h', 0.125, 0.045, 0.125, 'ui/f', 'two', 'do'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] },
+  { t: 1.3, p: [0.03, -0.01, 0], r: [0, 2, -2], c: [1, 7, 0], h: [2, 2, 6], L: ['h', 0.125, 0.050, 0.125, 'ui/f', 'two', 'do'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] },
+  { t: 1.52, e: 'fast', p: [0.03, -0.01, 0.01], r: [1, 2, -2], c: [2, 6, 0], h: [0, 2, 4], L: ['h', 0.165, 0.035, 0.225, 'u/f', 'two', 'd'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] },
+  { t: 2.1, p: [0.03, -0.01, 0], r: [0, 2, -2], c: [1, 5, 0], h: [-2, 2, 4], L: ['h', 0.160, 0.005, 0.210, 'u/f', 'two', 'd'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] },
+  { t: 3.0, p: [0.03, -0.01, 0], r: [0, 2, -2], c: [1, 3, 0], h: [-3, 2, 3], L: ['b', 0.18, 0.02, 0.07, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.05, 24] }] };
+/** her post again, with something in her face that was not there before */
+export const POST: Move = { alive: 0.9, drag: 0.09, keys: [
+  { t: 0, p: [0.025, -0.012, 0], r: [0, 3, -2], c: [2, 5, 1], h: [2, 16, 2], L: ['b', 0.18, 0.0, 0.05, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.07, 24] },
+  { t: 0.9, p: [0.025, -0.014, 0], r: [0, 3, -2], c: [3, 3, 1], h: [11, 6, 3], L: ['b', 0.18, 0.0, 0.05, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.07, 24] },
+  { t: 2.0, p: [0.02, -0.006, 0], r: [-1, 2, -2], c: [-1, 0, 0], h: [3, -2, 1], L: ['b', 0.18, 0.0, 0.05, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.07, 24] },
+  { t: 3.2, p: [0.02, -0.012, 0], r: [0, 2, -2], c: [1, 0, 0], h: [0, -4, 0], L: ['b', 0.18, 0.0, 0.05, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.07, 24] },
+  { t: 5.0, p: [0.02, -0.012, 0], r: [0, 2, -2], c: [2, 0, 0], h: [1, -5, 0], L: ['b', 0.18, 0.0, 0.05, 'd/i', 'relax', 'bo'], fl: [0.10, 0.02, 14], fr: [0.13, 0.07, 24] }] };
+/** she turns round on his back and waves to whoever let them in */
+const WLEG = { fl: [0.27, 0.24, 14, 0.26, 24], fr: [0.27, 0.24, 14, 0.26, 24], kl: 40, kr: 40, sl: [14, 10], sr: [10, 8] } as const;
+export const WAVE: Move = { alive: 0.8, drag: 0.07, step: false, keys: [
+  { t: 0, p: [0, 0, 0], r: [-6, 0, 0], c: [5, 8, -15], h: [-12, 12, -14], R: ['c', 0.10, -0.02, 0.18, 'fi/d', 'relax', 'dob'], ...(WLEG as any) },
+  { t: 0.5, p: [0, 0, 0], r: [-6, -6, 0], c: [4, -30, -6], h: [-4, -72, 2], R: ['c', 0.24, 0.10, 0.02, 'uo/b', 'open', 'dob'], ...(WLEG as any) },
+  { t: 0.80, R: ['c', 0.34, 0.20, -0.02, 'uo/b', 'open', 'dob'] }, { t: 1.02, R: ['c', 0.24, 0.24, -0.02, 'ui/b', 'open', 'dob'] }, { t: 1.24, R: ['c', 0.34, 0.20, -0.02, 'uo/b', 'open', 'dob'] },
+  { t: 1.3, p: [0, 0, 0], r: [-6, -8, 0], c: [3, -36, -4], h: [-4, -84, 5], ...(WLEG as any) },
+  { t: 1.46, R: ['c', 0.24, 0.24, -0.02, 'ui/b', 'open', 'dob'] }, { t: 1.68, R: ['c', 0.34, 0.20, -0.02, 'uo/b', 'open', 'dob'] }, { t: 1.90, R: ['c', 0.24, 0.24, -0.02, 'ui/b', 'open', 'dob'] }, { t: 2.12, R: ['c', 0.33, 0.20, -0.02, 'uo/b', 'open', 'dob'] },
+  { t: 2.5, p: [0, 0, 0], r: [-6, -8, 0], c: [3, -34, -4], h: [-3, -80, 4], R: ['c', 0.27, 0.21, 0.0, 'u/b', 'relax', 'dob'], ...(WLEG as any) },
+  { t: 3.3, p: [0, 0, 0], r: [-6, 0, 0], c: [5, 6, -14], h: [-10, 6, -12], R: ['c', 0.10, -0.02, 0.18, 'fi/d', 'relax', 'dob'], ...(WLEG as any) }] };
+
+/** how she holds the lance: beside her, or across the way */
+const UPRIGHT = { x: -0.27, y: 0.985, z: 0.16, dir: [-0.03, 1, 0.04] as [number, number, number], slide: -0.14 }, ACROSS = { x: -0.45, y: 0.95, z: 0.30, dir: [-0.80, 0.60, 0.02] as [number, number, number], slide: -0.20 };
+const staff = (who: Extra, k: number) => { const m = (a: number, b: number) => lerp(a, b, k), A = UPRIGHT, B = ACROSS, q = k * (Math.PI / 2 - Math.atan2(B.dir[1], -B.dir[0])), s = Math.sin(q), up = Math.cos(q); carry(who, { x: m(A.x, B.x), y: m(A.y, B.y) + 0.05 * Math.sin(Math.PI * k), z: m(A.z, B.z), dir: [m(A.dir[0], 0) - s, up, 0.03], slide: m(A.slide, B.slide) }); };
+/** where the guard stands, and how */
+export function post(g: Game, K: Kids) { const { guard } = K, w = (g.world as Sunstair).spots.guard; guard.show(true); guard.at(w.p.x, w.p.y, w.p.z, w.yaw); guard.hands = {}; guard.anim.clear(); guard.play(POST, { fade: 0, at: 3.2, speed: 0 }); staff(guard, 0); guard.settle(); }
+
+/** "Pilgrim hours are over, little man" */
+export function gate(g: Game, W: Sunstair, K: Kids) {
+  const { boy, girl, guard, ride } = K, c = open(g, 'gate', V(0, 20, 86.6), 0), B = [0.38, -1.5] as [number, number], G = [-0.55, 0] as [number, number], her = () => faceOf(guard), him = () => faceOf(boy), small = () => faceOf(girl); void W;
+  c.at(0, () => { boy.anim.clear(); boy.hands = {}; girl.hands = {}; boy.loco.fwd = LADEN; if (!ride.on) ride.mount(); ride.sag = 0.35; stand(c, g, boy, B[0] + 0.12, -7.2, 0); guard.show(true); guard.anim.clear(); guard.hands = {}; stand(c, g, guard, G[0], G[1], 180); guard.play(WARD, { fade: 0 }); staff(guard, 0); for (const a of [boy, girl, guard]) a.settle(); boy.feel('tired', 0.35, 0); girl.feel('tired', 0.7, 0); guard.feel('tired', 0.5, 0); });
+  // she stands in the middle of the sun, and the way is shut
+  c.shot(0, { p: [[-0.46, 0.30, -5.3], [-0.42, 0.34, -4.5]], l: [[0.02, 1.62, 0], [0.02, 1.52, 0]], fov: [38, 38], hand: 0.08, e: 'io', sh: 9 });
+  stroll(c, g, 0.02, 3.5, boy, B, { yaw: -14, ramp: 0.6 }); track(c, 0.2, 2.4, boy, () => W.sun.at, 0.6, 0.05, 4); track(c, 2.4, 19.4, boy, her, 0.95, 0.10, 8); track(c, 2.6, 19.0, girl, her, 0.55, 0, 3);
+  c.tween(2.34, 2.80, (u) => staff(guard, u), 'out').tween(2.80, 3.2, (u) => staff(guard, 1 - 0.035 * Math.sin(Math.PI * u) * (1 - u)), 'linear').sfx(2.36, 'cloth', { v: 0.3 }).sfx(2.42, 'whoosh_small', { v: 0.35, rate: 0.8 }).sfx(2.74, 'guard_step', { v: 0.55 }).sfx(2.80, 'chain', { v: 0.25 }); c.at(2.80, () => { c.jolt(0.25, 0.3, 16); }); c.feel(2.6, boy, 'shock', 0.35, 0.12).feel(3.2, boy, 'fear', 0.35, 0.4);
+  c.shot(3.75, { p: [[-0.22, 0.98, -2.45], [-0.24, 1.02, -2.25]], l: [[-0.44, 1.50, 0], [-0.45, 1.52, 0]], fov: [30, 28], hand: 0.18, ap: 0.05, range: 0.5, sh: 3 });
+  c.line(4.0, 'p20', guard).feel(3.8, guard, 'tender', 0.35, 0.4).feel(5.4, guard, 'tired', 0.4, 0.5);
+  // eleven days
+  c.at(6.5, () => { ride.sag = 0.55; ride.hitch(); }).sfx(6.55, 'cloth', { v: 0.3 }).sfx(6.75, 'breath', { v: 0.35, rate: 1.25 });
+  c.shot(6.75, { p: [[-0.50, 1.36, -0.62], [-0.30, 1.32, -0.76]], l: [() => him().add(c.o(0.0, 0.03, 0)), () => him().add(c.o(0.0, 0.035, 0))], fov: [27, 24], hand: 0.2, ap: 0.08, range: 0.26, sh: 3, e: 'io', key: [35, 18], keyMul: 0.75 });
+  c.line(7.35, 'p21', boy).feel(7.2, boy, 'plead', 0.8, 0.3).feel(8.4, boy, 'plead', 1, 0.5).feel(10.9, boy, 'sad', 0.8, 0.5).feel(8.3, girl, 'cold', 0.8, 0.5).feel(10.2, girl, 'tired', 0.9, 0.6);
+  weep(c, 7.4, 9.4, boy, 0, 0, 1); weep(c, 10.15, 11.5, boy, 0.18, 0.62, 1);
+  // what she sees; and nobody else on the whole stair to see it
+  c.shot(11.55, { p: [[-0.30, 1.50, -1.22], [-0.34, 1.51, -1.06]], l: [[-0.55, 1.575, 0], [-0.55, 1.58, 0]], fov: [26, 24], hand: 0.15, ap: 0.09, range: 0.18, sh: 3, e: 'io', key: [60, 15] });
+  c.feel(11.4, guard, 'neutral', 1, 0.3).feel(12.0, guard, 'sad', 0.55, 0.6).feel(13.3, guard, 'tired', 0.6, 0.5).feel(14.4, guard, 'tender', 0.8, 0.5).gaze(11.5, guard, small, 0.5, 0, 6).at(12.45, () => { guard.look.at = null; }).sfx(14.15, 'breath', { v: 0.3, rate: 0.8 }).gaze(14.5, guard, him, 0.4, 0, 6);
+  // the line across the sun goes up
+  c.shot(14.75, { p: [[-0.42, 0.34, -4.5], [-0.40, 0.36, -4.2]], l: [[0.02, 1.52, 0], [0.02, 1.54, 0]], fov: [38, 37], hand: 0.12, e: 'io', sh: 5 });
+  c.tween(15.08, 15.62, (u) => staff(guard, 1 - u), 'io').sfx(15.1, 'cloth', { v: 0.25 }).sfx(15.12, 'whoosh_small', { v: 0.3, rate: 1.0 }).sfx(15.62, 'guard_step', { v: 0.6, rate: 0.85 }).at(15.62, () => { c.jolt(0.3, 0.3, 16); }).feel(15.5, boy, 'awe', 0.5, 0.3);
+  c.shot(16.15, { p: [[-0.02, 1.02, -2.32], [-0.05, 1.04, -2.22]], l: [[-0.46, 1.42, -0.1], [-0.45, 1.39, -0.12]], fov: [31, 29], hand: 0.18, ap: 0.05, range: 0.45, sh: 3 });
+  c.line(16.2, 'p22', guard).feel(16.1, guard, 'tender', 1, 0.3).feel(18.2, guard, 'smile', 0.5, 0.5);
+  // and they are gone
+  c.shot(18.95, { p: [[-0.62, 1.30, -0.62], [-0.30, 1.28, -0.02]], l: [() => him().add(c.o(0.0, 0.05, 0)), () => him().add(c.o(0.0, 0.03, 0))], fov: [29, 32], hand: 0.25, ap: 0.06, range: 0.35, sh: 3, key: [35, 18], keyMul: 0.78 });
+  weep(c, 18.95, 18.96, boy, 0.3, 0.8, 0.8); c.line(19.0, 'p23', boy).feel(18.9, boy, 'joy', 1, 0.2).feel(19.2, girl, 'smile', 0.8, 0.4).at(19.4, () => { boy.look.at = null; }); stroll(c, g, 19.35, 20.5, boy, [0.44, -0.55], { ramp: 0.5 });
+  c.at(20.5, () => { stand(c, g, boy, 0.30, 2.3, 0); boy.settle(); girl.settle(); guard.anim.clear(); stand(c, g, guard, G[0], G[1], 62); guard.play(TWO, { fade: 0, speed: 0 }); staff(guard, 0); guard.settle(); boy.feel('smile', 1, 0); }); stroll(c, g, 20.51, 24.15, boy, [0.18, 6.9], { ramp: 0.05 });
+  c.at(20.75, () => { ride.loose.R = true; girl.play(WAVE, { fade: 0.25 }); });
+  c.shot(20.5, { p: [[-0.42, 0.26, 0.55], [-0.40, 0.30, 0.80]], l: [[0.20, 1.42, 5.0], [0.12, 1.62, 6.0]], fov: [36, 33], hand: 0.15, ap: 0.02, range: 3, sh: 7, focus: () => boy.worldPos('chest') });
+  c.at(23.65, () => { guard.play(TWO, { fade: 0 }); guard.feel('smile', 0.5, 0); });
+  c.shot(23.7, { p: [[0.42, 1.42, 1.30], [0.36, 1.43, 1.18]], l: [[-0.52, 1.52, 0.02], [-0.52, 1.53, 0.02]], fov: [30, 28], hand: 0.15, ap: 0.06, range: 0.35, sh: 3, e: 'io' }); c.feel(24.45, guard, 'smile', 1, 0.5).sfx(23.95, 'cloth', { v: 0.2 });
+  // her post. For the rest of her life she will not have moved from it
+  c.at(26.65, () => { ride.loose.R = false; girl.anim.clear(); girl.play(RIDE, { fade: 0, loop: true }); stand(c, g, boy, 0.42, 6.2, 0); boy.settle(); girl.settle(); guard.anim.clear(); stand(c, g, guard, G[0], G[1], 180); guard.play(POST, { fade: 0 }); staff(guard, 0); guard.settle(); }); stroll(c, g, 26.66, 31.75, boy, [0.10, 11.4], { ramp: 0.05 });
+  c.shot(26.65, { p: [[-0.12, 1.36, -1.62], [-0.20, 1.40, -1.40]], l: [[-0.30, 1.62, 0], [-0.32, 1.62, 0]], fov: [28, 27], hand: 0.1, ap: 0.06, range: 0.3, sh: 3, e: 'io', focus: her }); c.feel(26.75, guard, 'smile', 0.8, 0).feel(28.75, guard, 'tender', 0.5, 0.9).feel(30.15, guard, 'tired', 0.3, 0.9).sfx(28.15, 'breath', { v: 0.25, rate: 0.75 });
+  c.at(31.55, () => {}); c.end = () => { calm(boy, girl); ride.loose = {}; girl.anim.clear(); if (!ride.on) ride.mount(); else girl.play(RIDE, { fade: 0, loop: true }); ride.sag = 0; const p = W.spots.gateIn.p; boy.at(p.x, p.y, p.z, 0); K.P.tp(boy.pos.clone(), 0); boy.settle(); girl.settle(); post(g, K); };
+  void clamp; void ease; return c;
 }

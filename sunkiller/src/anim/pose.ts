@@ -40,6 +40,7 @@ const F: Record<string, { c: number[][]; s: number; th: number[] }> = {
   hold: { c: [[34, 42, 24], [38, 46, 26], [42, 48, 28], [44, 50, 28]], s: 5, th: [28, 18, 18] },
   cup: { c: [[20, 30, 20], [22, 32, 20], [24, 34, 22], [26, 36, 24]], s: 4, th: [22, 12, 10] },
   point: { c: [[0, 4, 3], [70, 88, 55], [76, 90, 56], [78, 90, 56]], s: 1, th: [42, 34, 40] },
+  /** the small salute */ two: { c: [[4, 8, 5], [6, 10, 6], [72, 88, 54], [74, 88, 54]], s: 1, th: [44, 34, 40] },
   pinch: { c: [[46, 44, 22], [34, 36, 20], [26, 30, 18], [20, 26, 16]], s: 6, th: [38, 14, 12] },
   pray: { c: [[0, 2, 2], [0, 2, 2], [0, 2, 2], [0, 2, 2]], s: 0, th: [-6, 2, 2] },
 };
@@ -54,6 +55,7 @@ export const euler = (v: ArrayLike<number>, out: THREE.Quaternion) => out.setFro
 export function dir(s: string, side: Side, out: THREE.Vector3) { out.set(0, 0, 0); const o = side === 'L' ? 1 : -1; for (const k of s) { if (k === 'f') out.z++; else if (k === 'b') out.z--; else if (k === 'u') out.y++; else if (k === 'd') out.y--; else if (k === 'o') out.x += o; else if (k === 'i') out.x -= o; } return out.normalize(); }
 const REST: Record<Side, [THREE.Vector3, THREE.Vector3]> = { L: [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -1, 0)], R: [new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0)] };
 /** 'fingers/palm' -> rotation of the hand */
+export const handDir = (fingers: THREE.Vector3, palm: THREE.Vector3, side: Side, out: THREE.Quaternion) => basisRot(REST[side][0], REST[side][1], fingers, palm, out);
 export function handRot(o: string, side: Side, out: THREE.Quaternion) { const [f, p] = o.split('/'); return basisRot(REST[side][0], REST[side][1], dir(f, side, a), dir(p, side, b), out); }
 
 /** write one hand's fingers into a pose */
