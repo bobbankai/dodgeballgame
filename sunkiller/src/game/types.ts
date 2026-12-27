@@ -30,12 +30,12 @@ export interface IHud { /** show or hide what only a fighter needs */ arm(on: bo
   /** full-screen chapter card */ chapter(over: string, name: string): Promise<void>; toast(text: string): void; hurt(k: number): void; /** hold to skip, shown over cutscenes */ skip(k: number | null): void; /** offer it, for a moment */ hint(): void;
   lock(at: { x: number; y: number } | null): void; choose(title: string, options: Choice[]): Promise<string>; gameOver(): Promise<'retry' | 'quit'>; beads(have: string): void;
 }
-export interface IMenu { title(): Promise<{ go: 'new' | 'continue' | 'cinema'; id?: string }>; pause(): Promise<'resume' | 'restart' | 'title'>; cinema(unlocked: string[]): Promise<string | null>; credits(): Promise<void>; loading(k: number | null, text?: string): void }
+export interface IMenu { title(): Promise<{ go: 'new' | 'continue' | 'cinema' | 'place'; id?: string; ch?: number }>; pause(): Promise<'resume' | 'restart' | 'title'>; cinema(unlocked: string[]): Promise<string | null>; credits(): Promise<void>; loading(k: number | null, text?: string): void }
 export interface Settings { quality: 'auto' | 'ultra' | 'high' | 'medium' | 'low'; master: number; music: number; voice: number; sfx: number; subs: boolean; shake: number; sens: number; invert: boolean; rumble: boolean; blur: boolean; difficulty: 'story' | 'normal' }
 /** exactly where he was: written every few seconds and the moment the page is left */
 export interface Run { /** x, y, z, yaw in degrees */ at: [number, number, number, number]; hp: number; /** radiance */ light: number; /** lamps burning */ lamps: string[]; /** fights won, doors opened, lines already heard: anything that must not happen twice */ done: string[] }
 /** `point` is the checkpoint (a story beat); '' = nothing played yet. `stamp` is when it last changed, `time` seconds played */
-export interface SaveData { v: 1; chapter: number; point: string; lights: number; beads: string; seen: string[]; endings: string[]; settings: Settings; run: Run | null; stamp: number; time: number }
+export interface SaveData { v: 1; chapter: number; point: string; lights: number; beads: string; seen: string[]; /** the places he has been to, 'chapter.point' */ far: string[]; endings: string[]; settings: Settings; run: Run | null; stamp: number; time: number }
 
 // ── sound ──
 export interface SfxOpts { v?: number; rate?: number; /** where it is; omitted = everywhere */ pos?: THREE.Vector3 | (() => THREE.Vector3); loop?: boolean; dur?: number; delay?: number; id?: string }

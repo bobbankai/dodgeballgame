@@ -9,7 +9,7 @@ import { clamp, damp, ease, lerp, noise1, rad, thud, wrapPi } from '../core/math
 const V = () => new THREE.Vector3(), v0 = V(), v1 = V(), v2 = V(), q0 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 export class Rig {
   /** where it looks, seen from above (radians, 0 = +z) */ yaw = 0; /** + looks down */ pitch = 0.16; dist = 4.2; fov = 50; private piv = V(); private d = 4.2; private first = true; private from: { p: THREE.Vector3; q: THREE.Quaternion; f: number; t: number; dur: number } | null = null; private free = 9; private shakes: { a: number; t: number; d: number; n: number }[] = []; private kn = 0; private st = 0; private sideK = 0;
-  /** a place may ask for more room, or a different height */ far = 1; lift = 0; /** pulls the eye towards something worth seeing */ hint: { p: THREE.Vector3; w: number; until: number } | null = null; private t = 0; private wob = 0; /** looking up past him at something huge */ private tilt = 0; private rise = 0.3;
+  /** a place may ask for more room, or a different height */ far = 1; lift = 0; /** how high above his feet it hangs from: lower for a child */ eye = 1.42; /** pulls the eye towards something worth seeing */ hint: { p: THREE.Vector3; w: number; until: number } | null = null; private t = 0; private wob = 0; /** looking up past him at something huge */ private tilt = 0; private rise = 0.3;
   constructor(public g: IGame, public p: Player) {}
   /** stand right behind him, now */
   snap(yaw = this.p.yaw) { this.yaw = yaw; this.pitch = 0.16; this.first = true; this.from = null; this.d = this.dist; this.tilt = 0; }
@@ -23,7 +23,7 @@ export class Rig {
     return { to, want, lift: 1.22, pitch: -0.085, fov: clamp((((this.rise + feet) / 0.86) * 180) / Math.PI, 50, 67), tilt: (this.rise - feet) / 2 - 0.085 }; }
   update(dt: number) {
     const g = this.g, p = this.p, S = g.data.settings, cam = g.stage.cam, inp = g.input, T = p.target, sp = Math.hypot(p.vel.x, p.vel.z); this.t += dt; let lx = p.locked ? 0 : inp.look.x * S.sens, ly = p.locked ? 0 : inp.look.y * S.sens * (S.invert ? -1 : 1); this.free = Math.abs(lx) + Math.abs(ly) > 1e-4 ? 0 : this.free + dt;
-    let want = this.dist, pit = this.pitch, lift = 1.42, fov = this.fov; const tall = T ? T.height : 0, big = this.giant(dt); if (!big) this.rise = 0.3;
+    let want = this.dist, pit = this.pitch, lift = this.eye, fov = this.fov; const tall = T ? T.height : 0, big = this.giant(dt); if (!big) this.rise = 0.3;
     if (T) { // both in the picture: him low, it high
       if (T.view) T.view(v0); else T.aim(v0); const dx = v0.x - p.pos.x, dz = v0.z - p.pos.z, D = Math.hypot(dx, dz), to = Math.atan2(dx, dz), off = wrapPi(to - this.yaw); this.sideK = damp(this.sideK, Math.abs(off) < 0.5 ? this.sideK : Math.sign(off), 2, dt); this.yaw += clamp(off, -1, 1) * (1 - Math.exp(-(D < 2.5 ? 2.2 : 5.0) * dt)) + lx * 0.35;
       const up = Math.atan2(v0.y + tall * 0.1 - p.pos.y - 1.3, Math.max(D, 4)); pit = clamp(0.22 - up * 0.62, tall > 6 ? -0.42 : -0.05, 0.42); this.pitch = damp(this.pitch, pit, 3.5, dt); want = tall > 6 ? 5.6 + Math.min(3.2, tall * 0.16) : 4.7 + clamp(D * 0.10, 0, 1.2); fov = tall > 6 ? 58 : 52; lift = tall > 6 ? 1.25 : 1.4;

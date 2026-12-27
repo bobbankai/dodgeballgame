@@ -6,9 +6,9 @@ import type { World } from '../game/types';
 import { look } from '../render/stage';
 
 export const BOOK: Record<number, () => Promise<Chapter>> = {
+  0: () => import('./ch0').then((m) => m.ch0),
   1: () => import('./ch1').then((m) => m.ch1),
 };
-/* until it is finished the prologue only opens when asked for: ?at=0 */ if (/[?&]at=0/.test(globalThis.location?.search ?? '')) BOOK[0] = () => import('./ch0').then((m) => m.ch0);
 /** behind the title: the field, and him in it, looking the way it went down. The sky on the left is kept clear for the words */
 export async function titleCut(g: Game, W: World) {
   const { open, stand } = await import('../cine/kit'), a = g.lior, c = open(g, 'backdrop', new THREE.Vector3(0.6, 0, -84), 7), t0 = g.stage.time, T = () => g.stage.time - t0;

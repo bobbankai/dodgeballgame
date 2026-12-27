@@ -14,7 +14,7 @@ window.__auto = (o = {}) => {
   const each = () => {
     const dt = 1 / 60, p = g.player, k = g.data.chapter + '.' + g.data.point; t += dt; if (k !== key) { if (key) log.push([key, R(t - kT)]); key = k; kT = t; }
     if (!p) return; if (g.cut) { I.move.set(0, 0); q.length = 0; if (o.skip && g.cut.skippable) g.cut.skip(); return; } if (!p.alive) { deadT += dt; I.move.set(0, 0); if (deadT > (o.wait ?? 5) && tries !== deaths + 1) { deaths++; tries = deaths; log.push(['died', R(t), k]); deadT = 0; void __flow.again(); } return; } deadT = 0;
-    if (p.locked || g.asleep) { I.move.set(0, 0); return; } det -= dt; stuckT += dt; if (stuckT > 0.6) { if (I.move.length() > 0.5 && was.distanceTo(p.pos) < 0.5 && p.state === 'move') { det = 0.7 + Math.random() * 1.1; if (Math.random() < 0.35) side *= -1; dA = side * (0.9 + Math.random() * 1.0); } was.copy(p.pos); stuckT = 0; }
+    if (p.locked || g.asleep) { I.move.set(0, 0); return; } det -= dt; stuckT += dt; if (stuckT > 0.6) { if (I.move.length() > 0.5 && was.distanceTo(p.pos) < Math.min(0.5, p.runV * 0.22) && p.state === 'move') { det = 0.7 + Math.random() * 1.1; if (Math.random() < 0.35) side *= -1; dA = side * (0.9 + Math.random() * 1.0); } was.copy(p.pos); stuckT = 0; }
     const F = g.foes.filter((f) => f.alive && f.targetable).sort((a, b) => a.pos.distanceTo(p.pos) - b.pos.distanceTo(p.pos)); if (F.some(danger) && p.state !== 'blink' && Math.random() < skill * 0.35) press('dodge');
     if (p.near && !F.some((f) => !f.boss && f.pos.distanceTo(p.pos) < 5) && t - lastUse > 0.8) { lastUse = t; press('interact'); I.move.set(0, 0); return; }
     if (g.data.lights > 0 && F.length && p.light >= 1 && Math.random() < 0.01) press(g.data.lights > 1 && p.light >= 2 && Math.random() < 0.5 ? 'light2' : 'light1');

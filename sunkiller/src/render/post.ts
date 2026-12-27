@@ -114,7 +114,7 @@ export class Post {
   }
   private composite(tS: THREE.Texture) {
     const bloom = this.up[0].texture, vol = this.vol.texture, shaft = this.shaft.texture, dof = this.dof.texture, S = look, t = G.time;
-    const wet = this.wet.texture, grab = (q: N, add: N) => { const s = max(texture(tS, q).rgb.add(add), 0), d = texture(dof, q), b = texture(this.streak.texture, q); return mix(select(S.aperture.greaterThan(0.001), mix(s, d.rgb, smoothstep(0.05, 0.75, d.a)), s), b.rgb, b.a.mul(this.uStreak)); };
+    const wet = this.wet.texture, /* few looks at something very bright leave a comb: fill the gap between two of them, along the way it went, each counted by how much of it is streak */ smooth = (q: N) => { const p = vec2(1).div(vec2(texture(this.streak.texture).size(0))), gap = texture(this.far3.texture, q).xy.div(float(this.taps)).toVar(), T = (k: number, x: number, y: number) => { const s = texture(this.streak.texture, q.add(gap.mul(k)).add(vec2(x, y).mul(p))); return vec4(s.rgb.mul(s.a), s.a); }, s = T(-0.9, 0.25, 0.4).add(T(-0.45, -0.4, 0.25)).add(T(0, 0.3, -0.3)).add(T(0.45, 0.4, -0.25)).add(T(0.9, -0.25, -0.4)).toVar(); return vec4(s.rgb.div(max(s.a, 1e-4)), s.a.mul(0.2)); }, grab = (q: N, add: N, b: N = texture(this.streak.texture, q)) => { const s = max(texture(tS, q).rgb.add(add), 0), d = texture(dof, q); return mix(select(S.aperture.greaterThan(0.001), mix(s, d.rgb, smoothstep(0.05, 0.75, d.a)), s), b.rgb, b.a.mul(this.uStreak)); };
     const soft4 = (t: THREE.Texture, q: N) => { const p = vec2(1).div(vec2(texture(t).size(0))), T = (x: number, y: number) => texture(t, q.add(vec2(x, y).mul(p))).rgb; return T(-0.9, -0.4).add(T(0.4, -0.9)).add(T(0.9, 0.4)).add(T(-0.4, 0.9)).mul(0.25); };
     return Fn(() => {
       const asp = G.pixel.mul(this.uW), q0 = uv(), q = q0.toVar(), p0 = q0.sub(0.5).mul(vec2(asp, 1));
@@ -124,7 +124,7 @@ export class Post {
       const wp = vec4(0).toVar(); If(this.uWarp.greaterThan(0.5), () => { wp.assign(texture(this.warp.texture, q0)); }); q.addAssign(wp.xy);
       const dl = q.sub(S.centre), r2 = dot(dl, dl), col = vec3(0).toVar(), wa = vec3(0).toVar(); If(this.uWet.greaterThan(0.5).and(this.sea(q)), () => { wa.assign(soft4(wet, q)); });
       If(S.radial.greaterThan(0.0005), () => { const j = interleavedGradientNoise(screenCoordinate.xy), s = vec3(0).toVar(); Loop(12, ({ i }: any) => { const k = float(1).sub(S.radial.mul(float(i).add(j).div(12))), a = S.centre.add(dl.mul(k)), o = dl.mul(S.ca.mul(4)).mul(k); const wd = texture(wet, a).rgb.mul(this.uWet); s.addAssign(vec3(grab(a.add(o), wd).r, grab(a, wd).g, grab(a.sub(o), wd).b)); }); col.assign(s.div(12)); })
-        .Else(() => { const o = dl.mul(r2.mul(4).add(0.3)).mul(S.ca.mul(6)).add(wp.xy.mul(0.16)); col.assign(vec3(grab(q.add(o), wa).r, grab(q, wa).g, grab(q.sub(o), wa).b)); });
+        .Else(() => { const o = dl.mul(r2.mul(4).add(0.3)).mul(S.ca.mul(6)).add(wp.xy.mul(0.05)); const b = smooth(q).toVar(); col.assign(vec3(grab(q.add(o), wa, b).r, grab(q, wa, b).g, grab(q.sub(o), wa, b).b)); });
       const vv = texture(vol, q).rgb.mul(S.vol).add(soft4(shaft, q).mul(S.god).mul(S.godCol)); col.addAssign(vv.mul(max(G.sil, G.silW).oneMinus()));
       const bl = texture(bloom, q).rgb.mul(step(S.impact, 0.5)); // printed frames are ink: nothing glows
       col.addAssign(bl.mul(S.bloom).mul(S.bloomTint)); col.addAssign(max(bl.sub(1.2), 0).mul(S.bloom).mul(0.35));

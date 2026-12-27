@@ -3,21 +3,23 @@
 //  - a second copy on this device, in case the first is ever damaged
 //  - when the page is hosted on claude.ai: in the player's own private storage there, so it follows them to other devices
 import type { Run, SaveData, Settings } from './types';
+import { upTo } from '../story/places';
 
 const KEY = 'sunkiller.save', BAK = KEY + '.bak', EVERY = 3, CLOUD_EVERY = 45;
 export const SETTINGS: Settings = { quality: 'auto', master: 1, music: 0.8, voice: 1, sfx: 0.9, subs: true, shake: 1, sens: 1, invert: false, rumble: true, blur: true, difficulty: 'normal' };
-export const blank = (settings: Settings = { ...SETTINGS }): SaveData => ({ v: 1, chapter: 0, point: '', lights: 0, beads: '', seen: [], endings: [], settings, run: null, stamp: 0, time: 0 });
+export const blank = (settings: Settings = { ...SETTINGS }): SaveData => ({ v: 1, chapter: 0, point: '', lights: 0, beads: '', seen: [], far: [], endings: [], settings, run: null, stamp: 0, time: 0 });
 
 const num = (x: any, d: number, lo = -1e6, hi = 1e6) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d), str = (x: any, d = '') => (typeof x === 'string' ? x.slice(0, 64) : d), list = (x: any): string[] => (Array.isArray(x) ? [...new Set(x.filter((e) => typeof e === 'string').map((e) => e.slice(0, 64)))].slice(0, 400) : []);
+const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
 /** anything read back is checked field by field: a damaged or older save may lose a detail but never stops the game */
 export function clean(x: any): SaveData | null {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return null; const s: any = { ...SETTINGS }, o = x.settings ?? {};
   for (const k in SETTINGS) { const d = (SETTINGS as any)[k]; if (typeof d === 'number') s[k] = num(o[k], d, 0, 3); else if (typeof d === 'boolean') { if (typeof o[k] === 'boolean') s[k] = o[k]; } else if (typeof o[k] === 'string') s[k] = o[k]; }
   if (!['auto', 'ultra', 'high', 'medium', 'low'].includes(s.quality)) s.quality = 'auto'; if (s.difficulty !== 'story') s.difficulty = 'normal';
   const r = x.run, at = r?.at, run: Run | null = Array.isArray(at) && at.length === 4 && at.every((e: any) => Number.isFinite(e)) ? { at: at as Run['at'], hp: num(r.hp, 1, 0.05, 1e4), light: num(r.light, 0, 0, 3), lamps: list(r.lamps), done: list(r.done) } : null;
-  return { v: 1, chapter: Math.round(num(x.chapter, 0, 0, 20)), point: str(x.point), lights: Math.round(num(x.lights, 0, 0, 3)), beads: str(x.beads), seen: list(x.seen), endings: list(x.endings), settings: s, run, stamp: num(x.stamp, 0, 0, 1e15), time: num(x.time, 0, 0, 1e9) };
+  const ch = Math.round(num(x.chapter, 0, 0, 20)), pt = str(x.point);
+  return { v: 1, chapter: ch, point: pt, lights: Math.round(num(x.lights, 0, 0, 3)), beads: str(x.beads), seen: list(x.seen), far: pt ? union(list(x.far), upTo(ch, pt)) : list(x.far), endings: list(x.endings), settings: s, run, stamp: num(x.stamp, 0, 0, 1e15), time: num(x.time, 0, 0, 1e9) };
 }
-const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
 
 export class Saves {
   data: SaveData; /** the game says where he is right now; null when there is nothing worth keeping (a cutscene, the title) */ live?: () => Run | null;
@@ -35,11 +37,11 @@ export class Saves {
   private read(k: string) { const s = localStorage.getItem(k); if (!s) return null; try { return clean(JSON.parse(s)); } catch { return null; } }
   private write() { if (!this.local) return; try { const old = localStorage.getItem(KEY), s = JSON.stringify(this.data); if (old === s) return; if (old && clean(JSON.parse(old))) localStorage.setItem(BAK, old); localStorage.setItem(KEY, s); } catch { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { this.local = false; } } }
   /** a checkpoint, a setting, an ending: anything worth keeping. Written at once */
-  mark(p: Partial<SaveData>) { Object.assign(this.data, p); if (p.point !== undefined && p.run === undefined) this.data.run = null; this.data.stamp = Date.now(); this.write(); this.push(1.5); }
+  mark(p: Partial<SaveData>) { Object.assign(this.data, p); if (p.point) this.data.far = union(this.data.far, upTo(this.data.chapter, p.point)); if (p.point !== undefined && p.run === undefined) this.data.run = null; this.data.stamp = Date.now(); this.write(); this.push(1.5); }
   seen(id: string) { if (!this.data.seen.includes(id)) this.mark({ seen: [...this.data.seen, id] }); }
   ending(id: string) { this.mark({ endings: union(this.data.endings, [id]) }); }
   /** a new game keeps the settings, the cutscenes seen and the endings found */
-  fresh() { const { settings, seen, endings } = this.data; this.data = { ...blank(settings), seen, endings, stamp: Date.now() }; this.write(); this.push(1.5); }
+  fresh() { const { settings, seen, far, endings } = this.data; this.data = { ...blank(settings), seen, far, endings, stamp: Date.now() }; this.write(); this.push(1.5); }
   private capture() { const r = this.live?.(); if (!r) return false; const o = this.data.run, same = !!o && Math.hypot(o.at[0] - r.at[0], o.at[1] - r.at[1], o.at[2] - r.at[2]) < 0.05 && o.hp === r.hp && o.light === r.light && o.lamps.length === r.lamps.length && o.done.length === r.done.length; if (same) return false; this.data.run = { ...r, at: r.at.map((e) => Math.round(e * 100) / 100) as Run['at'] }; this.data.stamp = Date.now(); return true; }
   /** every frame of play, in real seconds */
   tick(dt: number) { this.data.time += dt; this.t += dt; if (this.t < EVERY) return; this.t = 0; if (this.capture()) { this.write(); this.push(CLOUD_EVERY); } }
@@ -55,9 +57,9 @@ export class Saves {
   }
   /** two saves meet: the later one goes on; scenes seen and endings found are never lost */
   private meet(o: SaveData | null) {
-    if (!o) return; const d = this.data, seen = union(d.seen, o.seen), endings = union(d.endings, o.endings), more = seen.length > o.seen.length || endings.length > o.endings.length;
-    if (o.stamp > d.stamp && this.idle) { this.data = { ...o, seen, endings, settings: this.had ? d.settings : { ...o.settings, quality: d.settings.quality } /* how good a picture this device can draw is its own business */ }; this.had = true; this.write(); this.onNewer?.(); if (more) this.push(1.5); }
-    else { d.seen = seen; d.endings = endings; if (d.stamp > o.stamp || more) this.push(1.5); }
+    if (!o) return; const d = this.data, seen = union(d.seen, o.seen), far = union(d.far, o.far), endings = union(d.endings, o.endings), more = seen.length > o.seen.length || far.length > o.far.length || endings.length > o.endings.length;
+    if (o.stamp > d.stamp && this.idle) { this.data = { ...o, seen, far, endings, settings: this.had ? d.settings : { ...o.settings, quality: d.settings.quality } /* how good a picture this device can draw is its own business */ }; this.had = true; this.write(); this.onNewer?.(); if (more) this.push(1.5); }
+    else { d.seen = seen; d.far = far; d.endings = endings; if (d.stamp > o.stamp || more) this.push(1.5); }
   }
   /** one write at a time, the newest state, and never before the account has told us what it already holds */
   private push(inS: number) {
