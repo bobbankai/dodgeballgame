@@ -11,7 +11,7 @@ export interface ShedOpts { meshes: THREE.Mesh[]; glow: Glow; /** points of the 
 const cache = new WeakMap<THREE.BufferGeometry, Uint32Array>();
 /** corners picked evenly over the surface */
 function picks(g: THREE.BufferGeometry, n = 700) {
-  let k = cache.get(g); if (k) return k; const P = g.attributes.position, ix = g.index!, m = ix.count / 3, A = new Float32Array(m), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); let s = 0; for (let i = 0; i < m; i++) { a.fromBufferAttribute(P, ix.getX(i * 3)); b.fromBufferAttribute(P, ix.getX(i * 3 + 1)).sub(a); c.fromBufferAttribute(P, ix.getX(i * 3 + 2)).sub(a); s += b.cross(c).length(); A[i] = s; }
+  let k = cache.get(g); if (k) return k; const P = g.attributes.position, ix = g.index!, m = (g.userData.runs?.[0][1] ?? ix.count) / 3, A = new Float32Array(m), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); let s = 0; for (let i = 0; i < m; i++) { a.fromBufferAttribute(P, ix.getX(i * 3)); b.fromBufferAttribute(P, ix.getX(i * 3 + 1)).sub(a); c.fromBufferAttribute(P, ix.getX(i * 3 + 2)).sub(a); s += b.cross(c).length(); A[i] = s; }
   const r = new Rng(9); k = new Uint32Array(n); for (let i = 0; i < n; i++) { const t = ((i + r.next()) / n) * s; let lo = 0, hi = m - 1; while (lo < hi) { const q = (lo + hi) >> 1; if (A[q] < t) lo = q + 1; else hi = q; } k[i] = ix.getX(lo * 3 + Math.floor(r.next() * 3)); } for (let i = n - 1; i > 0; i--) { const j = Math.floor(r.next() * (i + 1)), t = k[i]; k[i] = k[j]; k[j] = t; } cache.set(g, k); return k;
 }
 export class Shedder {

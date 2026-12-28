@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { dot, float, mix, saturate, uniform, type N } from './tsl';
 import { allLods } from '../world/lod';
-import { STILL } from './shade';
+import { stands } from './shade';
 
 const W = 80, H = 24, D = 112, every = <X>(v: X): N => (uniform(v) as N).setGroup((TSL as any).renderGroup);
 const data = new Uint8Array(W * H * D * 4), tex = new THREE.Data3DTexture(data, W, H, D); tex.format = THREE.RGBAFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = tex.wrapT = tex.wrapR = THREE.ClampToEdgeWrapping; tex.unpackAlignment = 1; tex.generateMipmaps = false;
@@ -20,7 +20,7 @@ export const open = (P: N, n: N): N => { const q0 = P.add(n.mul(away)).sub(lo), 
 /** look at everything that stands in this scene. Answers how long it took, ms */
 export function daylight(scene: THREE.Object3D): number {
   const t0 = performance.now(), box = new THREE.Box3(), b = new THREE.Box3(), back = allLods(2), list: THREE.Mesh[] = []; known.value = 0; scene.updateMatrixWorld();
-  scene.traverseVisible((o: any) => { if (!o.isMesh || !o.castShadow || !o.layers.isEnabled(STILL) || o.name === 'rupture' || o.userData.noDay) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); b.copy(o.geometry.boundingBox); if (b.isEmpty()) return; list.push(o); if (o.isInstancedMesh) { o.computeBoundingBox(); b.copy(o.boundingBox); } box.union(b.applyMatrix4(o.matrixWorld)); });
+  scene.traverseVisible((o: any) => { if (!o.isMesh || !o.castShadow || !stands(o) || o.name === 'rupture' || o.userData.noDay) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); b.copy(o.geometry.boundingBox); if (b.isEmpty()) return; list.push(o); if (o.isInstancedMesh) { o.computeBoundingBox(); b.copy(o.boundingBox); } box.union(b.applyMatrix4(o.matrixWorld)); });
   if (!list.length || box.isEmpty()) { back(); return performance.now() - t0; }
   box.min.addScalar(-1); box.max.addScalar(1); box.max.y += 2; const turn = box.max.x - box.min.x > box.max.z - box.min.z, w = box.max.x - box.min.x, h = box.max.y - box.min.y, d = box.max.z - box.min.z;
   // the boxes things are laid into: as high as wide, about half a million of them

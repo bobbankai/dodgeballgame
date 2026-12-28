@@ -22,7 +22,9 @@ export function shell(R: number, n: number, dense: THREE.Vector3, thick = 0.5, s
     for (let i = 0; i < m; i++) { const a = top[i], b = top[(i + 1) % m], e = V().subVectors(b, a), L = e.length() || 1e-6, d = (V().subVectors(mid, a).cross(e).length() / L) * R; const ccw = V().subVectors(a, mid).cross(V().subVectors(b, mid)).dot(mid) > 0, [p, q] = ccw ? [a, b] : [b, a], sd = V().crossVectors(V().subVectors(q, p), mid).normalize(), h = R - th;
       put(mid, R, mid, d, 0); put(p, R, p, 0, 0); put(q, R, q, 0, 0); put(p, R, sd, 0, 0.5); put(p, h, sd, 0, 1); put(q, h, sd, 0, 1); put(p, R, sd, 0, 0.5); put(q, h, sd, 0, 1); put(q, R, sd, 0, 0.5); put(mid, h - 0.12, lo, d, 1); put(q, h, lo, 0, 1); put(p, h, lo, 0, 1); }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('cell', new THREE.Float32BufferAttribute(cell, 4)); g.setAttribute('dat', new THREE.Float32BufferAttribute(dat, 2)); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('cell', new THREE.Float32BufferAttribute(cell, 4)); g.setAttribute('dat', new THREE.Float32BufferAttribute(dat, 2));
+  { // the outer faces first: while it is whole nobody sees the others
+    const n = pos.length / 3, ix = new (n > 65535 ? Uint32Array : Uint16Array)(n); let k = 0; for (let i = 0; i < n; i += 12) for (let j = 0; j < 3; j++) ix[k++] = i + j; g.userData.outer = k; for (let i = 0; i < n; i += 12) for (let j = 3; j < 12; j++) ix[k++] = i + j; g.setIndex(new THREE.BufferAttribute(ix, 1)); } return g;
 }
 
 export class Sun {
@@ -67,7 +69,7 @@ export class Sun {
   /** for a lens that looks out from inside it */ hide = false;
   /** the shell is long gone: only the black disc and its edge */ dead() { this.whole(); this.mesh.visible = false; this.core.visible = true; this.ring.value = 1; this.gone.value = 1; }
   update() {
-    const c = this.stage.cam.getWorldPosition(V()), T = this.T.value as number; this.halo.quaternion.copy(this.stage.cam.getWorldQuaternion(new THREE.Quaternion())); void c; const alive = 1 - clamp(T * 2.2); if (this.mesh.visible) this.gone.value = 1 - alive; this.core.visible = this.core.visible || this.hole.value > 0.01 || T > 0 || this.crack.value > 0.5; this.mesh.visible = this.mesh.visible && T < 11; this.group.visible = !this.hide; this.light.intensity = 2.0 * this.glow * (this.heat.value as number) * (this.mesh.visible ? alive : 0) * (1 - 0.85 * (this.dim.value as number));
+    const c = this.stage.cam.getWorldPosition(V()), T = this.T.value as number; this.halo.quaternion.copy(this.stage.cam.getWorldQuaternion(new THREE.Quaternion())); void c; const alive = 1 - clamp(T * 2.2); if (this.mesh.visible) this.gone.value = 1 - alive; this.core.visible = this.core.visible || this.hole.value > 0.01 || T > 0 || this.crack.value > 0.5; this.mesh.visible = this.mesh.visible && T < 11; { const g = this.mesh.geometry, whole = T < 0 && !(this.hole.value > 0) && !(this.suck.value > 0); g.setDrawRange(0, whole ? g.userData.outer : Infinity); } this.group.visible = !this.hide; this.light.intensity = 2.0 * this.glow * (this.heat.value as number) * (this.mesh.visible ? alive : 0) * (1 - 0.85 * (this.dim.value as number));
   }
   dispose() { this.group.removeFromParent(); this.stage.lights.remove(this.light); if (this.stage.sunAt === this.at) this.stage.sunAt = null; this.mesh.geometry.dispose(); }
 }

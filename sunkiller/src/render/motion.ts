@@ -4,6 +4,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { Fn, attribute, mix, modelViewMatrix, positionLocal, uniform, vec3, vec4, type N } from './tsl';
+import { folkIn } from '../world/lod';
 const T = TSL as any, was: N = T.positionPrevious;
 
 /** the layer of things that move by themselves */ export const MOVERS = 5;
@@ -16,12 +17,12 @@ export const told = (place: N): N => Fn((_: any, b: any) => { const from = posit
 const before = new WeakMap<THREE.Object3D, THREE.Matrix4>();
 class SpeedNode extends (THREE as any).Node {
   static get type() { return 'SpeedNode'; }
-  now = uniform(new THREE.Matrix4()) as N; then = uniform(new THREE.Matrix4()) as N; root = uniform(new THREE.Matrix4()) as N; /** 1 = it was picked up and put down somewhere else */ jump = uniform(0) as N; /** nothing honest goes further than this between two pictures, m */ far = 2;
+  now = uniform(new THREE.Matrix4()) as N; then = uniform(new THREE.Matrix4()) as N; root = uniform(new THREE.Matrix4()) as N; /** 1 = it was picked up and put down somewhere else, or has not been drawn for a while */ jump = uniform(0) as N; /** nothing honest goes further than this between two pictures, m */ far = 2;
   constructor() { super('vec4'); const s = this as any; s.updateBeforeType = s.updateType = s.updateAfterType = 'object'; }
   updateBefore({ object }: any) { const p = object.geometry.attributes.prev; if (p && !before.has(object)) { p.array.set(object.geometry.attributes.position.array); p.needsUpdate = true; } }
   update({ object }: any) {
     const was = before.get(object), now = object.matrixWorld, skin = object.isSkinnedMesh && object.bindMode === 'attached', a = (was ?? now).elements, b = now.elements; /* a skin's last place is already told in the world: only its bones moved it */ this.root.value.copy(was && !skin ? was : now);
-    let j = !was || Math.hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]) > this.far || a[8] * b[8] + a[9] * b[9] + a[10] * b[10] < 0.55 * Math.hypot(b[8], b[9], b[10]) * Math.hypot(a[8], a[9], a[10]) ? 1 : 0; const P = object.geometry.attributes, p = P.prev?.array, q = P.position.array; if (p && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > this.far) j = 1; this.jump.value = j;
+    let j = !was || Math.hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]) > this.far || a[8] * b[8] + a[9] * b[9] + a[10] * b[10] < 0.55 * Math.hypot(b[8], b[9], b[10]) * Math.hypot(a[8], a[9], a[10]) ? 1 : 0; const P = object.geometry.attributes, p = P.prev?.array, q = P.position.array; if (p && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > this.far) j = 1; if (object.userData.fresh) { j = 1; object.userData.fresh = false; } this.jump.value = j;
   }
   updateAfter({ object }: any) { const m = before.get(object); if (m) m.copy(object.matrixWorld); else before.set(object, object.matrixWorld.clone()); const p = object.geometry.attributes.prev; if (p) { p.array.set(object.geometry.attributes.position.array); p.needsUpdate = true; } }
   setup(b: any) {
@@ -42,6 +43,6 @@ export class Movers {
   draw(r: THREE.WebGPURenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, then: THREE.Matrix4, dt: number) {
     this.node.far = 0.4 + 48 * dt;
     this.node.now.value.copy(cam.projectionMatrix); this.node.then.value.copy(then); const k = cam.layers.mask, a = r.getClearAlpha(); r.getClearColor(this.keep as any); cam.layers.set(MOVERS); r.setClearColor(this.black, 0); r.setMRT(this.mrt); (scene as any).overrideMaterial = this.mat; r.setRenderTarget(this.target);
-    try { r.render(scene, cam); } finally { (scene as any).overrideMaterial = null; r.setMRT(null as any); cam.layers.mask = k; r.setClearColor(this.keep, a); }
+    const back = folkIn(1); try { r.render(scene, cam); } finally { back(); (scene as any).overrideMaterial = null; r.setMRT(null as any); cam.layers.mask = k; r.setClearColor(this.keep, a); }
   }
 }

@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { CelMaterial, Glow, OutlineMaterial, before } from '../render/cel';
 import { lens, tread } from '../render/globals';
 import { movers } from '../render/motion';
+import { addFolk } from '../world/lod';
 import { float, texture, uv } from '../render/tsl';
 import { B, BONES, Body, Fk, NB, type Side } from '../anim/rig';
 import { Animator, Loco, type PlayOpts } from '../anim/animator';
@@ -26,7 +27,7 @@ const cache = new WeakMap<Move, Map<string, Clip>>();
 /** which way the strands run, from root to tip: the pictures of the hair are laid along them. The shader lets the light lie across it */
 function combed(g: THREE.BufferGeometry) {
   if (g.attributes.tangent) return; const P = g.attributes.position, U = g.attributes.uv, I = g.index!, n = P.count, A = new Float32Array(n * 3), out = new Int8Array(n * 4), a = v(), b = v(), c = v();
-  for (let i = 0; i < I.count; i += 3) { const x = I.getX(i), y = I.getX(i + 1), z = I.getX(i + 2); a.fromBufferAttribute(P as any, x); b.fromBufferAttribute(P as any, y).sub(a); c.fromBufferAttribute(P as any, z).sub(a); const u1 = U.getX(y) - U.getX(x), u2 = U.getX(z) - U.getX(x), d = u1 * (U.getY(z) - U.getY(x)) - u2 * (U.getY(y) - U.getY(x)); if (Math.abs(d) < 1e-9) continue; const ar = b.x * b.x + b.y * b.y + b.z * b.z; c.multiplyScalar(u1).addScaledVector(b, -u2).multiplyScalar(Math.sign(d)).normalize().multiplyScalar(Math.sqrt(ar)); for (const k of [x, y, z]) { A[k * 3] += c.x; A[k * 3 + 1] += c.y; A[k * 3 + 2] += c.z; } }
+  for (let i = 0, m = g.userData.runs?.[0][1] ?? I.count; i < m; i += 3) { const x = I.getX(i), y = I.getX(i + 1), z = I.getX(i + 2); a.fromBufferAttribute(P as any, x); b.fromBufferAttribute(P as any, y).sub(a); c.fromBufferAttribute(P as any, z).sub(a); const u1 = U.getX(y) - U.getX(x), u2 = U.getX(z) - U.getX(x), d = u1 * (U.getY(z) - U.getY(x)) - u2 * (U.getY(y) - U.getY(x)); if (Math.abs(d) < 1e-9) continue; const ar = b.x * b.x + b.y * b.y + b.z * b.z; c.multiplyScalar(u1).addScaledVector(b, -u2).multiplyScalar(Math.sign(d)).normalize().multiplyScalar(Math.sqrt(ar)); for (const k of [x, y, z]) { A[k * 3] += c.x; A[k * 3 + 1] += c.y; A[k * 3 + 2] += c.z; } }
   for (let i = 0; i < n; i++) { const x = A[i * 3], y = A[i * 3 + 1], z = A[i * 3 + 2], l = Math.hypot(x, y, z); if (l < 1e-9) out[i * 4 + 1] = -127; else { out[i * 4] = Math.round((x / l) * 127); out[i * 4 + 1] = Math.round((y / l) * 127); out[i * 4 + 2] = Math.round((z / l) * 127); } out[i * 4 + 3] = 127; } g.setAttribute('tangent', new THREE.BufferAttribute(out, 4, true));
 }
 
@@ -42,7 +43,7 @@ export class Actor {
       else if (n === 'face_overlay') { x.material = new CelMaterial({ kind: 'overlay', map: T.overlay, glow: g }); x.castShadow = false; x.renderOrder = 2; } else if (n === 'hair') { combed(x.geometry); x.material = new CelMaterial({ kind: 'hair', map: T.hair, glow: g, alphaTest: 0.5, inner: true, mask: before(g).lessThan(0.02), ...o.mats?.hair }); add.push(x); }
     });
     if (o.outline !== 0) for (const x of add) { const m = x.clone(false); m.material = new OutlineMaterial({ map: x.material.o.map, glow: this.glow, width: o.outline ?? 1.5, mask: x.name === 'hair' ? before(this.glow).lessThan(0.02) : undefined }); m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.name = x.name + '_ink'; if (m.isSkinnedMesh) m.bind(x.skeleton, x.bindMatrix); m.morphTargetInfluences = x.morphTargetInfluences; m.morphTargetDictionary = x.morphTargetDictionary; x.parent.add(m); this.ink.push(m); }
-    if (this.skins.some((x) => x.morphTargetDictionary)) this.face = new Face(this.model, [find('eyeL'), find('eyeR')]); this.portrait(find('eyeL'), find('eyeR'), o); if (glb.extras.chains?.length) this.hair = new Springs(this.model, glb.extras); movers(this.root);
+    if (this.skins.some((x) => x.morphTargetDictionary)) this.face = new Face(this.model, [find('eyeL'), find('eyeR')]); this.portrait(find('eyeL'), find('eyeR'), o); if (glb.extras.chains?.length) this.hair = new Springs(this.model, glb.extras); movers(this.root); addFolk(this.skins, [this.bone('head'), this.bone('hips'), this.bone('handL'), this.bone('handR')].filter(Boolean), Math.max(0.7, this.body.hipH / 0.95), () => [...this.skins, ...this.ink, ...this.glass, ...this.clothMeshes]);
   }
   /** the strands in front of the eyes, drawn once more as glass (close-ups only) */ glass: THREE.Mesh[] = []; private eyeB: THREE.Object3D[] = [];
   /** what a drawn face needs: light that turns on it like on an egg, not on every bump, and eyes that are never lost behind the fringe */

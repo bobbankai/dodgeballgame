@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { G, LightRig, VIEWS, lens, treads, view, type ViewName } from './globals';
 import { A as SKY, B as SKYB, SKY0, burn, dirOf, makeSky, mixSky, writeSky, type SkyDef } from './sky';
 import { Post, look, resetLook } from './post';
-import { SunShade } from './shade';
+import { STILL, SWAYS, SunShade } from './shade';
 import { lerp, wrapPi } from '../core/math';
 
 export interface Mood {
@@ -22,8 +22,8 @@ const WHITE: [string, string, number] = ['#ffffff', '#ffffff', 0], AROUND = (m: 
 export const MOOD0: Mood = { sky: SKY0, key: '#a9c2ee', keyI: 0.9, keyAt: [160, 40], up: '#2c3b57', down: '#0d1019', amb: 1, fill: 0.35, rim: '#a8c8ff', rimI: 0.7, rimAt: [170, 25], fog: [0.012, 8, 0.02, 0] };
 
 export type Quality = 'ultra' | 'high' | 'medium' | 'low';
-export const QUALITY: Record<Quality, { scale: number; msaa: number; /** sun shadows: points across the near, the walking and the far map, and how its edges are read (see shade.ts) */ shade: [number, number, number, number]; /** where things touch (nook.ts): slices, steps to each side, steps of the short shadows; 0 = none of it */ nook: [number, number, number]; px: number; fx: number }> = {
-  ultra: { scale: 1.5, msaa: 4, shade: [4096, 2048, 4096, 2], nook: [3, 5, 16], px: 3200 * 1800, fx: 1 }, high: { scale: 1.25, msaa: 4, shade: [2048, 1024, 4096, 2], nook: [3, 4, 12], px: 2200 * 1240, fx: 1 }, medium: { scale: 1, msaa: 4, shade: [2048, 1024, 2048, 1], nook: [2, 3, 8], px: 1500 * 844, fx: 0.7 }, low: { scale: 0.8, msaa: 0, shade: [1024, 0, 2048, 0], nook: [0, 0, 0], px: 1060 * 600, fx: 0.45 },
+export const QUALITY: Record<Quality, { scale: number; msaa: number; /** sun shadows: points across the near, the standing, the walking and the far map, and how their edges are read (see shade.ts) */ shade: [number, number, number, number, number]; /** where things touch (nook.ts): slices, steps to each side, steps of the short shadows; 0 = none of it */ nook: [number, number, number]; px: number; fx: number }> = {
+  ultra: { scale: 1.5, msaa: 4, shade: [3072, 4096, 2048, 4096, 2], nook: [3, 5, 16], px: 3200 * 1800, fx: 1 }, high: { scale: 1.25, msaa: 4, shade: [2048, 3072, 1024, 4096, 2], nook: [3, 4, 12], px: 2200 * 1240, fx: 1 }, medium: { scale: 1, msaa: 4, shade: [2048, 2048, 1024, 2048, 1], nook: [2, 3, 8], px: 1500 * 844, fx: 0.7 }, low: { scale: 0.8, msaa: 0, shade: [1024, 2048, 0, 2048, 0], nook: [0, 0, 0], px: 1060 * 600, fx: 0.45 },
 };
 const c1 = new THREE.Color(), c2 = new THREE.Color(), d1 = new THREE.Vector3(), d2 = new THREE.Vector3();
 
@@ -38,7 +38,7 @@ export class Stage {
     this.r = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: !!o.gl, alpha: false } as any);
     this.r.toneMapping = THREE.NoToneMapping; this.r.outputColorSpace = THREE.LinearSRGBColorSpace; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; await this.r.init(); this.gl = !(this.r.backend as any).isWebGPUBackend; const dev = (this.r.backend as any).device; if (!this.gl && dev?.lost) void dev.lost.then(() => this.onLost?.());
     lens.p = this.cam.position; host.append(this.r.domElement); this.r.domElement.className = 'gl'; this.post = new Post(Q.msaa); this.sky = makeSky(); this.scene.add(this.sky);
-    this.sun.castShadow = true; this.shade = new SunShade(this.sun, this); (this.sun.shadow as any).shadowNode = this.shade; this.scene.add(this.sun, this.sun.target); writeSky(SKYB, SKY0); this.setMood(MOOD0); this.setQuality(this.q);
+    this.sun.castShadow = true; this.cam.layers.enable(STILL); this.cam.layers.enable(SWAYS); this.shade = new SunShade(this.sun, this); (this.sun.shadow as any).shadowNode = this.shade; this.scene.add(this.sun, this.sun.target); writeSky(SKYB, SKY0); this.setMood(MOOD0); this.setQuality(this.q);
   }
   resize(w = innerWidth, h = innerHeight) {
     const Q = QUALITY[this.q]; let k = Math.min(devicePixelRatio || 1, Q.scale); const px = w * h * k * k; if (px > Q.px) k *= Math.sqrt(Q.px / px); k *= this.res; this.w = Math.max(16, Math.round(w * k)); this.h = Math.max(16, Math.round(h * k));

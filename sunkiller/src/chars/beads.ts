@@ -1,5 +1,6 @@
 // Four letter beads on a cord. Start on the O and it is her name; start on the L and it is his.
 import * as THREE from 'three/webgpu';
+import { small } from '../world/lod';
 import { CelMaterial, OutlineMaterial } from '../render/cel';
 import type { Glow } from '../render/cel';
 import { uniform, vec3, type N } from '../render/tsl';
@@ -22,5 +23,5 @@ export class Bracelet {
     LETTERS.forEach((l, i) => { const b = (B[l] = new Bead(l, s)), t = at[i], ny = Math.cos(t) / flat, nz = Math.sin(t); b.group.position.set(0, Math.cos(t) * r * flat, Math.sin(t) * r); b.group.rotation.set(Math.atan2(nz, ny), Math.PI / 2, 0); this.ring.add(b.group); }); this.beads = B; this.group.rotation.y = Math.PI; this.group.add(this.ring); void glow;
   }
   /** roll it round the wrist */ roll(a: number) { this.turn = a; this.ring.rotation.x = a; }
-  wear(arm: THREE.Object3D, side: 'L' | 'R', x: number, y = 0, z = 0) { this.group.position.set(side === 'L' ? x : -x, y, z); arm.add(this.group); return this; }
+  wear(arm: THREE.Object3D, side: 'L' | 'R', x: number, y = 0, z = 0) { this.group.position.set(side === 'L' ? x : -x, y, z); arm.add(this.group); small(this.group, 0.03); return this; }
 }
