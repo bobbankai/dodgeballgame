@@ -6,7 +6,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { G } from '../render/globals';
 import { triNoise } from '../render/noise';
 import { fogged } from '../render/cel';
-import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, dot, exp, float, length, max, mix, normalize, pow, positionGeometry, saturate, select, smoothstep, step, varying, vec3, vec4, type N } from '../render/tsl';
+import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, dot, exp, float, length, luminance, max, mix, normalize, pow, positionGeometry, saturate, select, smoothstep, step, varying, vec3, vec4, type N } from '../render/tsl';
 
 export interface PuffOpts { p: THREE.Vector3; v?: THREE.Vector3; /** radius when born and when gone */ r: [number, number]; life: number; /** 0 smoke .. 1.5 fireball; below 0 is dust, down to -1: smoother, and wearing thin almost at once */ heat?: number; dark?: string; light?: string; drag?: number; /** metres per second it keeps drifting up */ rise?: number; delay?: number; seed?: number }
 const worley = (TSL as any).mx_worley_noise_float as (p: N) => N, ST = 20, tint = new THREE.Color();
@@ -25,6 +25,7 @@ export class Puffs {
       const nw = normalize(vN), q = normalize(vD), er = triNoise(q.mul(0.42).add(vS.mul(0.13)), q, 1).g.mul(0.62).add(triNoise(q.mul(1.1).add(vS.mul(0.31)), q, 1).r.mul(0.38)), sf = saturate(vC.w.negate()), eat = smoothstep(mix(float(0.42), float(0.0), sf), 1, vU).mul(0.92).add(sf.mul(0.16)).add(smoothstep(0.92, 1, vU).mul(0.3)); er.lessThan(eat).discard();
       const crease = saturate(float(0.80).sub(vB).mul(2.4)).mul(float(1).sub(sf.mul(0.5))), h = dot(nw, G.sunDir).mul(0.5).add(0.5).sub(crease.mul(0.20)).add(er.sub(0.5).mul(0.10)), lit = smoothstep(0.50, 0.545, h).mul(0.62).add(smoothstep(0.76, 0.80, h).mul(0.38)); let L: N = mix(G.down, G.up, nw.y.mul(0.5).add(0.5)).mul(1.25).add(0.012).add(G.key.mul(lit.mul(0.95).add(0.06)));
       for (let i = 0; i < 4; i++) { const p = G.lp.element(i), o = G.lc.element(i), v = p.xyz.sub(vP), r = length(v), w = saturate(float(1).sub(r.div(p.w).pow(2))), n2 = dot(nw, v.div(max(r, 0.01))); L = L.add(o.rgb.mul(w.mul(w).div(r.mul(r).mul(0.18).add(1))).mul(smoothstep(-0.05, 0.12, n2).mul(0.7).add(smoothstep(-0.4, 1, n2).mul(0.3)))); }
+      L = L.div(luminance(L).mul(0.42).add(1));
       const V = normalize(cameraPosition.sub(vP)), f = float(1).sub(saturate(dot(nw, V))), rim = smoothstep(0.58, 0.74, f).mul(smoothstep(0, 0.5, dot(nw, G.rimDir))); let col: N = mix(vDk, vLt, lit.mul(0.85).add(nw.y.mul(0.5).add(0.5).mul(0.15))).mul(L).add(vLt.mul(G.rim).mul(rim).mul(0.6)); col = fogged(col, vP);
       // heat lives in the creases, then sinks out of sight
       const hv = vC.w.mul(exp(vU.mul(-4.6))), z = hv.mul(1.85).sub(vB.mul(0.66)).add(er.sub(0.5).mul(0.55)).sub(0.12), fire = mix(mix(vec3(0.40, 0.03, 0.004), vec3(1.5, 0.36, 0.02), smoothstep(0, 0.16, z)), mix(vec3(2.3, 1.12, 0.10), vec3(4.4, 3.4, 1.5), smoothstep(0.45, 0.95, z)), smoothstep(0.16, 0.40, z)); col = mix(col, fire, smoothstep(-0.03, 0.03, z).mul(step(0.01, vC.w)));

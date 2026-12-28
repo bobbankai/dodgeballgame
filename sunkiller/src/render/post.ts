@@ -176,6 +176,7 @@ export class Post {
   }
   render(r: THREE.WebGPURenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, out: THREE.RenderTarget | null = null) {
     const c = this.cam, e = cam.matrixWorld.elements, th = Math.tan((cam.fov * Math.PI) / 360) / cam.zoom; c.near.value = cam.near; c.far.value = cam.far; c.pos.value.setFromMatrixPosition(cam.matrixWorld); c.right.value.set(e[0], e[1], e[2]).multiplyScalar(th * cam.aspect); c.up.value.set(e[4], e[5], e[6]).multiplyScalar(th); c.fwd.value.set(-e[8], -e[9], -e[10]);
+    { const L = G.sunDir.value as THREE.Vector3, x = L.x * e[0] + L.y * e[1] + L.z * e[2], y = (L.x * e[4] + L.y * e[5] + L.z * e[6]) * 0.8 + 0.3, l = Math.max(1, Math.hypot(x, y)); (G.pen.value as THREE.Vector2).set(x / l, y / l); }
     const s = this.v.copy(SKY.dir.value), face = s.dot(c.fwd.value); this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); s.multiplyScalar(500).add(c.pos.value).applyMatrix4(this.m); c.sun.value.set(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5); const off = Math.max(Math.abs(s.x), Math.abs(s.y)); c.sunVis.value = Math.max(0, Math.min(1, (face - 0.1) * 2.5)) * Math.max(0, Math.min(1, 2.4 - off));
     // the renderer counts pictures by the browser's clock; we may draw several in one tick, or wait a minute between two
     (r as any)._nodes?.nodeFrame?.update();

@@ -15,6 +15,8 @@ export const G = {
   sunDir: uniform(new THREE.Vector3(0.3, 0.8, 0.45).normalize()) as N, key: C('#ffffff') as N,
   // ambient from above / below, and the extra lift characters get so they read in the dark
   up: C('#33415a') as N, down: C('#12141c') as N, charFill: uniform(0.12) as N,
+  /** the world's own colours vary in large soft patches, as a painter would lay them: two tints (only their hue counts) and how much of it */ localA: C('#ffffff') as N, localB: C('#ffffff') as N, localK: uniform(0) as N,
+  /** the colour light takes on the world where it turns into shade */ term: C('#000000') as N,
   // backlight that draws the edge of characters
   rimDir: uniform(new THREE.Vector3(-0.4, 0.35, -0.85).normalize()) as N, rim: C('#9fc4ff') as N,
   // fog: colour comes from the sky at the horizon; x density, y start, z height falloff, w base height
@@ -37,7 +39,7 @@ export const G = {
   // the ring in which colour and daylight have come back (The Last Noon, Daybreak): centre, radius
   day: uniform(new THREE.Vector4(0, 0, 0, 0)) as N, dayCol: C('#ffe9b0') as N,
   /** a cut through the world itself: the plane (normal, offset), then the middle of the place it goes through (x, z), how far it reaches, and how thick the burning line is (m); cutK is how bright */ slice: uniform(new THREE.Vector4(0, 1, 0, 0)) as N, sliceAt: uniform(new THREE.Vector4(0, 0, 1, 0.05)) as N, sliceK: uniform(0) as N, /** what light has drawn below that plane goes out, 0..1: the plane is a horizon */ sliceLow: uniform(0) as N,
-  outline: uniform(1) as N, pixel: uniform(1 / 720) as N, /** one line unit (ink.ts), as a part of the picture's height */ line: uniform(1 / 585) as N,
+  outline: uniform(1) as N, pixel: uniform(1 / 720) as N, /** one line unit (ink.ts), as a part of the picture's height */ line: uniform(1 / 585) as N, /** where the light comes from on the picture (right, up), shorter the more it comes from ahead or behind: the pen presses harder on the other side */ pen: uniform(new THREE.Vector2(0.4, 0.7)) as N,
   // black-and-white silhouette mode used by the title beats: 0 normal, 1 everything black but the light's edge
   sil: uniform(0) as N, silCol: C('#ffcf6a') as N,
   // the same for everything that is not a person: how blank, and what colour the paper is

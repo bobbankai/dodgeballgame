@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu';
 import { G, MAX_BLOBS, MAX_LIGHTS, poolTex } from './globals';
 import { told } from './motion';
 import { noise, triNoise } from './noise';
-import { KIND, lineAt } from './ink';
+import { KIND, lineAt, press } from './ink';
 import { Loop } from 'three/tsl';
 import { horizon } from './sky';
 import {
@@ -92,6 +92,7 @@ class CelModel extends THREE.LightingModel {
     let light: N = G.key.mul(lit).add(amb);
     // skin and thin cloth glow warm where the light turns
     const band = smoothstep(r0 - 0.13, r0 + 0.02, h).mul(smoothstep(r1 + 0.13, r1 - 0.02, h)).mul(shadow.mul(0.8).add(0.2)); light = light.add(vec3(1, 0.30, 0.16).mul(band).mul(skin).mul(G.key).mul(0.42));
+    if (!isChar) light = light.add(G.term.mul(max(smoothstep(0.34, 0.47, h).mul(smoothstep(0.66, 0.50, h)).mul(shadow.mul(0.7).add(0.3)), shadow.mul(shadow.oneMinus()).mul(3.2).mul(smoothstep(0.40, 0.6, h))))); // where it turns into shade, and round every shadow
     // the part of the world where day has come back
     const dr = distance(P.xz, G.day.xz), inside = smoothstep(G.day.w, G.day.w.sub(1.6), dr), rimDay = exp(abs(dr.sub(G.day.w)).mul(-1.6)).mul(step(0.01, G.day.w)); light = light.add(G.dayCol.mul(inside.mul(smoothstep(0.35, 0.7, h)).mul(0.9).add(rimDay.mul(2.4))));
     // point lights
@@ -177,11 +178,12 @@ export class CelMaterial extends THREE.NodeMaterial {
     if (kind === 'hair') { const tip = attribute('color', 'vec4').b, n = noise(uv().mul(vec2(1.7, 0.35))).r; rgb = mix(rgb, (g ? g.tipCol : col('#e8b45c')).mul(rgb.r.mul(2.2).add(0.65)), smoothstep(0.74, 1.02, tip.add(n.sub(0.5).mul(0.34))).mul(g ? g.tips : 1)); }
     if (o.albedo) rgb = o.albedo({ P: positionWorld, N: normalWorld, base: rgb });
     if (o.detail) { const n = triNoise(positionWorld, normalWorld, 0.35).r.mul(0.6).add(triNoise(positionWorld, normalWorld, 1.9).b.mul(0.4)); rgb = rgb.mul(mix(float(1), n.mul(1.5).add(0.25), o.detail)); }
+    if (kind === 'world' || kind === 'ground') { const P = positionWorld, n = noise(vec2(P.x.add(P.y.mul(0.7)), P.z.sub(P.y.mul(0.5))).mul(0.052)); rgb = rgb.mul(mix(vec3(1), mix(G.localA, G.localB, smoothstep(0.34, 0.66, n.r.mul(0.75).add(n.b.mul(0.25)))), G.localK)); }
     this.colorNode = vec4(rgb, c.a);
     if (o.position) this.positionNode = told(o.position); else if (o.bias) this.positionNode = toward(positionLocal, o.bias);
     if (o.alphaTest) this.alphaTest = o.alphaTest;
     if (kind === 'overlay' || o.transparent) { this.transparent = true; this.depthWrite = false; this.blending = THREE.CustomBlending; this.blendSrc = THREE.SrcAlphaFactor; this.blendDst = THREE.OneMinusSrcAlphaFactor; /* it belongs to whatever it lies on */ this.blendSrcAlpha = THREE.ZeroFactor; this.blendDstAlpha = THREE.OneFactor; }
-    else { const own = o.lines ?? (kind === 'ground' ? KIND.ground : kind === 'world' ? (o.foliage ? KIND.plain : KIND.solid) : KIND.figure); if (o.hem) { const px = G.line.div(G.pixel).mul(1.25), d = o.hem().map((x) => x.div(max(fwidth(x), 1e-5))).reduce((a, b) => min(a, b)); this.hem = smoothstep(px.add(0.6), px.sub(0.6), d).mul(min(G.outline, 1)); } this.outputNode = vec4(output.rgb, this.hem ? mix(float(own), float(KIND.ink), this.hem) : own); }
+    else { const own = o.lines ?? (kind === 'ground' ? KIND.ground : kind === 'world' ? (o.foliage ? KIND.plain : KIND.solid) : KIND.figure); if (o.hem) { const px = G.line.div(G.pixel).mul(noise(uv().mul(vec2(0.45, 1.1))).r.mul(1.4).add(0.55)), d = o.hem().map((x) => x.div(max(fwidth(x), 1e-5))).reduce((a, b) => min(a, b)); this.hem = smoothstep(px.add(0.6), px.sub(0.6), d).mul(min(G.outline, 1)); } this.outputNode = vec4(output.rgb, this.hem ? mix(float(own), float(KIND.ink), this.hem) : own); }
     if (g) { const P = positionWorld, N0 = normalWorld, dn = triNoise(P, N0, 0.55).r.mul(0.6).add(triNoise(P, N0, 1.7).g.mul(0.4)); this.maskNode = g.dissolve.lessThan(0.001).or(dn.greaterThan(g.dissolve.mul(1.15).sub(0.08))); if (kind === 'overlay') this.opacityNode = g.opacity.mul(g.spirit.mul(0.5).oneMinus()); }
     if (o.mask) this.maskNode = this.maskNode ? (this.maskNode as N).and(o.mask) : o.mask;
     void frontFacing; void select; void min; void cross;
@@ -195,9 +197,8 @@ export class OutlineMaterial extends THREE.NodeMaterial {
   constructor(o: { map?: THREE.Texture; glow?: Glow; width?: number; data?: boolean; color?: string; maxWorld?: number; bias?: number; mask?: N; /** the other face of a sheet */ flip?: boolean }) {
     super(); this.side = o.flip ? THREE.FrontSide : THREE.BackSide; this.lights = false; (this as any).fog = false; this.name = 'ink';
     const w = o.data === false ? float(1) : attribute('color', 'vec4').r, p = positionLocal, z = modelViewMatrix.mul(vec4(p, 1)).z.negate(), px = lineAt(z, cameraProjectionMatrix.element(1).element(1));
-    // the pen presses harder on the side away from the light
-    const n = normalize(normalLocal).mul(o.flip ? -1 : 1), press = mix(float(1.22), float(0.74), smoothstep(-0.35, 0.75, dot(modelWorldMatrix.mul(vec4(n, 0)).xyz, G.sunDir)));
-    this.positionNode = p.add(n.mul(min(px.mul(o.width ?? 1.5).mul(press), o.maxWorld ?? 0.014).mul(w).mul(G.outline))); if (o.bias) this.positionNode = toward(this.positionNode as N, o.bias);
+    const n = normalize(normalLocal).mul(o.flip ? -1 : 1), rest = attribute('position', 'vec3') as N, at = o.flip === undefined ? vec2(rest.x.add(rest.z.mul(0.8)).mul(1.35), rest.y.add(rest.z.mul(0.5)).mul(1.35)) : uv().mul(vec2(0.45, 1.1));
+    this.positionNode = p.add(n.mul(min(px.mul(o.width ?? 1.5), o.maxWorld ?? 0.014).mul(press(normalize(modelWorldMatrix.mul(vec4(n, 0)).xyz), at)).mul(w).mul(G.outline))); if (o.bias) this.positionNode = toward(this.positionNode as N, o.bias);
     const b = o.map ? texture(o.map, uv()).rgb : col(o.color ?? '#0a0a10'), g = o.glow; let c: N = inkOf(b);
     if (g) c = mix(c, g.spiritCol.mul(1.8), g.spirit);
     c = mix(c, vec3(0), G.sil); let mask: N = null;

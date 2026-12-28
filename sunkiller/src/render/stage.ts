@@ -12,9 +12,11 @@ export interface Mood {
   up: string; down: string; amb: number; fill: number;
   rim: string; rimI: number; rimAt: [number, number];
   /** density, start distance, height falloff, base height */ fog: [number, number, number, number]; fogTint?: string;
+  /** two tints the world's colours vary between in large patches, and how much, 0..1 */ local?: [string, string, number]; /** the colour light takes where it turns into shade */ term?: string;
   wind?: [number, number, number];
-  exposure?: number; bloom?: number; god?: number; sat?: number; contrast?: number; shadowTint?: string; highTint?: string; split?: number; vignette?: number; gain?: [number, number, number]; lift?: [number, number, number]; vol?: number;
+  exposure?: number; bloom?: number; god?: number; sat?: number; contrast?: number; shadowTint?: string; highTint?: string; split?: number; vignette?: number; /** light and dark next to each other drawn further apart */ clarity?: number; gain?: [number, number, number]; lift?: [number, number, number]; vol?: number;
 }
+const WHITE: [string, string, number] = ['#ffffff', '#ffffff', 0];
 export const MOOD0: Mood = { sky: SKY0, key: '#a9c2ee', keyI: 0.9, keyAt: [160, 40], up: '#2c3b57', down: '#0d1019', amb: 1, fill: 0.35, rim: '#a8c8ff', rimI: 0.7, rimAt: [170, 25], fog: [0.012, 8, 0.02, 0] };
 
 export type Quality = 'ultra' | 'high' | 'medium' | 'low';
@@ -50,14 +52,16 @@ export class Stage {
   private hex(a: string, b: string, t: number) { return t >= 1 ? b : '#' + c1.set(a).lerp(c2.set(b), t).getHexString(); }
   private blend(a: Mood, b: Mood, t: number): Mood {
     if (t >= 1) return b; const o: any = { ...b }, n = (k: string) => { if ((a as any)[k] !== undefined && (b as any)[k] !== undefined) o[k] = lerp((a as any)[k], (b as any)[k], t); };
-    for (const k of ['key', 'up', 'down', 'rim'] as const) o[k] = this.hex(a[k], b[k], t); for (const k of ['keyI', 'amb', 'fill', 'rimI', 'exposure', 'bloom', 'god', 'sat', 'contrast', 'split', 'vignette', 'vol']) n(k);
+    for (const k of ['key', 'up', 'down', 'rim'] as const) o[k] = this.hex(a[k], b[k], t); for (const k of ['keyI', 'amb', 'fill', 'rimI', 'exposure', 'bloom', 'god', 'sat', 'contrast', 'split', 'vignette', 'vol', 'clarity']) n(k);
+    if (a.local || b.local) { const A = a.local ?? WHITE, B = b.local ?? WHITE; o.local = [this.hex(A[0], B[0], t), this.hex(A[1], B[1], t), lerp(A[2], B[2], t)]; } if (a.term || b.term) o.term = this.hex(a.term ?? '#000000', b.term ?? '#000000', t);
     o.fog = b.fog.map((x, i) => lerp(a.fog[i], x, t)); const ang = (p: [number, number], q: [number, number]) => [p[0] + (wrapPi(((q[0] - p[0]) * Math.PI) / 180) * 180) / Math.PI * t, lerp(p[1], q[1], t)]; o.keyAt = ang(a.keyAt ?? a.sky.sun, b.keyAt ?? b.sky.sun); o.rimAt = ang(a.rimAt, b.rimAt);
     const sk: any = { ...b.sky }; for (const k of ['zen', 'hor', 'gnd', 'glow', 'sunCol', 'lit', 'shade'] as const) sk[k] = this.hex(a.sky[k], b.sky[k], t); for (const k of ['glowAmt', 'glowPow', 'sunI', 'sunR', 'corona', 'dead', 'stars', 'cov', 'speed'] as const) sk[k] = lerp(a.sky[k], b.sky[k], t); sk.sun = ang(a.sky.sun, b.sky.sun); o.sky = sk; return o;
   }
   private mix(a: Mood, b: Mood, t: number) {
     const m = (this.cur = this.blend(a, b, t)); mixSky(m.sky, m.sky, 1);
-    const D = { exposure: 1, bloom: 0.55, god: 0.6, sat: 1.06, contrast: 1.04, split: 0.14, vignette: 0.34, vol: 1 } as const; for (const k of Object.keys(D) as (keyof typeof D)[]) look[k].value = m[k] ?? D[k];
+    const D = { exposure: 1, bloom: 0.55, god: 0.6, sat: 1.06, contrast: 1.04, split: 0.14, vignette: 0.34, vol: 1, clarity: 0.1 } as const; for (const k of Object.keys(D) as (keyof typeof D)[]) look[k].value = m[k] ?? D[k];
     look.shadowTint.value.set(m.shadowTint ?? '#7f8fb8'); look.highTint.value.set(m.highTint ?? '#fff2dc'); look.gain.value.set(...(m.gain ?? [1, 1, 1])); look.lift.value.set(...(m.lift ?? [0, 0, 0])); G.wind.value.set(...(m.wind ?? [0.6, 0.4, 0.2])); G.fog.value.set(...m.fog); G.fogTint.value.set(m.fogTint ?? '#ffffff');
+    const L = m.local ?? WHITE, even = (to: THREE.Color, h: string) => { to.set(h); to.multiplyScalar(1 / Math.max(0.05, to.r * 0.2126 + to.g * 0.7152 + to.b * 0.0722)); }; even(G.localA.value, L[0]); even(G.localB.value, L[1]); G.localK.value = L[2]; G.term.value.set(m.term ?? '#000000');
   }
   /** a colour (linear rgb) and how much of it replaces the mood's backlight: a fire, a door opening */ rimTint = new THREE.Vector4(1, 0.55, 0.18, 0);
   /** colours that shots may scale are written every frame */
