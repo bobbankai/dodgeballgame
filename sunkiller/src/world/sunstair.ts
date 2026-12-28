@@ -38,7 +38,7 @@ export class Sunstair extends Place {
   surface(): Surface { return 'stone'; }
   limit(p: { x: number; z: number }) { p.z = Math.max(p.z, -5.2); const dx = p.x - SUNAT.x, dz = p.z - SUNAT.z, d = Math.hypot(dx, dz), R = 6.7; if (d < R) { p.x = SUNAT.x + (dx / d) * R; p.z = SUNAT.z + (dz / d) * R; } }
   make() {
-    const g = this.group, R = new Rng(12), sk = { detail: 0.18, stone: ['cut', 0.62, 1.3, 0.26] as [StoneKind, number, number, number], wash: ['#e8d3b8', 0.10] as [string, number], top: { col: '#f4e6cd', k: 0.35, from: 0.6 } }, b = new Batch({ seed: 21, contact: 0, cell: 46, skin: sk, vary: 0.05 }), flo = (x: number, z: number) => this.ground(x, z);
+    const g = this.group, R = new Rng(12), sk = { detail: 0.18, stone: ['cut', 0.62, 1.3, 0.26] as [StoneKind, number, number, number], wash: ['#e8d3b8', 0.10] as [string, number], top: { col: '#f4e6cd', k: 0.35, from: 0.6 } }, b = new Batch({ seed: 21, contact: 0, cell: 26, skin: sk, vary: 0.05 }), flo = (x: number, z: number) => this.ground(x, z);
     // ── steps ──
     for (const [z0, z1, y0, y1] of FLIGHTS) { const n = Math.round((y1 - y0) / 0.165), dz = (z1 - z0) / n, dy = (y1 - y0) / n; for (let i = 0; i < n; i++) { const parts = z0 < -10 ? 2 : 3 + ((i * 7) % 2); let x = -3.16; for (let k = 0; k < parts; k++) { const w = (6.32 / parts) * (k === parts - 1 ? 1 : R.range(0.86, 1.14)), ww = k === parts - 1 ? 3.16 - x : w; /* the ends run in under the parapet */ b.block({ x: x + ww / 2, y: y0 + dy * (i + 1) - 0.34 + R.range(-0.008, 0.008), z: z0 + dz * (i + 0.5) + 0.05, w: ww - 0.012, h: 0.34, d: dz + 0.12, color: STONE, bevel: 0.022, jitter: 0.008, vary: 0.07 }); x += ww; } } }
     // ── parapets: a sloping coping on short posts ──
