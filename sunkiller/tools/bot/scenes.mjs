@@ -1,5 +1,5 @@
 // Every cutscene in the game and how to set it up on its own, for tools/bot/check.mjs. A scene that is not in this list is not finished.
-// at: where in the story the world is loaded · kind: which limits it has to keep · from: real seconds to skip (a quiet beginning that is judged by itself)
+// at: where in the story the world is loaded · kind: which limits it has to keep · from: real seconds to skip (a quiet beginning that is judged by itself) · parts: [kind, from, to] in seconds of the film, for a scene that changes its kind: every part has to pass
 export const SCENES = {
   climb: { at: '0.climb', kind: 'quiet', what: "the opening: two specks on a stair",
     make: "async(g,W,l)=>(await l.lastlight()).climb(g,W,(window.K0=(await l.ch0()).kids()))" },
@@ -19,7 +19,7 @@ export const SCENES = {
     make: "async(g,W,l)=>(await l.above()).wake(g,W)" },
   entrance: { at: '1.wake', kind: 'fight', from: 27.4, what: "the giant arrives (from second 27.4 on it is a fight)",
     make: "async(g,W,l)=>(await l.entrance()).mourner(g,W,(await l.ch1()).mourner())" },
-  stand: { at: '1.wake', kind: 'fight', what: "the last stand",
+  stand: { at: '1.wake', kind: 'fight', parts: [['fight', 0, 16.6], ['quiet', 16.6, 99]], what: "the last stand: a fight, and then a boy on the ground (each half keeps the limits of its own kind)",
     make: "async(g,W,l)=>{const m=(await l.ch1()).mourner(); m.addTo(g.stage.scene); m.show(true); return (await l.stand()).beaten(g,W,m,W.spots.arena.p.clone())}" },
   daybreak: { at: '1.wake', kind: 'fight', what: "First Light, the long version",
     make: "async(g,W,l)=>{const m=(await l.ch1()).mourner(); window.M=m; m.addTo(g.stage.scene); m.show(true); const a=g.lior, y=(x,z)=>W.ground(x,z), v=a.pos.clone(), Z=66; if(!W.columns[0].broken){W.columns[0].smash(\"body\"); for(let i=0;i<150;i++) g.fx.update(1/60);} g.player.tp(v.set(0,y(0,Z),Z),0); a.at(0,y(0,Z),Z,0); m.at(0,y(0,Z+16),Z+16,180); m.play(\"idle\",{fade:0}); m.glow.haze.value=0.45; g.stage.setMood(W.moods.arena); a.glow.power.value=0.6; a.glow.heat.value=1; const D=16,to={giant:m,perch:[W.columns[2],W.columns[1]].map(k=>k.p.clone().setY(k.p.y+4.6*k.s)),pos:m.pos.clone(),height:14,mid:11.2,dist:D,end:v.clone().set(1.2,y(1.2,Z+D+20),Z+D+20),update:(dt)=>m.update(dt),at:(b)=>{if(b===\"freeze\"){m.at(m.pos.x,m.pos.y,m.pos.z,126);m.play(\"stomp\",{fade:0,at:1.2});m.update(0.02);m.freeze=true;m.glow.haze.value=0.28;} if(b===\"hit\"){m.freeze=false;m.play(\"hit\",{fade:0});m.glow.haze.value=0.6;}}}; return (await l.daybreak()).daybreak(g.ctx,to)}" },

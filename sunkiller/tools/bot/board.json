@@ -30,5 +30,37 @@
   "bad": [],
   "day": "2026-12-27",
   "commit": "29f1ca4"
+ },
+ "stand": {
+  "pass": true,
+  "parts": [
+   {
+    "kind": "fight",
+    "from": 0,
+    "to": 16.6,
+    "smooth": 0.396,
+    "rough": 0.771
+   },
+   {
+    "kind": "quiet",
+    "from": 16.6,
+    "to": 31,
+    "smooth": 0.394,
+    "rough": 0.852
+   }
+  ],
+  "sec": 31,
+  "smooth": 0.396,
+  "rough": 0.771,
+  "camj": 0.065,
+  "dup": 0,
+  "energy": 0.329,
+  "camv": 0.172,
+  "accent": 3.86,
+  "shot": 0.76,
+  "contrast": 0.639,
+  "bad": [],
+  "day": "2026-12-28",
+  "commit": "0b65590"
  }
 }

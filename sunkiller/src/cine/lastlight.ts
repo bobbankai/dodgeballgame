@@ -30,7 +30,7 @@ export function climb(g: Game, W: Sunstair, K: Kids) {
   c.line(6.5, 'p01', girl);
   // the two of them: still in the shade of the stair, until the light comes down over the last step and finds her first
   const by = (x: number, y: number, z: number) => () => boy.worldPos('head', V(), V(x, y, z));
-  c.shot(8.3, { p: [[-0.30, 1.16, 1.62], [-0.16, 1.22, 1.30]], l: [[-0.05, 1.16, 0.0], [-0.05, 1.23, 0.0]], on: boy.root, lag: 0.12, fov: [32, 30], hand: 0.25, e: 'io', ap: 0.06, range: 0.5, sh: 4, keyMul: 0.8, rimMul: 1.3 });
+  c.shot(8.3, { p: [[-0.30, 1.16, 1.62], [-0.16, 1.22, 1.30]], l: [[-0.05, 1.16, 0.0], [-0.05, 1.23, 0.0]], on: boy.root, lag: 0.12, fov: [32, 30], hand: 0.25, e: 'io', ap: 0.06, range: 0.5, sh: 4, key: [46, 24], keyMul: 0.55, ambMul: 0.85, fillMul: 0.7, rimMul: 1.0 });
   c.line(8.8, 'p02', boy).feel(8.7, boy, 'smile', 0.45, 0.3).feel(9.9, girl, 'resolve', 0.35, 0.3).line(10.2, 'p03', girl).line(13.1, 'p04', boy).feel(13.0, boy, 'smile', 0.8, 0.35).feel(13.9, girl, 'smile', 0.6, 0.6).gaze(8.4, boy, () => W.sun.at, 0.5, 0.05, 4);
   track(c, 8.0, 9.9, girl, by(-0.1, 0.20, 1.1), 0.7, 0, 9); track(c, 9.9, 13.9, girl, by(0.22, 0.17, 0.75), 0.8, 0, 5); track(c, 13.9, 22, girl, () => W.sun.at, 0.8, 0.1, 3);
   // up there
