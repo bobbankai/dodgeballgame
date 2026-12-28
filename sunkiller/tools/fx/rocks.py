@@ -34,9 +34,9 @@ def outline(scan, step=0.12, down=True):
     return lambda P: nd.map_coordinates(D, [(P[:, 0] - lo[0]) / step - 0.5, (P[:, 2] - lo[2]) / step - 0.5], order=1, mode='nearest')
 smin = lambda a, b, k: np.minimum(a, b) - np.maximum(k - np.abs(a - b), 0) ** 2 / (4 * k); smax = lambda a, b, k: -smin(-a, -b, k)
 def ball(P, c, r): q = (P - V(*c)) / V(*r); l = np.linalg.norm(q, axis=1); return (l - 1) * min(r)
-def solid(f, lo, hi, step):
+def solid(f, lo, hi, step, drop=0.06):
     lo, hi = V(*lo) - step * 2, V(*hi) + step * 2; n = np.ceil((hi - lo) / step).astype(int) + 1; g = np.stack(np.meshgrid(*[lo[i] + np.arange(n[i]) * step for i in range(3)], indexing='ij'), -1).reshape(-1, 3); F = f(g).reshape(n); F[[0, -1]] = np.maximum(F[[0, -1]], step); F[:, [0, -1]] = np.maximum(F[:, [0, -1]], step); F[:, :, [0, -1]] = np.maximum(F[:, :, [0, -1]], step)
-    v, t, _, _ = marching_cubes(F, 0, spacing=(step,) * 3); v = v + lo; m = trimesh.Trimesh(v, t[:, ::-1], process=True); parts = m.split(only_watertight=False); big = max(len(p.faces) for p in parts); m = trimesh.util.concatenate([p for p in parts if len(p.faces) > big * 0.06]); m = m if m.volume > 0 else trimesh.Trimesh(m.vertices, m.faces[:, ::-1], process=False); return np.array(m.vertices), np.array(m.faces)
+    v, t, _, _ = marching_cubes(F, 0, spacing=(step,) * 3); v = v + lo; m = trimesh.Trimesh(v, t[:, ::-1], process=True); parts = m.split(only_watertight=False); big = max(len(p.faces) for p in parts); m = trimesh.util.concatenate([p for p in parts if len(p.faces) > big * drop]); m = m if m.volume > 0 else trimesh.Trimesh(m.vertices, m.faces[:, ::-1], process=False); return np.array(m.vertices), np.array(m.faces)
 def few(v, t, n):
     if len(t) <= n: return v, t
     a, b = fs.simplify(v.astype(np.float32), t.astype(np.int32), target_count=int(n), agg=5); m = trimesh.Trimesh(a.astype(float), b, process=True); m.update_faces(m.nondegenerate_faces()); m.remove_unreferenced_vertices(); return np.array(m.vertices), np.array(m.faces)
@@ -124,8 +124,8 @@ def shade(P, Nn, v, t, far, n=72):
 lin = lambda h: np.array([((c / 12.92) if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4) for c in (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))])
 s01 = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
 DONE = {}
-def finish(name, v, t, tris, col, far, deg=34, top=0.35):
-    v, t = few(v, t, tris); P, Nn, Ix = creases(v, t, deg); a = shade(P, Nn, v, t, far); a0, b0, c0 = (lin(c) for c in col); k = np.clip(0.55 + noise(P, 0.9 / far, 3) * 0.35 + 0.22 * Nn[:, 2], 0, 1)[:, None]; c = a0 + (b0 - a0) * k; k = np.clip(0.55 * s01(0.6, 1.0, a) * s01(-0.2, 0.7, Nn[:, 2]) + top * s01(0.45, 0.85, Nn[:, 2]) + 0.16 * noise(P, 2.2 / far, 8), 0, 1)[:, None]; c = c + (c0 - c) * k; c = c * (0.58 + 0.42 * a)[:, None]; DONE[name] = (P, Nn, np.c_[np.clip(c, 0, 1), 0.25 + 0.75 * a], Ix); say(name, len(t), 'triangles', len(P), 'points', np.round(P.min(0), 1), np.round(P.max(0), 1))
+def finish(name, v, t, tris, col, far, deg=34, top=0.35, tone=None):
+    v, t = few(v, t, tris); P, Nn, Ix = creases(v, t, deg); a = shade(P, Nn, v, t, far); a0, b0, c0 = (lin(c) for c in col); k = np.clip(0.55 + noise(P, 0.9 / far, 3) * 0.35 + 0.22 * Nn[:, 2], 0, 1)[:, None]; c = a0 + (b0 - a0) * k; k = np.clip(0.55 * s01(0.6, 1.0, a) * s01(-0.2, 0.7, Nn[:, 2]) + top * s01(0.45, 0.85, Nn[:, 2]) + 0.16 * noise(P, 2.2 / far, 8), 0, 1)[:, None]; c = c + (c0 - c) * k; c = c * (0.58 + 0.42 * a)[:, None]; c = c if tone is None else c * tone(P, Nn); DONE[name] = (P, Nn, np.c_[np.clip(c, 0, 1), 0.25 + 0.75 * a], Ix); say(name, len(t), 'triangles', len(P), 'points', np.round(P.min(0), 1), np.round(P.max(0), 1))
 LAND = ('#35333d', '#6b6769', '#93908e'); PALE = ('#6f675e', '#b9ad9a', '#e6dcc8'); BARK = ('#1b1a1a', '#343230', '#4a4744')
 B = {}
 def reg(f): B[f.__name__] = f; return f
@@ -190,6 +190,44 @@ def roots():
         for l in L: d = smin(d, limb(P, l), 0.10)
         a = np.arctan2(P[:, 1], P[:, 0]); return d + 0.014 * np.sin(a * 17 + P[:, 2] * 3 + noise(P, 2.4, 2) * 2.5) * s01(1.2, 0.3, np.hypot(P[:, 0], P[:, 1]))
     v, t = solid(g, V(-2.1, -2.1, -0.3), V(2.1, 2.1, 0.8), 0.036); v, t = few(v, t, 9000); v, t = planes(v, t, 0.30, 5, passes=1); finish('roots', v, t, 760, BARK, 0.4, 40)
+# ── field walls: stones laid by hand without mortar, in pieces two metres long that follow one another (x runs along the wall) ──
+class Stone:
+    def __init__(s, rng, c, h, yaw=0, pitch=0, roll=0):
+        s.c, s.h, s.R = V(*c), V(*h), rot(yaw, pitch, roll); s.r = min(h) * 0.30; s.cut = []; s.tone = V(1, 1, 1) * rng.uniform(0.80, 1.16) + V(0.05, 0.0, -0.05) * rng.uniform(-1, 1); s.big = np.linalg.norm(s.h)
+        for _ in range(3): n = rng.choice([-1, 1], 3) * rng.uniform(0.5, 1.0, 3); n /= np.linalg.norm(n); s.cut.append((n, np.abs(n) @ s.h * rng.uniform(0.74, 0.90)))
+    def __call__(s, P):
+        q = (P - s.c) @ s.R; e = np.abs(q) - s.h + s.r; d = np.linalg.norm(np.maximum(e, 0), axis=1) + np.minimum(e.max(1), 0) - s.r
+        for n, o in s.cut: d = smax(d, q @ n - o, 0.02)
+        return d
+def fieldwall(i, tris):
+    rng = np.random.default_rng(40 + i); H = 0.84; L = []; top = lambda x: H * (1 if i < 2 else 1 - 0.80 * s01(-0.75, 0.75, x) if i == 2 else 0.20 + 0.10 * np.sin(x * 3)); half = lambda z: 0.36 - 0.15 * max(z, 0) / H
+    z, k = -0.22, 0
+    while z < H - 0.04:
+        h = min(rng.uniform(0.15, 0.23) * (1.3 if k == 0 else 1), H - z)
+        for sd in (-1, 1):
+            x = -1.0 - rng.uniform(0, 0.22)
+            while x < 0.98:
+                l = rng.uniform(0.22, 0.46); m = x + l / 2
+                if z + h * 0.7 < top(m) + rng.uniform(-0.06, 0.06): out = 0.075 if rng.random() < 0.08 else rng.uniform(-0.034, 0.034); L.append(Stone(rng, (m, sd * (half(z + h / 2) - 0.12 + out), z + h / 2), (l / 2 * 0.95, 0.13, h / 2 * 0.99), rng.uniform(-9, 9), rng.uniform(-8, 8), rng.uniform(-5, 5)))
+                x += l
+        z += h; k += 1
+    x = -1.02
+    while x < 0.98: # the slabs on top, stood on edge
+        t = rng.uniform(0.09, 0.17)
+        if i < 2 and rng.random() > (0.04 if i == 0 else 0.22) or i == 2 and x < -0.62: L.append(Stone(rng, (x + t / 2, rng.uniform(-0.03, 0.03), H + rng.uniform(0.08, 0.13)), (t / 2, rng.uniform(0.23, 0.29), rng.uniform(0.12, 0.17)), rng.uniform(-7, 7), rng.uniform(-6, 6), rng.uniform(-4, 12)))
+        x += t
+    for _ in range((2, 4, 10, 9)[i]): # and some that lie where they fell
+        x = rng.uniform(-0.9, 0.95) if i != 2 else rng.uniform(-0.2, 1.0); sd = rng.choice([-1, 1]); a = rng.uniform(0.09, 0.19); L.append(Stone(rng, (x, sd * rng.uniform(0.50, 0.88), a * 0.35), (a * rng.uniform(1, 1.4), a, a * rng.uniform(0.5, 0.8)), rng.uniform(0, 360), rng.uniform(-22, 22), rng.uniform(-22, 22)))
+    def g(P):
+        d = np.full(len(P), 9.0); w = np.vectorize(half)(np.clip(P[:, 2], 0, H)) - 0.19; core = np.maximum(np.maximum(np.abs(P[:, 0]) - 1.0, np.abs(P[:, 1]) - w), P[:, 2] - (top(P[:, 0]) - 0.05)); d = np.minimum(d, core)
+        for s in L: q = np.all(np.abs(P - s.c) < s.big + 0.1, axis=1); d[q] = smin(d[q], s(P[q]), 0.010)
+        return d
+    v, t = solid(g, V(-1.35, -1.12, -0.12), V(1.35, 1.12, 1.30), 0.021, 0.001); v, t = few(v, t, 9000); v, t = planes(v, t, 0.34, 5, passes=1)
+    def tone(P, N): D = np.stack([s(P - N * 0.015) for s in L], 1); return np.array([s.tone for s in L])[D.argmin(1)]
+    finish(f'fwall{i}', v, t, tris, ('#2c2b33', '#625f64', '#86827f'), 0.20, 30, 0.30, tone)
+@reg
+def fieldwalls():
+    for i, n in enumerate((1150, 1150, 940, 520)): fieldwall(i, n)
 # ── writing it all down ──
 def glb(path):
     J = dict(asset=dict(version='2.0', generator='rocks.py'), scene=0, scenes=[dict(nodes=[])], nodes=[], meshes=[], materials=[dict(name='stone', pbrMetallicRoughness=dict(metallicFactor=0, roughnessFactor=1))], accessors=[], bufferViews=[], buffers=[]); bin_ = bytearray()

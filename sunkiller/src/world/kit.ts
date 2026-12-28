@@ -24,7 +24,7 @@ import { loadGlb } from '../core/assets';
 import { Rng, clamp, rad } from '../core/math';
 import type { Lamp, Solid, Spot, Surface, World } from '../game/types';
 
-export type KitFile = 'stone_a' | 'stone_b' | 'stone_c' | 'houses' | 'props' | 'nature' | 'rocks';
+export type KitFile = 'stone_a' | 'stone_b' | 'stone_c' | 'houses' | 'props' | 'nature' | 'rocks' | 'walls';
 
 // ── pictures: one array, a layer each. layer 0 is plain white, layer 1 is window glass ──
 const TS = 512, LAYERS = 28, GLASS = 1;
