@@ -18,7 +18,7 @@ const W: any = window, q = new URLSearchParams(location.search), V = (a: number[
       grp.position.x = -x / 2; s.scene.add(grp); return { n: list.length, width: x, names: list.map((c) => c.name) };
     };
   } else {
-    const { Fx } = await import('../src/vfx/fx'), fx = new Fx(s); await fx.load(['flame', 'wisp']); W.__fx = fx; const names: Record<string, () => Promise<any>> = { hearthdeep: () => import('../src/world/hearthdeep'), house: () => import('../src/world/house'), lake: () => import('../src/world/lake') }; const m = await names[set](), t0 = performance.now(); world = await m[set](s, fx); console.log('built in', Math.round(performance.now() - t0), 'ms'); s.scene.add(world.group); W.__w = world; s.setMood(world.mood);
+    const { Fx } = await import('../src/vfx/fx'), { loadLibrary } = await import('../src/anim/clip'), fx = new Fx(s); await Promise.all([fx.load(['flame', 'wisp']), loadLibrary()]); W.__fx = fx; const names: Record<string, () => Promise<any>> = { hearthdeep: () => import('../src/world/hearthdeep'), house: () => import('../src/world/house'), lake: () => import('../src/world/lake') }; const m = await names[set](), t0 = performance.now(); world = await m[set](s, fx); console.log('built in', Math.round(performance.now() - t0), 'ms'); s.scene.add(world.group); W.__w = world; s.setMood(world.mood);
   }
   const step = (dt: number) => { world?.update(dt); W.__fx?.update(dt); s.tick(dt); };
   W.__run = (t: number, fps = 30) => { for (let i = 0; i < Math.round(t * fps); i++) step(1 / fps); };

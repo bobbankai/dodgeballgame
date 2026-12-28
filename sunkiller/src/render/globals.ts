@@ -5,6 +5,9 @@ import { uniform, uniformArray, type N } from './tsl';
 const C = (h: string) => uniform(new THREE.Color(h));
 export const MAX_LIGHTS = 8, MAX_BLOBS = 6;
 
+/** the light of many small lamps, seen from above (pools.ts): how much, from which side, from how high */
+export const POOL_W = 256, POOL_H = 384, poolTex = new THREE.DataTexture(new Uint16Array(POOL_W * POOL_H * 4), POOL_W, POOL_H, THREE.RGBAFormat, THREE.HalfFloatType); poolTex.minFilter = poolTex.magFilter = THREE.LinearFilter; poolTex.needsUpdate = true;
+
 /** the camera everybody can ask about (set by the stage) */ export const lens: { p: THREE.Vector3 | null } = { p: null };
 export const G = {
   time: uniform(0) as N,
@@ -21,6 +24,7 @@ export const G = {
   // point lights: xyz radius / rgb softness
   lp: uniformArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, -999, 0, 1)), 'vec4') as N,
   lc: uniformArray(Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4') as N,
+  /** where that light lies (x, z, 1 / width, 1 / depth), how strong, its colour, and above which height every lamp is out */ pool: uniform(new THREE.Vector4(0, 0, 1, 1)) as N, poolK: uniform(0) as N, poolCol: C('#ffa24a') as N, poolTop: uniform(500) as N,
   // soft contact shadows under feet: xyz radius
   blobs: uniformArray(Array.from({ length: MAX_BLOBS }, () => new THREE.Vector4(0, -999, 0, 0.01)), 'vec4') as N,
   // wind: xz direction * strength, y = gustiness

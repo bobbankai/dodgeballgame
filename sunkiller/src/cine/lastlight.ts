@@ -34,7 +34,7 @@ export function climb(g: Game, W: Sunstair, K: Kids) {
   c.line(8.8, 'p02', boy).feel(8.7, boy, 'smile', 0.45, 0.3).feel(9.9, girl, 'resolve', 0.35, 0.3).line(10.2, 'p03', girl).line(13.1, 'p04', boy).feel(13.0, boy, 'smile', 0.8, 0.35).feel(13.9, girl, 'smile', 0.6, 0.6).gaze(8.4, boy, () => W.sun.at, 0.5, 0.05, 4);
   track(c, 8.0, 9.9, girl, by(-0.1, 0.20, 1.1), 0.7, 0, 9); track(c, 9.9, 13.9, girl, by(0.22, 0.17, 0.75), 0.8, 0, 5); track(c, 13.9, 22, girl, () => W.sun.at, 0.8, 0.1, 3);
   // up there
-  c.shot(16.1, { p: [[-0.85, 0.85, -2.3], [-0.45, 1.55, -3.3], [0.1, 1.95, -4.0]], l: [[0.1, 1.75, 6], [0, 2.15, 6], [0, 2.0, 6]], on: boy.root, lag: 0.15, fov: [44, 48], hand: 0.2, e: 'io', sh: 9 });
+  c.shot(16.1, { p: [[-0.85, 0.85, -2.6], [-0.45, 1.05, -3.7], [0.1, 1.15, -4.5]], l: [[0.1, 1.45, 6], [0, 1.75, 6], [0, 1.95, 6]], on: boy.root, lag: 0.15, fov: [46, 50], hand: 0.2, e: 'io', sh: 9 });
   c.at(19.7, () => { ride.sag = 0.5; ride.hitch(); }).feel(20.6, boy, 'resolve', 0.4, 0.4);
   c.at(22.0, () => {}); void up; c.end = () => { boy.loco.speed = 0; boy.look.at = girl.look.at = null; look.fade.value = 0; if (!ride.on) ride.mount(); ride.sag = 0; /* also when somebody skips it half way up */ const p = W.spots.start.p; K.P.tp(V(p.x, W.ground(p.x, p.z), p.z), 0); };
   return c;

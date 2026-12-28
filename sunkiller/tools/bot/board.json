@@ -62,5 +62,20 @@
   "bad": [],
   "day": "2026-12-28",
   "commit": "0b65590"
+ },
+ "climb": {
+  "pass": true,
+  "sec": 21.96,
+  "smooth": 0.297,
+  "rough": 0.924,
+  "camj": 0.008,
+  "dup": 0.013,
+  "energy": 0.126,
+  "camv": 0.178,
+  "shot": 4.39,
+  "contrast": 0.761,
+  "bad": [],
+  "day": "2026-12-28",
+  "commit": "524dd1f"
  }
 }

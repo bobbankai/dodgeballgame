@@ -2,7 +2,7 @@
 // gradient, coloured shadows, a warm band where light turns on skin, art-directed rim light, up to eight point
 // lights, contact shadows, height fog that takes its colour from the sky, and the gold that runs up Lior's arm.
 import * as THREE from 'three/webgpu';
-import { G, MAX_BLOBS, MAX_LIGHTS } from './globals';
+import { G, MAX_BLOBS, MAX_LIGHTS, poolTex } from './globals';
 import { told } from './motion';
 import { noise, triNoise } from './noise';
 import { Loop } from 'three/tsl';
@@ -93,6 +93,10 @@ class CelModel extends THREE.LightingModel {
     for (let i = 0; i < MAX_LIGHTS; i++) {
       const L4 = G.lp.element(i), C4 = G.lc.element(i), d = L4.xyz.sub(P), q = length(d), k = saturate(float(1).sub(q.div(L4.w).pow(2))), att = k.mul(k).div(q.mul(q).mul(0.18).add(1)), ld = d.div(max(q, 0.01)), n2 = dot(Nw, ld).sub(ao.oneMinus().mul(0.35));
       const w = isChar ? smoothstep(-0.06, 0.16, n2).mul(0.72).add(smoothstep(-0.5, 1, n2).mul(0.36)) : smoothstep(-0.12, 0.6, n2); pl = pl.add(C4.rgb.mul(att.mul(w)).mul(vec3(1).add(vec3(0.5, 0.06, -0.04).mul(skin).mul(smoothstep(0.35, 0.0, abs(n2)))))); specCol = specCol.add(C4.rgb.mul(att).mul(pow(saturate(dot(R, ld)), 22)));
+    }
+    { // the lamps that stand still, all of them at once
+      const T = texture(poolTex, P.xz.sub(G.pool.xy).mul(G.pool.zw)), inv = float(1).div(max(T.r, 1e-4)), dy = T.a.mul(inv).sub(P.y), L = vec3(T.g.mul(inv), dy, T.b.mul(inv)), D2 = L.x.mul(L.x).add(L.z.mul(L.z)), win = saturate(float(1).sub(dy.mul(dy).div(81))), n2 = dot(Nw, L.div(max(length(L), 0.05))).sub(ao.oneMinus().mul(0.35));
+      const w = isChar ? smoothstep(-0.06, 0.16, n2).mul(0.72).add(smoothstep(-0.5, 1, n2).mul(0.36)) : smoothstep(-0.25, 0.7, n2); pl = pl.add(G.poolCol.mul(T.r.mul(G.poolK).mul(win.mul(win)).mul(w).mul(step(T.a.mul(inv), G.poolTop)).div(dy.mul(dy).mul(0.18).div(D2.mul(0.18).add(2.1)).add(1))));
     }
     if (isChar && kind !== 'giant') { const m = max(max(pl.r, max(pl.g, pl.b)), 0.0001), K = 0.62, R0 = 0.62; pl = pl.mul(select(m.greaterThan(K), float(K).add(float(1).sub(exp(m.sub(K).div(-R0))).mul(R0)).div(m), float(1))); } // a lamp held to a face lights it, it does not bleach it
     if (kind === 'hair') { const m = max(max(specCol.r, max(specCol.g, specCol.b)), 0.0001), K = 0.35, R0 = 0.35; specCol = specCol.mul(select(m.greaterThan(K), float(K).add(float(1).sub(exp(m.sub(K).div(-R0))).mul(R0)).div(m), float(1))); } // dark hair shines in a strong light, it does not turn pale

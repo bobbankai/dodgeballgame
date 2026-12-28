@@ -90,13 +90,19 @@ class Line {
 }
 
 export interface ActOpts {
-  /** the part of the clip that is used */ at?: number; to?: number; speed?: number; fade?: number; /** degrees, in the scene */ yaw?: number;
+  /** the part of the clip that is used */ at?: number; to?: number; speed?: number; fade?: number; /** degrees, in the scene */ yaw?: number; /** the clip is held to the scene: [moment, second of the clip] …, smooth in between */ clock?: [number, number][];
   /** where he is when the part ends */ land?: Spot; /** the edge must be here (world) at this moment of the clip, when it is at this place (left, ahead) of the clip */ aim?: { t: number; at: readonly [number, number]; on: () => THREE.Vector3 };
   /** extra height between two moments of the clip */ air?: [number, number]; up?: number; /** false: tumbling, sliding, flying: no foot holds */ feet?: boolean; /** it hits him: what he was doing is over at once */ dead?: boolean; /** take over at the height his hips have now, and fall from there */ high?: boolean; melt?: number;
 }
 
+/** a smooth line through [moment, value] …, that never goes back on itself; before the first and after the last it goes on as it was going */
+export function through(K: [number, number][]) {
+  const n = K.length, d = K.slice(1).map((k, i) => (k[1] - K[i][1]) / (k[0] - K[i][0])), s = K.map((_, i) => (i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i])));
+  return (t: number) => { if (t <= K[0][0]) return K[0][1] + (t - K[0][0]) * s[0]; if (t >= K[n - 1][0]) return K[n - 1][1] + (t - K[n - 1][0]) * s[n - 1]; let i = 0; while (i < n - 2 && t > K[i + 1][0]) i++; const h = K[i + 1][0] - K[i][0], u = clamp((t - K[i][0]) / h), u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * K[i][1] + (u3 - 2 * u2 + u) * h * s[i] + (3 * u2 - 2 * u3) * K[i + 1][1] + (u3 - u2) * h * s[i + 1]; };
+}
+
 export class Stunt {
-  private f: Place | null = null; private tr: Track | null = null; private at = 0; private t0 = 0; private speed = 1; private off = V(); private vel = V(); private hl = 0.09; private last = V(); /** how fast he really goes, m/s */ v = V(); private seen = false; private more: ((t: number, dt: number) => void) | null = null; /** the body tipped: to its left, ahead */ private tip = new THREE.Vector2(); private n = 0;
+  private f: Place | null = null; private tr: Track | null = null; private when: (t: number) => number = (t) => t; private off = V(); private vel = V(); private hl = 0.09; private last = V(); /** how fast he really goes, m/s */ v = V(); private seen = false; private more: ((t: number, dt: number) => void) | null = null; /** the body tipped: to its left, ahead */ private tip = new THREE.Vector2(); private n = 0;
   constructor(public c: Cut, public g: Game, public a: Actor) { c.actors.add(a); c.drives.push((dt) => this.drive(dt)); c.clean.push(() => this.rest()); }
   /** the floor of the real place */ floor(x: number, z: number, y: number) { const h = this.g.world?.ground(x, z, y + 2.2); return h !== undefined && Number.isFinite(h) && h > -50 ? h : y; }
   /** nobody carries him any more */ rest() { this.f = null; this.tr = null; this.more = null; const a = this.a; a.tilt.set(0, 0); if (a.feet.air) { a.feet.air = false; a.feet.reset(); } }
@@ -109,7 +115,7 @@ export class Stunt {
     const r = this.a.root; if (!this.f) { if (dt > 1e-6 && this.seen) this.v.copy(r.position).sub(this.last).divideScalar(dt); this.last.copy(r.position); this.seen = true; return; }
     const t = this.c.t, yaw = this.f(t, A); if (dt > 1e-7) { const y = 1.3863 / this.hl, e = Math.exp(-y * dt), o = this.off, v = this.vel; for (const k of ['x', 'y', 'z'] as const) { const j = v[k] + o[k] * y; o[k] = e * (o[k] + j * dt); v[k] = e * (v[k] - j * y * dt); } }
     r.position.copy(A).add(this.off); r.rotation.y = yaw; if (dt > 1e-6) this.v.copy(r.position).sub(this.last).divideScalar(dt); this.last.copy(r.position);
-    if (this.tr) this.tr.t = Math.max(0, this.at + (t - this.t0) * this.speed) - dt * this.tr.speed; this.more?.(t, dt); this.a.tilt.set(damp(this.a.tilt.x, this.tip.x, 10, dt), damp(this.a.tilt.y, this.tip.y, 10, dt));
+    if (this.tr) this.tr.t = Math.max(0, this.when(t)) - dt * this.tr.speed; this.more?.(t, dt); this.a.tilt.set(damp(this.a.tilt.x, this.tip.x, 10, dt), damp(this.a.tilt.y, this.tip.y, 10, dt));
   }
   /** from now on `make(from)` says where he is. The place and the speed he had are carried over and melt away */
   private take(t0: number, yaw: number, make: (from: THREE.Vector3) => Place, o: { dead?: boolean; melt?: number; up?: number } = {}) {
@@ -121,13 +127,13 @@ export class Stunt {
   /** a performance that travels: it goes where the body goes, bent so that it ends (or strikes) where it must */
   act(t: number, clip: string | Clip | Move, o: ActOpts = {}) {
     const { c, a } = this, t0 = t + c.shift; c.at(t, () => {
-      const k: Clip = typeof clip === 'string' ? LIB[clip] : 'keys' in clip ? a.clip(clip, 'stunt') : clip; if (!k) throw new Error('no clip ' + clip); const H = a.body.hipH, at = o.at ?? 0, to = o.aim?.t ?? o.to ?? k.dur, sp = o.speed ?? 1; a.swivel(a.root.rotation.y); const P0 = a.root.position.clone(), s0 = hipsAt(k, at, H, { x: 0, y: 0, z: 0 }), s1 = hipsAt(k, to, H, { x: 0, y: 0, z: 0 }), L = o.aim ? o.aim.on() : o.land ? this.spot(o.land) : null;
+      const k: Clip = typeof clip === 'string' ? LIB[clip] : 'keys' in clip ? a.clip(clip, 'stunt') : clip; if (!k) throw new Error('no clip ' + clip); const H = a.body.hipH, line = o.clock ? through(o.clock.map(([x, v]) => [x + c.shift, v])) : null, at = line ? line(t0) : o.at ?? 0, to = o.aim?.t ?? o.to ?? k.dur, sp = o.speed ?? 1, when = line ? (t: number) => line(Math.max(t, t0)) : (t: number) => at + Math.max(0, t - t0) * sp; a.swivel(a.root.rotation.y); const P0 = a.root.position.clone(), s0 = hipsAt(k, at, H, { x: 0, y: 0, z: 0 }), s1 = hipsAt(k, to, H, { x: 0, y: 0, z: 0 }), L = o.aim ? o.aim.on() : o.land ? this.spot(o.land) : null;
       // how far the performer goes, plus how far ahead of them the edge is when it lands
       const dx = s1.x - s0.x + (o.aim ? o.aim.at[0] - s1.x : 0), dz = s1.z - s0.z + (o.aim ? o.aim.at[1] - s1.z : 0), yaw = o.yaw !== undefined ? c.anchor.rotation.y + rad(o.yaw) : L && Math.hypot(dx, dz) > 0.35 ? Math.atan2(L.x - P0.x, L.z - P0.z) - Math.atan2(dx, dz) : a.root.rotation.y + a.anim.faced - hipsYaw(k, at);
       const cs = Math.cos(yaw), sn = Math.sin(yaw), Ex = L ? L.x - P0.x - (dx * cs + dz * sn) : 0, Ez = L ? L.z - P0.z - (dz * cs - dx * sn) : 0, N = Math.max(2, Math.ceil((to - at) * 60)), acc = [0]; { let px = s0.x, pz = s0.z; for (let i = 1; i <= N; i++) { hipsAt(k, at + ((to - at) * i) / N, H, h1); acc.push(acc[i - 1] + Math.hypot(h1.x - px, h1.z - pz)); px = h1.x; pz = h1.z; } }
       const share = (ct: number) => { const u = clamp((ct - at) / Math.max(1e-4, to - at)); if (acc[N] < 0.25) return ease('io', u); const f = u * N, i = Math.min(N - 1, Math.floor(f)); return lerp(acc[i], acc[i + 1], f - i) / acc[N]; }, air = (ct: number) => { if (!o.up) return 0; const [x, y] = o.air ?? [at, to], u = clamp((ct - x) / (y - x)); return 4 * o.up * u * (1 - u); };
-      const up = o.high ? a.anim.high - (s0.y - a.anim.floor(k)) : 0; this.take(t0, yaw, (P) => (t, out) => { const ct = at + Math.max(0, t - t0) * sp, e = share(ct); hipsAt(k, ct, H, h0); const x = h0.x - s0.x, z = h0.z - s0.z; out.set(P.x + x * cs + z * sn + Ex * e, 0, P.z + z * cs - x * sn + Ez * e); out.y = this.floor(out.x, out.z, P.y - up) + air(ct); return yaw; }, { dead: o.dead, melt: o.melt, up });
-      this.hold(o.feet !== false); this.tr = a.play(k, { root: true, at, speed: sp, fade: o.fade ?? 0.18 }); this.at = at; this.t0 = t0; this.speed = sp;
+      const up = o.high ? a.anim.high - (s0.y - a.anim.floor(k)) : 0; this.take(t0, yaw, (P) => (t, out) => { const ct = when(t), e = share(ct); hipsAt(k, ct, H, h0); const x = h0.x - s0.x, z = h0.z - s0.z; out.set(P.x + x * cs + z * sn + Ex * e, 0, P.z + z * cs - x * sn + Ez * e); out.y = this.floor(out.x, out.z, P.y - up) + air(ct); return yaw; }, { dead: o.dead, melt: o.melt, up });
+      this.hold(o.feet !== false); this.tr = a.play(k, { root: true, at, speed: sp, fade: o.fade ?? 0.18 }); this.when = when;
     }); return this;
   }
   /** one of the library's swings, stepped so that the edge arrives at `on` exactly at `t` */
@@ -179,6 +185,16 @@ export function cutIn(c: Cut, g: Game, t: number, o: { p: () => THREE.Vector3; a
   const big = !!o.big, k = o.k ?? 1; if (o.swing !== null) c.sfx(t - 0.10, o.swing ?? 'swing3', { v: 0.9 }); c.at(t, () => {
     const p = o.p(), al = o.along().normalize(), out = o.out().normalize(), W = g.world, y = W ? W.ground(p.x, p.z, p.y + 0.5) : NaN; wound(g.fx, { p, along: al, out, big, k, floor: Number.isFinite(y) ? y : undefined }); if (o.m && o.bone) { o.m.scar(o.bone, p, al, out, o.len ?? 2.2 * k); const w = o.m.glow; w.flash.value = 1; w.at.value.set(p.x, p.y, p.z, 0.9 * k); let f = 0; g.fx.later.push((dt) => { f += dt; w.flash.value = Math.max(0, 1 - f / 0.34); return f > 0.36; }); }
     look.radial.value = big ? 0.16 : 0.08; }); c.tween(t, t + 0.16, (u) => { look.radial.value = (big ? 0.16 : 0.08) * (1 - u); }, 'out'); c.stop(t + (o.late ?? 0.012), o.hold ?? (big ? 0.13 : 0.08)).punch(t, big ? 0.13 : 0.08, big ? 0.6 : 0.4).kick(t, big ? 2.2 : 1.2, big ? 0.6 : 0.4, 22).sfx(t, o.snd ?? 'hit_heavy', { v: big ? 1 : 0.85 }); if (big) c.sfx(t + 0.01, 'impact_big', { v: 0.7 }); return c;
+}
+
+/** light on steel: for a tenth of a second the two of them are one star. Sparks go both ways along the edges, his gold, hers nearly white */
+export function clang(c: Cut, g: Game, t: number, p: () => THREE.Vector3, o: { /** the way the harder blow was going */ dir?: () => THREE.Vector3; k?: number; big?: boolean; hold?: number; kick?: number; snd?: string | null; cold?: string[] } = {}) {
+  const k = o.k ?? 1, big = !!o.big, cold = o.cold ?? ['#fffaf0', '#ffe7b8']; c.at(t, () => {
+    const q = p(), d = (o.dir ? o.dir() : V(0, 1, 0)).normalize(), W = g.world, y = W ? W.ground(q.x, q.z, q.y + 0.5) : NaN, floor = Number.isFinite(y) && y > -50 ? y : undefined;
+    g.fx.flare({ p: q.clone(), size: 1.5 * k, life: big ? 0.26 : 0.17, color: '#fff0cc', i: 2.3, spikes: 4, streak: 1.5, core: 0.75, near: 0.5 }); if (big) g.fx.flare({ p: q.clone(), style: 'sun', size: 1.7 * k, spikes: 22, life: 0.24, i: 1.5 }); g.fx.warp({ kind: 'ring', p: q.clone(), r: [0.08, (big ? 2.6 : 1.25) * k], life: big ? 0.4 : 0.24, k: big ? 0.8 : 0.45, w: 0.32 }); g.fx.light({ p: q.clone(), color: '#ffe2ae', i: (big ? 3.6 : 2.2) * k, r: big ? 9 : 6, life: big ? 0.3 : 0.18, haze: 0.12, pri: 2 });
+    for (const [n, w, col, v] of [[20, 1, GOLD, 12], [13, -1, cold, 9]] as [number, number, string[], number][]) g.fx.burst({ n: Math.round(n * k * (big ? 1.8 : 1)), p: q, r: 0.03, dir: d.clone().multiplyScalar(w).add(V(0, 0.25, 0)).normalize(), cone: 0.55, speed: [2.5, v * Math.sqrt(k)], life: [0.16, 0.62], size: [0.006, 0.015], color: col, bright: 6, spr: 'streak', stretch: 1.25, drag: 2.4, grav: 10, cool: 1, floor });
+    g.fx.burst({ n: Math.round(7 * k), p: q, r: 0.06, dir: V(0, 1, 0), cone: 1, speed: [0.4, 2.2], life: [0.5, 1.3], size: [0.010, 0.022], color: GOLD, bright: 3, spr: 'dot', drag: 1.8, grav: 2.4, cool: 1, floor }); if (floor !== undefined && q.y - floor < 2.2) g.fx.dust({ p: V(q.x, floor + 0.05, q.z), r: 0.7 * k, n: Math.round(5 * k), size: 0.30, life: 0.9, dark: '#1a1b26', light: '#6a6a78', alpha: 0.5 }); look.radial.value = big ? 0.13 : 0.06;
+  }).tween(t, t + 0.15, (u) => { look.radial.value = (big ? 0.13 : 0.06) * (1 - u); }, 'out').stop(t + 0.018, o.hold ?? (big ? 0.12 : 0.07)).punch(t, big ? 0.11 : 0.06, big ? 0.55 : 0.35).kick(t, (o.kick ?? (big ? 2 : 1.2)), big ? 0.55 : 0.36, 20); if (o.snd !== null) { c.sfx(t, o.snd ?? 'parry', { v: 0.75 + 0.2 * Math.min(1, k) }); if (big) c.sfx(t, 'impact_big', { v: 0.6 }).sfx(t + 0.01, 'clang', { v: 0.7 }); } return c;
 }
 
 /** something huge comes down: the ground gives, a wall of dust runs outward, stones as big as heads go up */
