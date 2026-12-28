@@ -182,9 +182,9 @@ def limb(P, L):
 @reg
 def roots():
     """the foot of a dead tree: roots that run out over the ground and dive into it. The trunk (radius 1 here is a trunk 0.3 m thick) goes in from above"""
-    rng = np.random.default_rng(4); L = [[(0, 0, 0.9, 0.24), (0, 0, 0.35, 0.30), (0, 0, -0.4, 0.34)]]
+    rng = np.random.default_rng(4); L = [[(0, 0, 0.32, 0.07), (0, 0, 0.16, 0.15), (0, 0, -0.4, 0.25)]]  # stays inside the trunk, which is .18 thick here: only the roots may show, whichever way the tree leans
     for i in range(7):
-        a = i / 7 * 2 * np.pi + rng.uniform(-0.3, 0.3); l = rng.uniform(0.50, 0.86); w = rng.uniform(0.8, 1.2); q = lambda r, t: (np.cos(a + t) * r, np.sin(a + t) * r); t = rng.uniform(-0.35, 0.35); L.append([(*q(0.12, 0), 0.62, 0.17 * w), (*q(0.30, 0), 0.30, 0.15 * w), (*q(0.62 * l, t * 0.5), 0.10, 0.11 * w), (*q(1.0 * l, t), 0.00, 0.075 * w), (*q(1.35 * l, t * 1.6), -0.24, 0.04)])
+        a = i / 7 * 2 * np.pi + rng.uniform(-0.3, 0.3); l = rng.uniform(0.50, 0.86); w = rng.uniform(0.8, 1.2); q = lambda r, t: (np.cos(a + t) * r, np.sin(a + t) * r); t = rng.uniform(-0.35, 0.35); L.append([(*q(0.07, 0), 0.36, 0.09 * w), (*q(0.21, 0), 0.20, 0.115 * w), (*q(0.60 * l, t * 0.5), 0.07, 0.10 * w), (*q(1.0 * l, t), 0.00, 0.075 * w), (*q(1.35 * l, t * 1.6), -0.24, 0.04)])
     def g(P):
         d = np.full(len(P), 9.0); 
         for l in L: d = smin(d, limb(P, l), 0.10)

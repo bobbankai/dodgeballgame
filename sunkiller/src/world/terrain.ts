@@ -9,12 +9,16 @@ import { horizon } from '../render/sky';
 import { SEEN, slope, wrinkle } from '../render/water';
 import { Fn, abs, cameraPosition, dot, exp, float, fract, length, max, mix, normalize, positionWorld, pow, reflect, saturate, smoothstep, step, texture, uniform, vec2, vec3, vec4, type N } from '../render/tsl';
 import { clamp, fbm2, lerp, noise2, sstep } from '../core/math';
+import type { Plaza } from './plaza';
+import { painted, stoneAt } from '../render/stone';
 
 export interface TerrainOpts {
   x0: number; z0: number; x1: number; z1: number; /** metres between grid points */ step: number; height(x: number, z: number): number;
   /** painted colour, linear, written into `out`. `ny` = how level it is (1 flat) */ color(out: THREE.Color, x: number, z: number, h: number, ny: number): void;
   /** occlusion painted in, 0..1 */ ao?(x: number, z: number, h: number): number; /** leave out squares nobody will ever see */ skip?(x: number, z: number): boolean; chunk?: number; detail?: number; gloss?: number;
   /** extra paint in the shader (tracks, stains, light): gets {P, N, base} */ paint?: (c: { P: N; N: N; base: N }) => N; cast?: boolean;
+  /** where it is steep the rock below shows through: its tint against the painted colour, how strongly, how large its layers are */ rock?: { tint?: string; k?: number; size?: number };
+  /** a laid stone floor somewhere in it (only the squares it touches pay for it) */ floor?: Plaza;
 }
 export class Terrain {
   h: Float32Array; nx: number; nz: number; meshes: THREE.Mesh[] = [];
@@ -29,12 +33,16 @@ export class Terrain {
   inside(x: number, z: number, m = 0) { const o = this.o; return x > o.x0 + m && x < o.x1 - m && z > o.z0 + m && z < o.z1 - m; }
   normal(x: number, z: number, out = new THREE.Vector3()) { const e = this.o.step * 0.75; return out.set(this.at(x - e, z) - this.at(x + e, z), 2 * e, this.at(x, z - e) - this.at(x, z + e)).normalize(); }
   build(parent: THREE.Object3D) {
-    const o = this.o, C = o.chunk ?? 40, mat = new CelMaterial({ kind: 'ground', vc: true, detail: o.detail ?? 0.35, gloss: o.gloss ?? 0, albedo: o.paint }), n = new THREE.Vector3(), c = new THREE.Color(); mat.name = 'terrain';
+    const o = this.o, C = o.chunk ?? 40, k = o.rock, t = new THREE.Color(k?.tint ?? '#fff'), paint = (a: { P: N; N: N; base: N }): N => {
+      let c = o.paint ? o.paint(a) : a.base; if (!k) return c;
+      const soft = noise(a.P.xz.mul(0.043)).r.sub(0.5).mul(0.34).add(noise(a.P.xz.mul(0.31)).r.sub(0.5).mul(0.10)), bare = smoothstep(0.88, 0.70, a.N.y.add(soft)), s = stoneAt('cliff', a.P, a.N, k.size ?? 2.5), lie = saturate(s.z.sub(0.42).mul(3)).mul(0.35); /* earth stays lying in the hollows of the rock */
+      return mix(c, painted(c.mul(vec3(t.r, t.g, t.b)), s, k.k ?? 0.9, (k.k ?? 0.9) * 0.6), bare.mul(lie.add(0.65)));
+    }, mat = new CelMaterial({ kind: 'ground', vc: true, detail: o.detail ?? 0.35, gloss: o.gloss ?? 0, albedo: k || o.paint ? paint : undefined }), F = o.floor, laid = F && new CelMaterial({ kind: 'ground', vc: true, detail: o.detail ?? 0.35, gloss: o.gloss ?? 0, albedo: (a) => F.albedo({ base: paint(a) }), normal: F.normal }), n = new THREE.Vector3(), c = new THREE.Color(); mat.name = 'terrain'; if (laid) laid.name = 'terrain floor';
     for (let cz = 0; cz < this.nz - 1; cz += C) for (let cx = 0; cx < this.nx - 1; cx += C) {
       const w = Math.min(C, this.nx - 1 - cx), d = Math.min(C, this.nz - 1 - cz), P = new Float32Array((w + 1) * (d + 1) * 3), Nn = new Float32Array(P.length), K = new Uint16Array((w + 1) * (d + 1) * 4), ix: number[] = [];
       for (let j = 0; j <= d; j++) for (let i = 0; i <= w; i++) { const a = j * (w + 1) + i, gi = cx + i, gj = cz + j, x = o.x0 + gi * o.step, z = o.z0 + gj * o.step, y = this.h[gj * this.nx + gi], e = o.step; n.set(this.g(gi - 1, gj) - this.g(gi + 1, gj), 2 * e, this.g(gi, gj - 1) - this.g(gi, gj + 1)).normalize(); P.set([x, y, z], a * 3); Nn.set([n.x, n.y, n.z], a * 3); o.color(c, x, z, y, n.y); K.set([clamp(c.r) * 65535, clamp(c.g) * 65535, clamp(c.b) * 65535, clamp(o.ao ? o.ao(x, z, y) : 1) * 65535], a * 4); }
       for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { if (o.skip?.(o.x0 + (cx + i + 0.5) * o.step, o.z0 + (cz + j + 0.5) * o.step)) continue; const a = j * (w + 1) + i, b = a + 1, e = a + w + 1, f = e + 1; ix.push(a, e, b, b, e, f); }
-      if (!ix.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setAttribute('color', new THREE.BufferAttribute(K, 4, true)); g.setIndex(ix); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = o.cast ?? false; m.matrixAutoUpdate = false; m.name = 'terrain'; parent.add(m); this.meshes.push(m);
+      if (!ix.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setAttribute('color', new THREE.BufferAttribute(K, 4, true)); g.setIndex(ix); g.computeBoundingSphere(); const X0 = o.x0 + cx * o.step, Z0 = o.z0 + cz * o.step, on = F && Math.hypot(F.x - clamp(F.x, X0, X0 + w * o.step), F.z - clamp(F.z, Z0, Z0 + d * o.step)) < F.r, m = new THREE.Mesh(g, on ? laid! : mat); m.receiveShadow = true; m.castShadow = o.cast ?? false; m.matrixAutoUpdate = false; m.name = 'terrain'; parent.add(m); this.meshes.push(m);
     } return this;
   }
   private g(i: number, j: number) { return this.h[clamp(j, 0, this.nz - 1) * this.nx + clamp(i, 0, this.nx - 1)]; }
