@@ -9,7 +9,8 @@ const BOARD = path.join(here, 'board.json'), board = fs.existsSync(BOARD) ? JSON
 const show = () => { console.log('scene            kind   verdict   smooth  rough  camera  alive  shot   film    checked      what fails'); for (const n in SCENES) { const b = board[n]; console.log(n.padEnd(17) + SCENES[n].kind.padEnd(7) + (b ? `${(b.pass ? 'PASSED' : 'not yet').padEnd(10)}${[b.smooth, b.rough, b.camj].map((x) => (x ?? 0).toFixed(2).padEnd(7)).join('')} ${(b.energy ?? 0).toFixed(2).padEnd(6)}${(b.shot ?? 0).toFixed(1).padEnd(6)}${(b.sec ?? 0).toFixed(1).padStart(5)} s  ${b.day} ${b.commit}  ${(b.bad ?? []).join(' ')}` : '-         never filmed')); } };
 if (flag('board')) { show(); process.exit(0); }
 const port = opt('port', '5199'), out = path.resolve(opt('out', path.join(root, 'films'))), q = opt('q', 'medium'), FROM = opt('from'), TO = opt('to'), fresh = flag('fresh'), PY = process.env.PY ?? 'python3', W = +(process.env.W ?? 640), H = +(process.env.H ?? 360), fps = 24; fs.mkdirSync(out, { recursive: true });
-const names = A[0] === 'all' ? Object.keys(SCENES) : A; if (!names.length) { show(); process.exit(0); } const { chromium } = createRequire(import.meta.url)('/opt/node22/lib/node_modules/playwright');
+const names = A.filter((x) => !x.startsWith('--')); if (names[0] === 'all') names.splice(0, 1, ...Object.keys(SCENES)); if (!names.length) { show(); process.exit(0); } const { chromium } = createRequire(import.meta.url)('/opt/node22/lib/node_modules/playwright');
+const SOUND = flag('sound'); if (SOUND) { const i = names.indexOf('--sound'); if (i >= 0) names.splice(i, 1); }
 const start = (s) => `const g=__game; if(g.cut) g.cut.skip(); await __step(0.3); const c=await (${s.make})(g,g.world,__lib); window.__cut=c; void g.scene(c.name||'film',c,{});`;
 /** the camera, picture by picture, and how long the scene really is */
 async function road(n, s) {
@@ -19,6 +20,12 @@ async function road(n, s) {
   await b.close(); fs.writeFileSync(path.join(out, n + '.road.json'), JSON.stringify(r)); return r.d.length / fps;
 }
 const run = (cmd, args, env = {}) => new Promise((ok) => { const c = spawn(cmd, args, { cwd: root, env: { ...process.env, ...env } }); let t = ''; c.stdout.on('data', (d) => (t += d)); c.stderr.on('data', (d) => (t += d)); c.on('close', (code) => ok({ code, t })); });
+// --sound: the films are there already; play each scene again with its real mixer, join the sound to the film, and say how clearly every line stands above the rest
+if (SOUND) {
+  for (const n of names) { const s = SCENES[n], film = path.join(out, n + '.mp4'), D = JSON.parse(fs.readFileSync(path.join(out, n + '.road.json'), 'utf8')), from = +(FROM ?? s.from ?? 0), len = D.d.length / D.fps, job = film + '.sound.json', url = `http://localhost:${port}/index.html?test&at=${s.at}&q=low`; fs.writeFileSync(job, JSON.stringify({ setup: start(s), seconds: Math.max(0.5, (TO ? Math.min(+TO, len) : len) - from), from, fps, dt: 1 / fps, sub: 3, w: W, h: H }));
+    const [, r] = await Promise.all([run('node', ['tools/sound.mjs', url, film, '@' + job], { MUTE: 'voice' }), run('node', ['tools/sound.mjs', url, film, '@' + job])]); fs.rmSync(job, { force: true }); if (r.code) { console.log(r.t); process.exit(2); } const h = await run(PY, ['tools/bot/hear.py', film.replace('.mp4', '_snd.wav'), film.replace('.mp4', '_snd_log.json')]), l = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', film.replace('.mp4', '_snd.wav'), '-af', 'ebur128=peak=true', '-f', 'null', '-']); console.log(`${n}\n${h.t.trimEnd()}\n${(l.t.match(/^\s+(I:|Peak:).*/gm) ?? []).slice(-2).join('\n')}`); }
+  process.exit(0);
+}
 let bad = 0;
 for (const n of names) {
   const s = SCENES[n]; if (!s) { console.log(`no scene called ${n}: ${Object.keys(SCENES).join(' ')}`); process.exit(2); }

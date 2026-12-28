@@ -1,0 +1,34 @@
+{
+ "entrance": {
+  "pass": true,
+  "sec": 16.48,
+  "smooth": 0.399,
+  "rough": 0.741,
+  "camj": 0.071,
+  "dup": 0,
+  "energy": 0.2,
+  "camv": 0.059,
+  "accent": 4.1,
+  "shot": 1.03,
+  "contrast": 0.604,
+  "bad": [],
+  "day": "2026-12-27",
+  "commit": "29f1ca4"
+ },
+ "daybreak": {
+  "pass": true,
+  "sec": 20.08,
+  "smooth": 0.343,
+  "rough": 0.8,
+  "camj": 0.019,
+  "dup": 0,
+  "energy": 0.197,
+  "camv": 0.022,
+  "accent": 12.09,
+  "shot": 1.12,
+  "contrast": 0.635,
+  "bad": [],
+  "day": "2026-12-27",
+  "commit": "29f1ca4"
+ }
+}

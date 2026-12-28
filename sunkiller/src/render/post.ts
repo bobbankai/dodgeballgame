@@ -134,7 +134,9 @@ export class Post {
       const toe = smoothstep(0.42, 0, l0); c = mix(c, c.mul(S.shadowTint.mul(1.7)).add(S.shadowTint.mul(0.004)), toe.mul(S.split)); c = mix(c, c.mul(S.highTint), smoothstep(0.4, 1.1, l0).mul(S.split.mul(2)));
       // neutral tone curve: colours stay themselves until they are nearly white
       const x = min(c.r, min(c.g, c.b)), off = select(x.lessThan(0.08), x.sub(x.mul(x).mul(6.25)), float(0.04)); let k: N = c.sub(off.mul(0.6)); const pk = max(k.r, max(k.g, k.b)), sc = 0.70, d = 1 - sc, np = float(1).sub(float(d * d).div(pk.add(d - sc))), kk = k.mul(np.div(max(pk, 1e-4))), gg = float(1).sub(float(1).div(pk.sub(np).mul(0.13).add(1)));
-      k = select(pk.lessThan(sc), k, mix(kk, vec3(np), gg)); k = saturate(k);
+      // fire does not turn pink on its way to white: the hotter an orange gets, the more it is gold, then straw, then white
+      const warm = saturate(k.r.sub(k.b).div(max(k.r, 1e-3))).mul(smoothstep(-0.02, 0.10, k.r.sub(k.g))), hot = smoothstep(0, 2.6, pk.sub(sc)).mul(warm).mul(0.62), kw = vec3(kk.r, mix(kk.g, max(kk.g, kk.r.mul(0.80)), hot), kk.b), to = mix(vec3(np), vec3(np, np.mul(0.92), np.mul(0.66)), warm.mul(gg.mul(gg).oneMinus()));
+      k = select(pk.lessThan(sc), k, mix(kw, to, gg)); k = saturate(k);
       let e: N = select(k.lessThanEqual(0.0031308), k.mul(12.92), pow(max(k, 1e-5), 1 / 2.4).mul(1.055).sub(0.055)); // display space from here on
       e = mix(e, vec3(luminance(e)).mul(vec3(0.96, 1, 1.05)), S.mono);
       // speed lines from the vanishing point
