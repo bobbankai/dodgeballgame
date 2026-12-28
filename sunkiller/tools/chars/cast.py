@@ -138,14 +138,17 @@ class Build:
         for i, p in enumerate(self.cloth): p.slot = 'c%d' % [id(q.img) for q in self.cloth].index(id(p.img))
         ids = {id(p.img): p for p in self.pieces}; names = {q: 's%d' % i for i, q in enumerate(ids)}
         for p in self.pieces: p.slot = names[id(p.img)]
-        bod = self.skin + self.cloth + self.pieces; cl = sorted({p.slot for p in self.cloth}, key=lambda s: -next(p.img.size[0] for p in self.cloth if p.slot == s)); lay = {}
+        bod = self.skin + self.cloth + self.pieces; own = {}
+        for p in bod:
+            if hasattr(p, 'rect'): p.slot = 'at%d_%d' % p.rect[:2]; own[p.slot] = p.rect                                              # a place of its own in the picture
+        cl = sorted({p.slot for p in self.cloth}, key=lambda s: -next(p.img.size[0] for p in self.cloth if p.slot == s)); lay = {}
         if self.skin: lay['skin'] = (0, 0, 1024, 1024)
         x = 0
         for i, s in enumerate(cl):
             if i == 0: lay[s] = (1024, 0, 1024, 1024)
             else: lay[s] = (x, 1024, 512, 512); x += 512
         for i, s in enumerate(names.values()): lay[s] = ((i % 8) * 256, 1536 + (i // 8) * 256, 256, 256)
-        fc = self.f('Face_00_SKIN'); ir, wt, mo = self.f('EyeIris')[0], self.f('EyeWhite')[0], self.f('FaceMouth')[0]; opaque = fc + [wt, mo, ir]; black = Image.new('RGB', (64, 64)); wt.emi = mo.emi = black
+        lay.update(own); fc = self.f('Face_00_SKIN'); ir, wt, mo = self.f('EyeIris')[0], self.f('EyeWhite')[0], self.f('FaceMouth')[0]; opaque = fc + [wt, mo, ir]; black = Image.new('RGB', (64, 64)); wt.emi = mo.emi = black
         for p in opaque: p.C[:, 2] = 1
         for p in (ir, wt, mo): p.C[:, 0] = 0
         for p in fc: p.slot = 'face'; p.C[:, 0] = 0.8
@@ -154,17 +157,18 @@ class Build:
             for p in self.f(k_)[:1]: p.slot = s; p.emi = None; p.C[:, 0] = 0; p.C[:, 1] = 1 if s == 'high' else p.C[:, 1]; ov.append(p)
         allp = bod + opaque + ov + self.hair; bake_ao(allp, 28)
         for p in ov + [ir, wt]: p.C[:, 3] = 1
-        A, _ = pack(bod, lay); FA, FE = pack(opaque, dict(face=(0, 0, 1024, 1024), iris=(1024, 0, 1024, 512), white=(1024, 512, 512, 256), mouth=(1024, 768, 256, 256))); FA, FE = FA.crop((0, 0, 2048, 1024)), FE.crop((0, 0, 1024, 512)); [setattr(p, 'UV', p.UV * [1, 2]) for p in opaque]
+        A, _ = pack(bod, lay); [A.paste(g, at) for g, at in getattr(self, 'paste', ())]; FA, FE = pack(opaque, dict(face=(0, 0, 1024, 1024), iris=(1024, 0, 1024, 512), white=(1024, 512, 512, 256), mouth=(1024, 768, 256, 256))); FA, FE = FA.crop((0, 0, 2048, 1024)), FE.crop((0, 0, 1024, 512)); [setattr(p, 'UV', p.UV * [1, 2]) for p in opaque]
         OA, _ = pack(ov, dict(line=(0, 0, 512, 256), lash=(512, 0, 512, 256), brow=(0, 256, 512, 256), high=(512, 256, 512, 256)), 1024); OA = OA.crop((0, 0, 1024, 512)); [setattr(p, 'UV', p.UV * [1, 2]) for p in ov]
         if size != 2048: A = A.resize((size, size), Image.LANCZOS)
         nb = write_char(f'{OUT}/{name}.glb', sk, [('body', bod, 'body'), ('face', opaque, 'face'), ('face_overlay', ov, 'overlay'), ('hair', self.hair, 'hair')], dict(body=A, body_emi=Image.new('RGB', (4, 4)), face=FA.resize((1024, 512), Image.LANCZOS) if size < 2048 else FA, face_emi=FE.resize((512, 256), Image.LANCZOS), overlay=OA, hair=self.hairimg.resize((256, 512), Image.LANCZOS)), extras)
+        if "-v" in sys.argv: print(sorted(((len(p.F), p.name) for p in allp), reverse=True)[:40])
         print(name, nb // 1024, 'KB tris', sum(len(p.F) for p in allp), 'height', round(max(p.V[:, 1].max() for p in allp), 2), flush=True)
 
 def scarf(b, s=1.0, img=None, drop=0.0):
     sk = b.sk; nk = sk.p('neck'); img = img or sw_knit(); up = 0
     for name, r0, y0, droop, r1, seed in (('scarf_low', 0.094, 0.004, 0.030, 0.037, 0.0), ('scarf_high', 0.077, 0.034, 0.026, 0.030, 2.1)):
-        th = np.linspace(0, 2 * math.pi, 37); pth = np.array([[math.sin(a) * (r0 + 0.004 * math.sin(2 * a + seed)) * s, nk[1] - drop + (y0 - droop * math.cos(a) + 0.005 * math.sin(2 * a + 1 + seed)) * s, nk[2] + (0.014 + math.cos(a) * (r0 + (0.020 if name == 'scarf_low' else 0.010))) * s] for a in th]); rad = np.array([r1 * s * (1 + 0.10 * math.sin(2 * a + seed) + 0.06 * math.sin(5 * a + seed)) for a in th]); pth[-1] = pth[0]; rad[-1] = rad[0]; V, F, U = sweep(pth, rad, 12, squash=0.78, caps=False)
-        n = len(V); lift = sstep(nk[1] - 0.02, nk[1] + 0.07, V[:, 1]); W = np.stack([0.35 + 0.25 * lift, 0.65 - 0.40 * lift, 0.15 * lift, 0 * lift], 1); p = b.add(name, V, F, U, img, 0.0, w=(np.tile([sk.i('neck'), sk.i('upperChest'), sk.i('head'), 0], (n, 1)), W / W.sum(1, keepdims=True)), tile=(1, 3)); a = U[:, 0] * 2 * math.pi; p.V = p.V + p.N * ((0.006 * (fbm(V * 30, 3) - 0.5) * 2 + 0.0022 * np.sin(a * 5 + U[:, 1] * 19)) * s)[:, None]; p.N = p.calc_normals(2e-4)
+        th = np.linspace(math.pi, 3 * math.pi, 53); pth = np.array([[math.sin(a) * (r0 + 0.004 * math.sin(2 * a + seed)) * s, nk[1] - drop + (y0 - droop * math.cos(a) + 0.005 * math.sin(2 * a + 1 + seed)) * s, nk[2] + (0.014 + math.cos(a) * (r0 + (0.020 if name == 'scarf_low' else 0.010))) * s] for a in th]); rad = np.array([r1 * s * (1 + 0.10 * math.sin(2 * a + seed) + 0.06 * math.sin(5 * a + seed)) for a in th]); pth[-1] = pth[0]; rad[-1] = rad[0]; V, F, U = sweep(pth, rad, 12, squash=0.78, caps=False)
+        n = len(V); lift = sstep(nk[1] - 0.02, nk[1] + 0.07, V[:, 1]); W = np.stack([0.35 + 0.25 * lift, 0.65 - 0.40 * lift, 0.15 * lift, 0 * lift], 1); p = b.add(name, V, F, U, img, 0.0, w=(np.tile([sk.i('neck'), sk.i('upperChest'), sk.i('head'), 0], (n, 1)), W / W.sum(1, keepdims=True)), tile=(1, 3)); a = U[:, 0] * 2 * math.pi; p.V = p.V + p.N * ((0.006 * (fbm(V * 30, 3) - 0.5) * 2 + 0.0022 * np.sin(a * 5 + U[:, 1] * 6 * math.pi)) * s)[:, None]; p.N = p.calc_normals(2e-4)
 def bracelet(b, side='L', img=None, s=1.0):
     sk = b.sk; la, lw = sk.p('lowerArm' + side), sk.p('hand' + side); ax = unit(lw - la); sf = Surface(b.skin) if b.skin else b._sf(); c = lw - ax * 0.008; up = np.array([0, 1.0, 0]); V, F, U = band(b.surf(), c, ax, (0, 1, 0), 0.004, 0.0035, lift=0.002, n=22, rmax=0.12); b.add('cord', V, F, U, img or sw_leather(), 0, 'hand' + side, outline=0.3); bead = sw_cloth('#b7a071', '#fff3cf'); sf = b.surf()
     for a in (0.62, 0.22, -0.18, -0.58):
@@ -234,28 +238,21 @@ def hesper():
         for o in (0.10, 0.19): b.add('strap', *band(sf, la + ax * o, ax, (0, 1, 0), 0.022, 0.006, lift=0.002, n=22, rmax=0.2), LE, 0.35)
     b.save('hesper', extras=dict(lamp=[0.17, float(y - 0.02), 0.02]))
 def vigil():
-    sk, P = load('base_male'); scaled(sk, P, 1.02, 0.93, 1.05, 1.0, 1.04, (1.05, 1, 1.05)); b = Build(sk, P); b.cloth = [p for p in b.cloth if 'Tie' not in p.name]; wr = abs(sk.p('handL')[0])
-    def wrap(T, q, m): x = np.abs(q[..., 0]); a = m & (x > 0.12) & (q[..., 1] > 1.15); n = fbm(q * 30, 4); st = 0.5 + 0.5 * np.sin(x * 260 + np.arctan2(q[..., 1] - sk.p('handL')[1], q[..., 2]) * 2); c = mixc(hexc('#17161b'), hexc('#3d3a42'), np.clip(n * 0.8 + st * 0.25, 0, 1)); gl = x > wr - 0.02; c = np.where(gl[..., None], mixc(hexc('#120c0a'), hexc('#3a2a20'), n), c); T[..., :3] = np.where(a[..., None], c, T[..., :3]); return T
-    b.tone((0.95, 0.88, 0.85), more=wrap); [p.C.__setitem__((slice(None), 2), 0.0) for p in b.skin]; t = b.c('Tops')[0]; low = b.c('Bottoms')[0]
-    def d(T, q, m): T = regrade(T, [(0, '#0d0c10'), (0.4, '#1f1d24'), (0.75, '#3b3740'), (1, '#6a636b')], 1.0); n = fbm(q * 22, 4); T[..., :3] *= (0.8 + 0.4 * n)[..., None]; return T
-    b.paint(t, d); low.img = im(regrade(arr(low.img), [(0, '#0a090c'), (0.5, '#1c1a20'), (1, '#4a454c')], 1.05)); LE, BR = sw_leather('#140d0a', '#4a3020', '#a4774a'), sw_metal()
+    """one of the city's soldiers. All he wears is sculpted (vigil.py); of the base only hands, trousers and shoes are left, and eyes behind the mask"""
+    import vigil as W
+    sk, P = load('base_male'); scaled(sk, P, 1.02, 0.93, 1.05, 1.0, 1.04, (1.05, 1, 1.05)); b = Build(sk, P); b.cloth = [p for p in b.cloth if 'Tie' not in p.name]; wr = abs(sk.p('handL')[0]); LE = sw_leather('#140d0a', '#4a3020', '#a4774a')
+    def glove(T, q, m): n = fbm(q * 30, 4); fold_ = 0.5 + 0.5 * np.sin(np.abs(q[..., 0]) * 230); c = mixc(hexc('#120c0a'), hexc('#4a3426'), np.clip(n * 0.9 + fold_ * 0.12, 0, 1)); T[..., :3] = np.where(m[..., None], c, T[..., :3]); return T
+    b.tone((1, 1, 1), more=glove); [p.C.__setitem__((slice(None), 2), 0.0) for p in b.skin]; [p.C.__setitem__((slice(None), 1), 0.2) for p in b.skin]; low = b.c('Bottoms')[0]
+    def d(T, q, m): T = regrade(T, [(0, '#0e0c0c'), (0.5, '#2a2523'), (1, '#5c5048')], 1.05); n = fbm(q * 20, 4); T[..., :3] *= (0.78 + 0.44 * n)[..., None]; dust = sstep(0.75, 0.35, q[..., 1]) * np.clip(n * 1.6 - 0.5, 0, 1) * 0.35; T[..., :3] = mixc(T[..., :3], hexc('#5f5a50') * np.ones_like(T[..., :3]), dust); return T
+    b.paint(low, d)
     for p in b.c('Shoes'): p.img = im(regrade(arr(p.img), [(0, '#0c0806'), (0.5, '#2c1d14'), (1, '#6a4c32')], 1.05)); p.C[:, 1] = 0.35
-    b.cull(); b.facepaint((0.10, 0.09, 0.10)); iris(b.f('EyeIris')[0], '#1a1410', '#4a3a2c', '#8a7258'); b.haircol(INK); y = sk.p('hips')[1] + 0.05; b.belt(y, 0.055, LE); b.belt(y - 0.05, 0.028, LE, (0.24, 1, 0.05), 0.012); sf = b._sf(); hd, nk = sk.p('head'), sk.p('neck'); top = max(p.V[:, 1].max() for p in b.hair + b.face)
-    for sd, sg in (('L', 1), ('R', -1)):
-        la, lw, ua = sk.p('lowerArm' + sd), sk.p('hand' + sd), sk.p('upperArm' + sd); ax = unit(lw - la); b.add('bracer', *band(sf, la + ax * 0.14, ax, (0, 1, 0), 0.13, 0.008, lift=0.002, n=24, rmax=0.2), LE, 0.35)
-        for o in (0.085, 0.195): b.add('ring', *band(sf, la + ax * o, ax, (0, 1, 0), 0.016, 0.013, lift=0.003, n=24, rmax=0.2), BR, 0.8)
-        kn, ft = sk.p('lowerLeg' + sd), sk.p('foot' + sd); axl = unit(ft - kn); mine = Surface([p for p in (p.copy().keep((p.V[:, 0] * sg > 0.004) & (p.V[:, 1] < kn[1] + 0.05)) for p in b.cloth) if len(p.F)]); b.add('greave', *shell(mine, [kn + axl * o for o in np.linspace(0.07, 0.31, 7)], axl, (0, 0, 1), 0.010, 22, 0.13, 2, 2), LE, 0.35, sf=mine); [b.add('gstrap', *band(mine, kn + axl * o, axl, (0, 0, 1), 0.018, 0.016, lift=0.002, n=22, rmax=0.13), BR, 0.7, sf=mine) for o in (0.075, 0.30)]
-        for k in range(3): V, F, U = lathe([(0.0, 0.030), (0.035, 0.026), (0.062, 0.010), (0.072, -0.012), (0.066, -0.014), (0.0, 0.018)], 20); M = rot((0, 0, 1), -sg * (18 + 24 * k)); b.add('pauldron', (V * [1.05, 1, 1.15]) @ M.T + ua + [sg * (0.020 + 0.036 * k), 0.048 - 0.010 * k * k, 0], F, U, BR if k == 0 else LE, 0.7 if k == 0 else 0.35, 'upperArm' + sd if k else 'shoulder' + sd)
-    fs = Surface(b.f('Face_00_SKIN')); m, n = 15, 25; ys = np.linspace(hd[1] - 0.028, hd[1] + 0.128, m); aa = np.linspace(-1.12, 1.12, n); R = []
-    for yy in ys: D = np.stack([np.sin(aa), aa * 0, np.cos(aa)], 1); c = np.array([0, yy, hd[2]]); r = 0.3 - fs.hit(c + D * 0.3, -D); ok = ~np.isnan(r); R.append(np.interp(aa, aa[ok], r[ok]) if ok.any() else R[-1])
-    R = np.array(R)
-    for _ in range(9): Q = R.copy(); Q[1:-1] = 0.25 * R[:-2] + 0.5 * R[1:-1] + 0.25 * R[2:]; Q[:, 1:-1] = 0.25 * Q[:, :-2] + 0.5 * Q[:, 1:-1] + 0.25 * Q[:, 2:]; R = np.maximum(Q, R * 0.98)
-    ridge = 0.010 * np.exp(-(aa / 0.10) ** 2); V = np.array([[math.sin(a) * (R[j, i] + 0.012 + ridge[i]), ys[j] - 0.018 * (1 - j / (m - 1)) * math.cos(a) ** 2, hd[2] + math.cos(a) * (R[j, i] + 0.012 + ridge[i])] for j in range(m) for i, a in enumerate(aa)]); UV = np.array([[i / (n - 1), j / (m - 1)] for j in range(m) for i in range(n)]); F = outward(V, grid_faces(m, n), np.tile(hd + [0, 0.04, 0], (len(grid_faces(m, n)), 1)))
-    def mk(u, v):
-        x, y = u - 0.5, v - 0.60; r = np.hypot(x * 1.3, y); a = np.arctan2(y, x * 1.3); c = mixc(hexc('#6b4418'), hexc('#e9bb5c'), np.clip(0.25 + 0.6 * v + (fbm(P3(u, v, 18, 2), 4) - 0.5) * 0.7, 0, 1)); ray = sstep(0.10, 0.03, np.abs(((a / (2 * math.pi) * 20) % 1) - 0.5) * r * 3) * (r > 0.24) * (r < 0.52); c = mixc(c, hexc('#3a2208') * np.ones_like(c), ray * 0.8 + sstep(0.012, 0.004, np.abs(r - 0.225)) * 0.8); ex = np.abs(np.abs(x) - 0.155); sl = sstep(1.0, 0.8, np.hypot(ex / 0.085, (y - 0.03 - 0.12 * (np.abs(x) - 0.155)) / 0.030)); c = mixc(c, hexc('#050304') * np.ones_like(c), sl); return mixc(c, hexc('#1d150c') * np.ones_like(c), sstep(0.62, 0.75, fbm(P3(u, v, 30, 9), 4)) * 0.6)
-    p = b.add('mask', V, F, UV, swatch(mk, 256), 0.9, 'head'); q = p.copy('maskback'); q.F = q.F[:, [0, 2, 1]]; q.V = q.V - q.N * 0.002; q.N = -q.N; q.C[:, 0] = 0; b.pieces.append(q)
-    sf2 = Surface(b.hair + b.face + [p]); HC = sw_cloth('#141217', '#3c3742'); V, F, U, path = make_hood(sf2, sk, nk[1] - 0.075, top + 0.002, hd[1] + 0.040, 0.108, 0.98, 0.014, 0.05, drape=0.085); b.add('hood', V, F, U, HC, 0.0, w=weight_hood(sk, V), tile=(3, 2)); V, F, U = sweep(path, 0.012, 8, squash=0.9); b.add('rim', V, F, U, HC, 0, w=weight_hood(sk, V), tile=(1, 6))
-    hid = [p for p in b.hair if 'HairBack' not in p.name]; b.hair = [p for p in b.hair if 'HairBack' in p.name] or b.hair; b.save('vigil')
+    worn = W.dress(b, (LE, swatch(W.plate), swatch(W.quilt), swatch(W.knee), swatch(W.sunface))); b.skin = [q for q in (p.keep(np.abs(p.V[:, 0]) > wr - 0.035, 'any') for p in b.skin) if len(q.F)]; b.cloth = [q for q in ((p.keep((p.V[:, 1] < b.vig['yb']) & (p.V[:, 1] > 0.25), 'any') if p is low else p) for p in b.cloth if 'Tops' not in p.name and 'Shoes' not in p.name) if len(q.F)]; b.pieces += list(worn.values()); b.facepaint((0.10, 0.09, 0.10)); iris(b.f('EyeIris')[0], '#1a1410', '#4a3a2c', '#8a7258'); b.haircol(INK); b.hair = [p for p in b.hair if 'HairBack' in p.name] or b.hair
+    for p in b.skin: p.rect = (640, 1024, 384, 384)
+    for p in b.cloth: p.rect = (1024, 1024, 512, 512)
+    worn['hood'].rect, worn['mask'].rect = (0, 0, 1024, 1024), (0, 1024, 640, 640); worn['tabard'].rect = (1024, 0, 640, 640); worn['bootL'].rect = worn['bootR'].rect = (1536, 1024, 512, 512); k = {}
+    for p in b.pieces:
+        if not hasattr(p, 'rect'): i = k.setdefault(id(p.img), len(k)); p.rect = (640 + 256 * (i % 5), 1536 + 256 * (i // 5), 256, 256)
+    b.paste = [(W.panel(384, 640), (1664, 0))]; b.save('vigil', 2048, dict(coat=dict(b.vig['coat'], rect=[1664 / 2048, 0, 384 / 2048, 640 / 2048])))
 def folk(name, base, head=None, hk=1.0, cols=None, hair=None, tone=(0.96, 0.89, 0.85), eye=('#1a1410', '#5a4632', '#a89070'), s=1.0, face=None, brow='#2a1d16', long=1.0, hood=None, apron=None, wrap=None):
     sk, P = load(base)
     if head: s2, P2 = load(head); P = swap_head(sk, P, s2, P2, hk)
@@ -277,4 +274,4 @@ def man(): folk('man', 'base_male', None, 1, {'Tops': [(0, '#1b1410'), (0.32, '#
 def woman(): folk('woman', 'hairsample_female', 'base_female', 1, {'Tops': [(0, '#14201d'), (0.4, '#2f4a42'), (0.75, '#577a68'), (1, '#9db89a')], 'Shoes': [(0, '#120b07'), (0.5, '#3a281b'), (1, '#7d5c3c')]}, BROWN, (0.92, 0.83, 0.77), s=1.0, face=tired(0.5), long=2.0, hood=('#5a3428', '#b8795a'), apron=True)
 def oldwoman(): folk('oldwoman', 'hairsample_female', 'sendagaya_shino', 1, {'Tops': [(0, '#1a1018'), (0.4, '#3d2a3a'), (0.75, '#6b5064'), (1, '#a48a98')], 'Shoes': [(0, '#120b07'), (0.5, '#3a281b'), (1, '#7d5c3c')]}, GREY, (0.93, 0.85, 0.80), s=0.93, face=aged, brow='#9a9a9e', long=2.0, apron=True, wrap=('#6a5a34', '#c9b478'))
 def mother(): folk('mother', 'hairsample_female', 'sendagaya_shino', 1, {'Tops': [(0, '#2c3a4c'), (0.35, '#5f7d97'), (0.7, '#a9c0cc'), (1, '#eaf2f2')], 'Shoes': [(0, '#2a1a10'), (0.5, '#5c402b'), (1, '#a07c56')]}, [(0, '#7a5a30'), (0.4, '#bf9a5c'), (0.8, '#ecd49a'), (1, '#fff7dc')], (0.99, 0.95, 0.93), ('#4a260c', '#b87a2c', '#f4cf86'), s=1.05, face=blush(0.3), brow='#8a6a3c', long=2.05, apron=True)
-for w in WHO: globals()[w]()
+for w in WHO: w != '-v' and globals()[w]()

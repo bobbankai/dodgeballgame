@@ -3,12 +3,12 @@ import { movers } from '../render/motion';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Actor } from './actor';
-import { bodyCaps, scarfCloth } from './lior';
+import { bodyCaps, ragged, scarfCloth } from './lior';
 import { loadGlb, url } from '../core/assets';
 import { Cloth } from '../anim/dynamics';
 import { CelMaterial, OutlineMaterial } from '../render/cel';
 import { noise } from '../render/noise';
-import { Fn, abs, cameraPosition, dot, float, fract, mix, normalWorld, normalize, positionWorld, saturate, smoothstep, step, uniform, uv, vec2, vec3, vec4, type N } from '../render/tsl';
+import { Fn, abs, cameraPosition, dot, float, fract, mix, normalWorld, normalize, positionWorld, saturate, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, type N } from '../render/tsl';
 
 export type Who = 'hesper' | 'hespery' | 'vigil' | 'orli' | 'orli13' | 'liorc' | 'pim' | 'mother' | 'man' | 'woman' | 'oldwoman';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rgb = (h: string) => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
@@ -52,6 +52,14 @@ function cape(a: Actor, rows: number, trim: string) {
   a.root.updateMatrixWorld(true); const uc = a.bone('upperChest'), n = a.worldPos('neck'), L = a.worldPos('upperArmL'), hw = L.x - a.root.position.x + 0.012, wp = (b: THREE.Object3D, x: number, y: number, z: number) => b.worldToLocal(V(a.root.position.x + x, y, a.root.position.z + z)), arc: [number, number, number, THREE.Object3D][] = [], K = 11; for (let i = 0; i < K; i++) { const t = (i / (K - 1)) * 2 - 1, s = Math.abs(t), y = n.y - 0.022 - 0.030 * Math.pow(s, 1.6), z = 0.045 - 0.150 * Math.cos(t * 1.42); arc.push([-t * hw * (s > 0.8 ? 0.98 : 1), y, z, s > 0.62 ? a.bone('shoulder' + (t < 0 ? 'L' : 'R')) : uc]); }
   const c = new Cloth(K, rows, arc.map(([x, y, z, b]) => ({ bone: b, o: wp(b, x, y, z) })), 0.066, (r) => 1 + r * 0.075, bodyCaps(a, 0.96), V(0, 0, -0.12)); c.wind = 0.5; c.rise = -0.38; c.leash = 0.8; c.slope = 0.2; c.margin = 0.024; c.stiff = 1.5; a.addCloth(c, capeCloth(a.glow, trim), 1.1).name = 'cape'; return c;
 }
+/** what a coat below the belt needs to know: where its picture is in the body's, how long it is, and where it hangs from (x y z, and how much goes with the spine) */
+interface CoatDef { rect: number[]; len: number; front: number[][]; back: number[][] }
+const coatCloth = (glow: any, map: THREE.Texture, r: number[]) => new CelMaterial({ kind: 'char', side: THREE.DoubleSide, glow, hem: () => { const u: N = uv(); return [u.x, float(1).sub(u.x), float(1.03).sub(u.y.add(ragged(u).mul(0.5)))]; }, albedo: () => texture(map, uv().mul(vec2(r[2], r[3])).add(vec2(r[0], r[1]))).rgb, mask: (() => { const u: N = uv(); return u.y.add(ragged(u).mul(0.5)).lessThan(1.03); })() });
+/** the front and the back of a soldier's coat, from the belt to under the knee */
+function coat(a: Actor, o: CoatDef, map: THREE.Texture) {
+  a.root.updateMatrixWorld(true); const R = a.root.position, hip = a.bone('hips'), sp = a.bone('spine'), at = (b: THREE.Object3D, p: number[]) => b.worldToLocal(V(R.x + p[0], R.y + p[1], R.z + p[2])), knee = (s: string) => { const b = a.bone('lowerLeg' + s); return { a: b, b, r: 0.062, oa: V(0, 0.03, 0.045), ob: V(0, -0.05, 0.040), A: V(), B: V() }; }, caps = [...bodyCaps(a, 1.08), knee('L'), knee('R')], n = 9, L = o.len / (n - 1);
+  return [o.front, o.back].map((P, s) => { const c = new Cloth(P.length, n, P.map((p) => ({ bone: hip, o: at(hip, p), more: [{ bone: hip, o: at(hip, p), w: 1 - p[3] }, { bone: sp, o: at(sp, p), w: p[3] }] })), L, (r) => 1 + r * 0.035, caps, V(0, 0, s ? -0.16 : 0.16), 1, [2, 3], { fold: (u, v) => 0.0085 * Math.min(1, 0.25 + v * 1.3) * Math.cos(6.283 * (3.5 * u + 0.12 * Math.sin(v * 5 + s * 2) + s * 0.3)) }); c.wind = 0.6; c.rise = 0.05; c.margin = 0.016; c.stiff = 1.3; a.addCloth(c, coatCloth(a.glow, map, o.rect), 1.0).name = 'coat' + s; return c; });
+}
 /** two loose ends of a scarf down the back */
 function scarf(a: Actor, k: number, len: [number, number], z = -0.10) { a.root.updateMatrixWorld(true); const nk = a.bone('neck'), n = a.worldPos('neck'), wp = (x: number, y: number, zz: number) => nk.worldToLocal(V(a.root.position.x + x, y, a.root.position.z + zz)); len.forEach((L, s) => { const pins = [0, 1, 2, 3].map((i) => ({ bone: nk, o: wp((s ? -0.035 : 0.035) * k + (i - 1.5) * 0.028 * k, n.y + 0.012, z * k - s * 0.004) })), c = new Cloth(4, L, pins, 0.066 * k, (r) => 1 + Math.min(r, 4) * 0.07, bodyCaps(a, k), V((s ? -1 : 1) * 0.15, 0, -0.5), 1, [4, 3], { fold: (u, v) => k * (0.0115 - 0.007 * v) * (0.3 + 0.7 * Math.min(1, v / 0.16)) * Math.cos(6.283 * (1.5 * u + 0.16 * Math.sin(v * 7 + s * 2.1) + s * 0.25)) }); c.wind = 1.05; c.rise = -0.12; a.addCloth(c, scarfCloth(a.glow, 0.045), 1.0, 0.043).name = 'scarf' + s; }); }
 
@@ -63,7 +71,7 @@ export function person(who: Who, n = 0): Promise<Extra> {
   const key = who + n, had = kept.get(key); if (had) return had; const p = (async () => {
     const glb = await loadGlb(`chars/${FILE[who]}.glb`); if (who === 'hespery') { const t = glb.textures.face, y = await new THREE.TextureLoader().loadAsync(url('chars/hespery_face.webp')); y.colorSpace = t.colorSpace; y.flipY = false; y.anisotropy = t.anisotropy; y.wrapS = t.wrapS; y.wrapT = t.wrapT; glb.textures.face = y; /* before the lines and the scar */ } const a = new Actor(glb, { name: who[0].toUpperCase() + who.slice(1), walk: true }) as Extra; a.root.updateMatrixWorld(true); if (a.hair) a.hair.limit = 0.34; // a fringe is not a flag
     if (who === 'hesper' || who === 'hespery') { a.glow.tipCol.value.set('#b4b8c4'); if (who === 'hespery') a.glow.tips.value = 0; cape(a, who === 'hesper' ? 8 : 5, '#a87c38'); a.lance = lance(true); hold(a, 'R', a.lance.group); if (who === 'hesper') { const spot = glb.extras.lamp as number[] | undefined, b = (a.belt = beltLamp()), h = a.bone('hips'); if (spot) { h.add(b.group); b.group.position.copy(h.worldToLocal(V(a.root.position.x + spot[0] - 0.045, spot[1] - 0.035, a.root.position.z + spot[2] + 0.20))); } } }
-    if (who === 'vigil') { cape(a, 9, '#7d6536'); a.lance = lance(false); hold(a, 'R', a.lance.group); }
+    if (who === 'vigil') { coat(a, glb.extras.coat, glb.textures.body); a.lance = lance(false); hold(a, 'R', a.lance.group); }
     if (who === 'orli') scarf(a, 0.72, [13, 10]); if (who === 'orli13') scarf(a, 0.92, [13, 10]); return a;
   })(); kept.set(key, p); return p;
 }

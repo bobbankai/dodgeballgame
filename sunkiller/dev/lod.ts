@@ -17,14 +17,14 @@ const LEVELS = [{ ratio: 0.32, err: 0.045 }, { ratio: 0.09, err: 0.13 }];
   const all = new Uint16Array(off); let o = 0; for (const u of parts) { all.set(u, o); o += u.length; } let bin = ''; const by = new Uint8Array(all.buffer); for (let i = 0; i < by.length; i += 32768) bin += String.fromCharCode(...by.subarray(i, i + 32768)); return { head, data: btoa(bin), rows };
 };
 /** the same for people in a crowd: how many triangles each part of them may keep */
-const KEEP: Record<string, number> = { body: 1350, face: 420, hair: 520 };
+const KEEP: Record<string, number> = { body: 1350, face: 420, hair: 520 }, OWN: Record<string, Record<string, number>> = { /* a hood and a mask: nobody sees what is under them */ vigil: { body: 2050, face: 60, hair: 40 } };
 (window as any).__low = async (files: string[]) => {
   await M.ready; const head: any = {}, parts: Uint16Array[] = []; let off = 0; const rows: any[] = [];
   for (const f of files) {
     const glb = await loadGlb(`chars/${f}.glb`), e: any = (head[f] = {}); let full = 0, low = 0;
     glb.scene.traverse((x: any) => {
       if (!x.isMesh || !(x.name in KEEP)) return; const g = x.geometry, n = g.attributes.position.count, idx = Uint32Array.from(g.index.array), pos = new Float32Array(n * 3), att = new Float32Array(n * 5), N = g.attributes.normal, U = g.attributes.uv, P = g.attributes.position; for (let i = 0; i < n; i++) { pos.set([P.getX(i), P.getY(i), P.getZ(i)], i * 3); att.set([N.getX(i), N.getY(i), N.getZ(i), U.getX(i), U.getY(i)], i * 5); }
-      const face = x.name === 'face', A = face ? [0.004, 0.004, 0.004, 0.10, 0.10] : [0.012, 0.012, 0.012, 0.05, 0.05], want = Math.min(idx.length, KEEP[x.name] * 3); let [r] = M.simplifyWithAttributes(idx, pos, 3, att, 5, A, null, want, 0.05, ['ErrorAbsolute', 'Prune', 'Permissive']); const u = Uint16Array.from(r); e[x.name] = [off, u.length]; parts.push(u); off += u.length; full += idx.length / 3; low += u.length / 3;
+      const face = x.name === 'face', A = face ? [0.004, 0.004, 0.004, 0.10, 0.10] : [0.012, 0.012, 0.012, 0.05, 0.05], want = Math.min(idx.length, (OWN[f] ?? KEEP)[x.name] * 3); let [r] = M.simplifyWithAttributes(idx, pos, 3, att, 5, A, null, want, 0.05, ['ErrorAbsolute', 'Prune', 'Permissive']); const u = Uint16Array.from(r); e[x.name] = [off, u.length]; parts.push(u); off += u.length; full += idx.length / 3; low += u.length / 3;
     }); rows.push([f, full, low]);
   }
   const all = new Uint16Array(off); let o = 0; for (const u of parts) { all.set(u, o); o += u.length; } let bin = ''; const by = new Uint8Array(all.buffer); for (let i = 0; i < by.length; i += 32768) bin += String.fromCharCode(...by.subarray(i, i + 32768)); return { head, data: btoa(bin), rows };
