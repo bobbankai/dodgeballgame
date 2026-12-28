@@ -2,7 +2,7 @@
 // gradient, coloured shadows, a warm band where light turns on skin, art-directed rim light, up to eight point
 // lights, contact shadows, height fog that takes its colour from the sky, and the gold that runs up Lior's arm.
 import * as THREE from 'three/webgpu';
-import { G, MAX_BLOBS, MAX_LIGHTS, poolTex } from './globals';
+import { DEV, G, MAX_BLOBS, MAX_LIGHTS, poolTex, view } from './globals';
 import { told } from './motion';
 import { noise, triNoise } from './noise';
 import { KIND, lineAt, press } from './ink';
@@ -88,7 +88,7 @@ class CelModel extends THREE.LightingModel {
     // key light: a crisp step for people, a broader brush for the world
     const [r0, r1] = o.ramp ?? (isChar ? [0.47, 0.545] : [0.44, 0.66]), nl = dot(Nw, G.sunDir), h = nl.mul(0.5).add(0.5).sub(ao.oneMinus().mul(0.28));
     const step1 = smoothstep(r0, r1, h).mul(shadow), soft = smoothstep(0.1, 1, h).mul(shadow), lit = step1.mul(0.8).add(soft.mul(0.28)); this.out.shadow = step1;
-    let amb: N = mix(G.down, G.up, Nw.y.mul(0.5).add(0.5)).mul(ao.mul(0.75).add(0.25)); if (isChar) amb = amb.add(G.up.mul(0.6).add(0.05).mul(G.charFill).mul(g ? g.fill : 1));
+    const sideways = dot(Nw, G.aroundDir), wrap = (x: N) => { const w = saturate(x.mul(0.58).add(0.42)); return w.mul(w); }; let amb: N = mix(G.down, G.up, Nw.y.mul(0.5).add(0.5)).add(G.aroundCol.mul(wrap(sideways)).add(G.backCol.mul(wrap(sideways.negate()))).mul(isChar ? 0.6 : 1)).mul(isChar ? ao.mul(0.75).add(0.25) : ao.mul(0.85).add(0.15)); if (isChar) amb = amb.add(G.up.mul(0.6).add(0.05).mul(G.charFill).mul(g ? g.fill : 1));
     let light: N = G.key.mul(lit).add(amb);
     // skin and thin cloth glow warm where the light turns
     const band = smoothstep(r0 - 0.13, r0 + 0.02, h).mul(smoothstep(r1 + 0.13, r1 - 0.02, h)).mul(shadow.mul(0.8).add(0.2)); light = light.add(vec3(1, 0.30, 0.16).mul(band).mul(skin).mul(G.key).mul(0.42));
@@ -160,6 +160,7 @@ class CelModel extends THREE.LightingModel {
     const sf = float(1).sub(saturate(dot(Nw, V))), se = smoothstep(0.52, 0.78, sf).mul(smoothstep(0.0, 0.5, dot(Nw, G.rimDir))); const fig = isChar && kind !== 'giant'; if (fig) { const near = pl.r.add(pl.g).add(pl.b).mul(0.16), e2 = smoothstep(0.80, 0.92, sf).mul(0.10); const lit = near.mul(base.r.add(base.g).add(base.b).mul(0.5).add(0.25)); /* weak light falls off through ember red into black, not through olive */ c = mix(c, kind === 'overlay' ? vec3(0) : G.silCol.mul(vec3(smoothstep(0.42, 0.72, sf).mul(smoothstep(0.0, 0.45, dot(Nw, G.rimDir))).mul(2.3).add(e2)).add(mix(mix(vec3(1.0, 0.30, 0.12), vec3(1.0, 0.60, 0.30), smoothstep(0.04, 0.22, lit)), vec3(1), smoothstep(0.25, 0.8, lit)).mul(lit).mul(smoothstep(0.03, 0.40, near).mul(1.5)))), G.sil); } else c = mix(c, G.silBg, G.silW);
     const clear = (fig ? G.sil : G.silW).oneMinus().mul(g ? g.haze : 1); if (o.fog !== false) c = fogged(c, P, clear);
     if (this.hem) c = mix(c, fogged(mix(inkOf(base), vec3(0), G.sil), P, clear.mul(0.55), clear), this.hem);
+    if (DEV) { const show = (i: number, x: N) => { c = select(view.equal(i), x, c); }, d = (x: N) => pow(max(x, 0), vec3(1 / 2.2)); show(1, d(base)); show(2, Nw.mul(0.5).add(0.5)); show(3, d(G.key.mul(lit).mul(0.6))); show(4, d(amb)); show(5, vec3(shadow)); show(6, vec3(ao)); show(7, d(pl)); show(8, vec3(hazed(P, clear))); show(9, vec3(gloss)); show(10, d(o.emissive ? o.emissive({ P, N: Nw, V, base, shadow }) : vec3(0))); show(11, isChar ? vec3(1, 0.5, 0.2) : kind === 'ground' ? vec3(0.3, 0.7, 0.3) : vec3(0.3, 0.4, 0.9)); }
     (reflectedLight.directDiffuse as N).assign(c);
   }
   indirect() {}

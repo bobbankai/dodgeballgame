@@ -8,6 +8,8 @@ export const MAX_LIGHTS = 8, MAX_BLOBS = 6;
 /** the light of many small lamps, seen from above (pools.ts): how much, from which side, from how high */
 export const POOL_W = 256, POOL_H = 384, poolTex = new THREE.DataTexture(new Uint16Array(POOL_W * POOL_H * 4), POOL_W, POOL_H, THREE.RGBAFormat, THREE.HalfFloatType); poolTex.minFilter = poolTex.magFilter = THREE.LinearFilter; poolTex.needsUpdate = true;
 
+/** development views (only when the address says `views`): what of the picture to show. They cost nothing otherwise, the shaders are built without them */
+export const VIEWS = ['final', 'base', 'normals', 'direct', 'indirect', 'shadow', 'occlusion', 'lamps', 'haze', 'gloss', 'emission', 'kinds'] as const; export type ViewName = (typeof VIEWS)[number]; export const DEV = typeof location !== 'undefined' && /[?&]views\b/.test(location.search); export const view = uniform(0, 'int') as N;
 /** the camera everybody can ask about (set by the stage) */ export const lens: { p: THREE.Vector3 | null } = { p: null };
 export const G = {
   time: uniform(0) as N,
@@ -15,6 +17,7 @@ export const G = {
   sunDir: uniform(new THREE.Vector3(0.3, 0.8, 0.45).normalize()) as N, key: C('#ffffff') as N,
   // ambient from above / below, and the extra lift characters get so they read in the dark
   up: C('#33415a') as N, down: C('#12141c') as N, charFill: uniform(0.12) as N,
+  /** the light that comes from around instead of from above: the bright side of the sky, its colour, and what comes back from the opposite side. It gives walls a shape in the shade */ aroundDir: uniform(new THREE.Vector3(0, 0.25, 0.97)) as N, aroundCol: C('#000000') as N, backCol: C('#000000') as N,
   /** the world's own colours vary in large soft patches, as a painter would lay them: two tints (only their hue counts) and how much of it */ localA: C('#ffffff') as N, localB: C('#ffffff') as N, localK: uniform(0) as N,
   /** the colour light takes on the world where it turns into shade */ term: C('#000000') as N,
   // backlight that draws the edge of characters
@@ -46,6 +49,12 @@ export const G = {
   silW: uniform(0) as N, silBg: C('#000000') as N,
 };
 
+/** every foot and hoof says each frame where it is and how wide. The ones that matter most get a soft shade under them, and plants give way to them */
+const STEPS = Array.from({ length: 96 }, () => ({ p: new THREE.Vector4(), k: 0 })); let steps = 0;
+export function tread(x: number, y: number, z: number, r: number) { if (steps < STEPS.length) STEPS[steps++].p.set(x, y, z, r); }
+/** once a picture. Nobody has moved (the game is paused): everything stays as it was */
+export function treads(focus: THREE.Vector3, cam: THREE.Vector3) { if (!steps) return; const L = STEPS.slice(0, steps); for (const s of L) { const { x, y, z, w } = s.p; s.k = (w + 0.12) / (1 + Math.hypot(x - focus.x, y - focus.y, z - focus.z) * 0.5 + Math.hypot(x - cam.x, y - cam.y, z - cam.z) * 0.12); } L.sort((a, b) => b.k - a.k); for (let i = 0; i < MAX_BLOBS; i++) if (L[i]) G.blobs.array[i].copy(L[i].p); else G.blobs.array[i].set(0, -999, 0, 0.01); steps = 0; }
+
 export class PointLight {
   pos = new THREE.Vector3(); color = new THREE.Color(1, 1, 1); intensity = 1; radius = 6; flicker = 0; seed = Math.random() * 100; glow = 1; on = true; priority = 0; owner?: THREE.Object3D; offset = new THREE.Vector3();
 }
@@ -54,7 +63,7 @@ export class LightRig {
   all: PointLight[] = []; active: PointLight[] = [];
   add(o: Partial<PointLight> = {}) { const l = Object.assign(new PointLight(), o); this.all.push(l); return l; }
   remove(l: PointLight) { const i = this.all.indexOf(l); if (i >= 0) this.all.splice(i, 1); }
-  clear() { this.all.length = 0; }
+  clear() { this.all.length = 0; steps = 0; for (const b of G.blobs.array) b.set(0, -999, 0, 0.01); }
   update(cam: THREE.Vector3, focus: THREE.Vector3, t: number) {
     const sc = (l: PointLight) => l.priority * 1000 + (l.intensity * l.radius * l.radius) / (4 + Math.min(l.pos.distanceToSquared(focus), l.pos.distanceToSquared(cam) * 0.6));
     for (const l of this.all) if (l.owner) l.owner.localToWorld(l.pos.copy(l.offset));

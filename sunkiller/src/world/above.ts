@@ -15,6 +15,9 @@ import type { Solid, Surface } from '../game/types';
 import { Column } from './column';
 import { towerOf, wallOf } from './masonry';
 import { plaza } from './plaza';
+import { loadGround, type Cover } from '../render/ground';
+import { Litter } from './litter';
+import { fallen, reeds, slats, stones, tuft, umbel } from './weeds';
 import { Rng, TAU, clamp, damp, rad } from '../core/math';
 import { Fn, float, mix, positionLocal, positionWorld, smoothstep, vec2, vec3, vec4, type N } from '../render/tsl';
 
@@ -30,16 +33,25 @@ function height(x: number, z: number) {
   if (z > 30 && z < 64) for (let i = 0; i < 9; i++) { const pz = 33 + i * 3.5, px = (i % 2 ? 1.5 : -1.5) + Math.sin(i * 1.3) * 0.7 + 1.2; h -= bump(x, z, px, pz, 1.25) * 0.42 - bump(x, z, px, pz, 1.9) * 0.09; } // it came through here
   return h;
 }
+/** what lies on the ground: stony earth everywhere; the trodden way; leaves under the trees, in the old field and wherever the wind drops them; pebbles along the water and at the foot of the slopes */
+const TREES: [number, number, number][] = [[0.4, -52, 5], [15, -31, 6], [-52, -20, 6], [-20, -14, 6], [20, 40, 6]];
+const COVER: Cover = {
+  kinds: ['earth', 'way', 'leaves', 'pebbles'], sun: 52, colors: [['#ffffff', '#5d5b61'], ['#fffcf8', '#666260'], ['#e2dcdc', '#5e4840'], ['#dfe2ea', '#5c5e68']],
+  mix(x, z, h, ny) {
+    const d = nearest(x, z, PATH)[2], A = Math.hypot(x, z - 78), n = fbm2(x * 0.13 + 7, z * 0.13 - 3), m = noise2(x * 0.45 - 9, z * 0.45 + 4), slope = sstep(0.97, 0.86, ny), wet = z > -60 && z < 26 ? sstep(-0.85, -0.55, h) * sstep(-0.24, -0.36, h) : 0; let tree = 0; for (const [tx, tz, r] of TREES) tree = Math.max(tree, sstep(r, r * 0.35, Math.hypot(x - tx, z - tz)));
+    return [sstep(2.9, 1.5, d + (m - 0.5) * 1.4) * (A < 32 ? 0 : 1), clamp(Math.max(tree * 0.85, sstep(0.50, 0.66, n) * (z < -48 ? 0.85 : 0.7)) * (1 - wet) * (1 - slope * 0.7) * sstep(0.5, 2.2, d)), clamp(Math.max(wet * (0.35 + m * 0.7), slope * sstep(7, 1.5, h) * sstep(0.5, 0.75, m) * 0.7, sstep(0.68, 0.80, m) * 0.6 * sstep(1.5, 3, d)))];
+  },
+};
 /** the land of the dead sun: pale sea-green light round a black disc, violet shade, warm grey stone, and nothing golden but what he brings */
 const ABOVE: Mood = { ...MOOD0, sky: { ...SKY0, zen: '#080a1c', hor: '#283150', gnd: '#0d0e18', glow: '#8ec0c6', glowAmt: 0.38, glowPow: 4.2, sun: [SUN, 19], sunCol: '#eef8ff', sunI: 3.4, sunR: 2.7, corona: 0.9, dead: 1, stars: 0.1, cov: 0.56, lit: '#3d6070', shade: '#0b0a18' }, key: '#c4e2e8', keyI: 1.7, keyAt: [52, 32], up: '#42447a', down: '#261b24', amb: 0.84, fill: 0.5, rim: '#c6e6f4', rimI: 0.9, rimAt: [SUN, 24], local: ['#cfa58e', '#8a90ae', 0.6], term: '#5a2444', clarity: 0.22, fog: [0.0115, 10, 0.03, 0], exposure: 1.05, god: 0.35 };
 
 export async function above(stage: Stage, fx: Fx) {
-  await loadKit('stone_a', 'stone_b', 'stone_c', 'houses', 'props', 'nature', 'rocks'); const W = new Above(stage, fx); W.make(); return W;
+  await Promise.all([loadKit('stone_a', 'stone_b', 'stone_c', 'houses', 'props', 'nature', 'rocks'), loadGround(COVER.kinds)]); const W = new Above(stage, fx); W.make(); return W;
 }
 export class Above extends Place {
   land: Terrain; flames = new Flames(60); lost: Lost[] = []; gate = { k: 0, to: 0, open: (quiet = false) => { this.gate.to = 1; if (quiet) this.gate.k = 1; this.gateSolid.on = false; } }; private gateSolid!: Solid; swing = { a: 0, v: 0, push: (k: number) => { this.swing.v += k; } }; ring: Solid[] = []; /** broken columns inside the ring: they break again when something huge goes through them */ columns: Column[] = []; ash!: { mesh: THREE.Mesh; amount: any }; declare lamps: SunLamp[];
   constructor(stage: Stage, private fx: Fx) {
-    super(stage, 'above', ABOVE); this.ambience = 'above'; this.land = new Terrain({ x0: -84, z0: -138, x1: 84, z1: 186, step: 1.35, height, color: (o, x, z, h, ny) => paint(o, x, z, h, ny), ao: (x, z, h) => clamp(0.72 + h * 0.06 + (noise2(x * 0.2, z * 0.2) - 0.5) * 0.3, 0.45, 1), detail: 0.42, chunk: 34, floor: plaza({ x: 0, z: 78, r: 29.5 }), rock: this.stage.q === 'low' ? undefined : { tint: '#e4e0ee' }, skip: (x, z) => nearest(x, z, PATH)[2] - reach(z) > 42 });
+    super(stage, 'above', ABOVE); this.ambience = 'above'; this.land = new Terrain({ x0: -84, z0: -138, x1: 84, z1: 186, step: 1.35, height, color: (o, x, z, h, ny) => paint(o, x, z, h, ny), ao: (x, z, h) => clamp(0.72 + h * 0.06 + (noise2(x * 0.2, z * 0.2) - 0.5) * 0.3, 0.45, 1), detail: 0.42, cover: COVER, chunk: 34, floor: plaza({ x: 0, z: 78, r: 29.5 }), rock: this.stage.q === 'low' ? undefined : { tint: '#e4e0ee' }, skip: (x, z) => nearest(x, z, PATH)[2] - reach(z) > 42 });
     this.moods = { day: ABOVE, arena: { ...ABOVE, fog: [0.012, 13, 0.05, 0], keyI: 1.9, amb: 0.76, clarity: 0.25, sky: { ...ABOVE.sky, hor: '#222a4a', glowAmt: 0.36, cov: 0.7 } }, hush: { ...ABOVE, sky: { ...ABOVE.sky, hor: '#0a0b14', zen: '#030308', glowAmt: 0.10, sunI: 1.2, corona: 0.35, lit: '#16202a', shade: '#050409' }, keyI: 0.52, amb: 0.34, rimI: 0.55, fog: [0.038, 5, 0.02, 0] }, dawn: { ...ABOVE, sky: { ...ABOVE.sky, hor: '#3c4a6c', glow: '#cfc6bc', glowAmt: 0.34, cov: 0.35, stars: 0.5 }, keyI: 1.9, key: '#e2e8ea', amb: 0.96, fog: [0.008, 14, 0.02, 0] } };
   }
   ground(x: number, z: number, y = 1e9) { return Math.max(this.land.at(x, z), this.onDeck(x, z, y)); }
@@ -103,8 +115,25 @@ export class Above extends Place {
     // ── lamps ──
     const L = (id: string, x: number, z: number, yaw = 0, radius = 7) => { const l = new SunLamp(this, this.fx, this.flames, { id, x, z, yaw, radius }); this.lamps.push(l); return l; }; L('field', -0.9, -58.6, 20); L('pier', -20.6, -14.4, 60); L('loft', 22.4, -12.4, -50); L('well', 13.4, 14.6, -20); L('road', -3.9, 41, 70); for (let i = 0; i < 4; i++) { const a = rad(45 + i * 90); L('ring' + i, Math.sin(a) * 17, 78 + Math.cos(a) * 17, 45 + i * 90 + 180, 8.5); } L('ridge', -27.5, 147, 150);
     this.lost.push(new Lost(this, this.fx, this.flames, 'm01', 15.0, -30.6, { yaw: 30 }), new Lost(this, this.fx, this.flames, 'm02', -29, 10.5, { yaw: 80 }), new Lost(this, this.fx, this.flames, 'm03', 9.2, 43.6, { yaw: 10 }), new Lost(this, this.fx, this.flames, 'm05', -24.5, 131.5, { yaw: 0 }));
+    this.strew();
     // ── where people stand ──
     this.spot('camp', -2.3, -94.6, 20); this.spot('wake', -3.4, -95.3, 60); this.spot('field', 3.0, -88, 14); this.spot('tree', 0.4, -56.4, 200); this.spot('village', 0.4, -44, 6); this.spot('curtains', 7.8, -24.2, 122); this.spot('swing', 9.6, -36.5, 24); this.spot('gate', 0, 20.5, 0); this.spot('gateIn', 0, 31, 0); this.spot('statue', 5.7, 41.4, 76); this.spot('mouth', 0, 49, 0); this.spot('arena', 0, 78, 0); this.spot('arenaIn', 0, 60, 0); this.spot('lair', 0, 99, 180); this.spot('ridge', -30, 146, -34); this.spot('watch', -36, 27, 27); this.spot('tunnel', -36.6, 167, 10);
+  }
+  /** what grew here once, and what has been falling ever since. All of it by rule: grass keeps off the path and gathers where nobody walks, at the foot of walls and columns; reeds stand along the water; leaves lie where the painted ones do */
+  private strew() {
+    const g = ['#57504f', '#6a605b', '#4b474d', '#6b5a55'], land = this.land, quiet = [[-2.3, -94.6], [0.4, -54.5], [5.7, 41.4], [-30, 146], [0, 99], [-36.6, 167]] as const;
+    new Litter(this, { x0: -72, z0: -132, x1: 72, z1: 180, seed: 71, at: (x, z) => land.at(x, z), normal: (x, z, o) => land.normal(x, z, o), soil: (x, z, o) => paint(o, x, z, land.at(x, z), 1),
+      site: (s) => { const { x, z, h } = s; if (h < WATER - 0.62) return false; const D = this.onDeck(x, z); if (D > h - 0.05 && D < h + 0.8) return false; if (z > 106 && z < 169 && this.step(x, z) > h + 0.03) return false; const d = (s.d = nearest(x, z, PATH)[2]); if (d - reach(z) > 15) return false; const c = COVER.mix(x, z, h, s.ny), A = (s.A = Math.hypot(x, z - 78)); s.leaves = c[1]; s.peb = c[2]; s.patch = fbm2(x * 0.10 + 20, z * 0.10 - 8); s.dry = sstep(WATER + 0.02, WATER + 0.16, h); s.off = sstep(0.8, 2.4, d); s.foot = sstep(0.95, 0.10, s.gap); s.ring = A < 29.5 ? 1 : 0; s.tall = inTitle(x, z) || quiet.some(([a, b]) => Math.hypot(x - a, z - b) < 3.6) ? 0 : 1; return true; },
+      kinds: [
+        { name: 'reed', ...reeds(3, { col: '#5b5650', tip: '#8f887c', head: '#3a2a27' }), size: [0.75, 1.25], range: 62, swap: 17, soft: 0.34, cast: true, where: (s) => (s.z > 28 ? 0 : sstep(-1.0, -0.72, s.h) * sstep(-0.27, -0.37, s.h) * sstep(0.50, 0.66, noise2(s.x * 0.19 + 5, s.z * 0.19)) * sstep(1.9, 3.0, s.d) * 0.6 * s.tall) },
+        { name: 'umbel', ...umbel(4, { col: '#544c4a', head: '#8d8379' }), size: [0.65, 1.35], range: 48, swap: 14, soft: 0.13, cast: true, where: (s) => s.tall * s.dry * (1 - s.ring) * sstep(1.6, 2.8, s.d) * sstep(0.72, 0.86, s.ny) * (sstep(0.62, 0.76, noise2(s.x * 0.17, s.z * 0.17 + 9)) * 0.11 + s.foot * 0.05) },
+        { name: 'tuft', ...tuft(1, { cols: g, tip: '#9a8f88' }), size: [0.65, 1.55], range: 36, swap: 11, soft: 0.13, where: (s) => s.dry * sstep(0.60, 0.80, s.ny) * (s.ring ? s.foot * 0.35 : s.off * clamp(sstep(0.42, 0.60, s.patch) * 0.5 + s.foot * 0.6)) },
+        { name: 'stubble', ...tuft(2, { n: 8, h: 0.15, w: 0.006, cols: g, tip: '#8a807b', broken: 0.4, spread: 0.12, lean: [0.4, 1.4] }), size: [0.7, 1.5], range: 20, swap: 8, soft: 0.05, where: (s) => s.dry * sstep(0.60, 0.80, s.ny) * (s.ring ? 0.02 : (0.10 + 0.32 * sstep(0.34, 0.55, s.patch)) * (0.12 + 0.88 * s.off)) },
+        { name: 'fallen', ...fallen(5, { cols: ['#75594f', '#64504e', '#86695a', '#56484c'], twig: '#463d3c' }), size: [0.8, 1.25], range: 17, own: 0.85, dy: 0.004, where: (s) => s.dry * (s.leaves * 0.30 + s.foot * 0.14 + 0.015) },
+        { name: 'chips', ...stones(7, { cols: ['#8a8078', '#9b9087', '#6f6a6c'], n: 5, r: [0.05, 0.10], rough: 1, flat: [0.4, 0.8], spread: 0.26 }), size: [0.6, 1.8], range: 26, swap: 10, own: 0.95, where: (s) => (s.z < 27 ? 0 : sstep(1.7, 0.15, s.gap) * 0.24 + 0.012) },
+        { name: 'pebble', ...stones(6, { cols: ['#77757c', '#8b878c', '#66656e', '#7c7270'], n: 5, r: [0.035, 0.065], rough: 0.12 }), size: [0.7, 1.8], range: 22, swap: 9, own: 0.95, where: (s) => clamp(s.peb * 0.30 + 0.016 + (s.z < 27 || s.z > 100 ? sstep(0.8, 1.6, s.d) * sstep(3.0, 1.9, s.d) * 0.08 : 0)) },
+        { name: 'slat', ...slats(8, { cols: ['#5d574e', '#4a443e', '#736a5e'] }), size: [0.7, 1.4], range: 28, own: 0.95, dy: 0.01, where: (s) => (s.z < -50 || s.z > 27 ? 0 : sstep(1.6, 0.2, s.gap) * 0.09 + s.peb * 0.02) },
+      ] });
   }
 }
 const c0 = new THREE.Color(), c1 = new THREE.Color(), n1 = new THREE.Vector3(), K = { ash: new THREE.Color('#47474e'), pale: new THREE.Color('#6d6a6a'), path: new THREE.Color('#5b5759'), wet: new THREE.Color('#22292e'), rock: new THREE.Color('#383842'), earth: new THREE.Color('#403c3d') };

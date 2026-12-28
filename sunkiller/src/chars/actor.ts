@@ -2,7 +2,7 @@
 // cutscenes and gameplay: place it, play something, tell it where to look, give its hands something to hold.
 import * as THREE from 'three/webgpu';
 import { CelMaterial, Glow, OutlineMaterial, before } from '../render/cel';
-import { lens } from '../render/globals';
+import { lens, tread } from '../render/globals';
 import { movers } from '../render/motion';
 import { float, texture, uv } from '../render/tsl';
 import { B, BONES, Body, Fk, NB, type Side } from '../anim/rig';
@@ -103,7 +103,7 @@ export class Actor {
       q1.setFromUnitVectors(V2.copy(ALONG.L).applyQuaternion(q2), V0).multiply(q2); q2.slerp(q1, two.w); V3.addScaledVector(V0, two.s).sub(V2.copy(GRIP.L).applyQuaternion(q1)); V1.lerp(V3, two.w); V2.set(0.45, -1, -0.6); fk.rot('upperChest', q0); V2.applyQuaternion(q0); fk.moveArm(P, 'L', V1, q2, V2, two.w * 0.4); if (two.w > 0.35) setFingers(P, 'L', fingersOf('grip')); fk.run(P, B['thumb1L'], B['little3L'] + 1);
     }
     for (let i = 0; i < NB; i++) this.bones[i].quaternion.fromArray(q as any, i * 4); this.bones[0].position.copy(P.p); if (this.bones[0].parent && (this.bones[0].parent as any).isBone) this.bones[0].position.sub(this.bones[0].parent.position); this.root.updateMatrixWorld(true);
-    if (!this.freeze) { this.hair?.update(dt, t); if (this.cloths.length) { const r = this.root.position, gy = this.under || this.feet.air ? -1e9 : this.ground ? this.ground(r.x, r.z, r.y + 0.8) : r.y, fl = Number.isFinite(gy) ? gy : r.y; for (const c of this.cloths) { c.floor = fl; c.update(dt, t); } } } if (this.face) { this.face.gaze.set(gx, gy); this.face.update(dt, t); this.see(); } this.ride?.update(dt);
+    if (!this.freeze) { this.hair?.update(dt, t); if (this.cloths.length) { const r = this.root.position, gy = this.under || this.feet.air ? -1e9 : this.ground ? this.ground(r.x, r.z, r.y + 0.8) : r.y, fl = Number.isFinite(gy) ? gy : r.y; for (const c of this.cloths) { c.floor = fl; c.update(dt, t); } } } if (this.face) { this.face.gaze.set(gx, gy); this.face.update(dt, t); this.see(); } this.ride?.update(dt); if (this.root.visible && this.root.parent) for (const s of ['L', 'R'] as Side[]) { this.worldPos('foot' + s, FP[s]); this.worldPos('toes' + s, V0); tread((FP[s].x + V0.x) / 2, V0.y - 0.02, (FP[s].z + V0.z) / 2, FP[s].distanceTo(V0) + 0.13); }
   }
   /** the root is set under the hips, turned to `yaw` (radians, world) and raised by `up` while the body stays exactly as it is; whatever is played next takes over from there */
   swivel(yaw: number, up = 0) { const r = this.root, y0 = r.rotation.y, d = wrapPi(yaw - y0), h = this.anim.rebase(d, up); r.position.y += up; const c = Math.cos(y0), s = Math.sin(y0); r.position.x += h.x * c + h.z * s; r.position.z += h.z * c - h.x * s; r.rotation.y = y0 + d; this.ld.applyAxisAngle(UPV, -d); r.updateMatrixWorld(true); }

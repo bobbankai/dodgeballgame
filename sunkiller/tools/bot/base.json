@@ -1,0 +1,24 @@
+{
+  "note": "Real moments of the game for before and after: the player's own camera, or a cutscene at one second. held: never look at these while tuning the light; they are the final test.",
+  "moments": [
+    { "n": "p0-stair", "at": "0.climb", "kind": "play", "what": "a child climbs, his sister on his back", "go": [[0, 26]], "sec": 3.0 },
+    { "n": "p0-gate", "at": "0.gate", "kind": "play", "what": "the great gate in the evening sun", "go": [[0, 84]], "sec": 2.2 },
+    { "n": "p1-village", "at": "1.village", "kind": "play", "what": "running into the drowned village", "tp": [0, -46], "yaw": 8, "go": [[4, -30]], "sec": 1.6 },
+    { "n": "p1-fight", "at": "1.village", "kind": "play", "what": "three of them round a burning lamp", "js": "const L=W.lamps.find(l=>l.id==='pier'); L.light?.(); const H=(await lib.husk()).Husk, K=(await lib.skulk()).Skulk, x=L.p.x+3.4, z=L.p.z-3.2, a=Math.atan2(L.p.x-x,L.p.z-z); p.tp(p.pos.clone().set(x,W.ground(x,z),z),a*57.3); g.rig.snap(a); const f=(C,dx,dz)=>g.add(new C(g,L.p.x+dx,L.p.z+dz,{up:true,yaw:180})); f(H,-1.2,1.6); f(K,2.6,2.4); f(K,-4.4,-0.4); await step(1.6); I.press('kKeyJ',['attack']); await step(0.1); I.lift('kKeyJ'); await step(0.24);" },
+    { "n": "p1-road", "at": "1.road", "kind": "play", "what": "the pilgrims' road", "tp": [0.4, 31], "yaw": 0, "go": [[0, 60]], "sec": 1.8 },
+    { "n": "p1-arena", "at": "1.arena", "kind": "play", "what": "the giant in the ring of stones", "js": "await step(2.6); const boss=g.foes.find(f=>f.boss)||g.foes[0]; if(boss){ const a=Math.atan2(boss.pos.x-p.pos.x,boss.pos.z-p.pos.z); p.tp(p.pos.clone(),a*57.3); g.rig.snap(a); } await step(0.8);" },
+    { "n": "p1-climb", "at": "1.climb", "kind": "play", "what": "up the hill in the grey morning", "tp": [-8, 116], "yaw": -42, "go": [[-24, 140]], "sec": 1.6 },
+    { "n": "c0-gate", "at": "0.gate", "kind": "cut", "scene": "gate", "t": 6.9, "what": "the woman at the gate, close" },
+    { "n": "c0-beads", "at": "0.bench", "kind": "cut", "scene": "beads", "t": 9.0, "what": "two children on a bench" },
+    { "n": "c0-sun", "at": "0.sun", "kind": "cut", "scene": "sunbreak", "t": 24.0, "what": "his hand on the sun" },
+    { "n": "c1-wake", "at": "1.wake", "kind": "cut", "scene": "wake", "t": 14.2, "what": "seven years later" },
+    { "n": "c1-entrance", "at": "1.wake", "kind": "cut", "scene": "entrance", "t": 34.2, "what": "the giant strikes" },
+    { "n": "c1-stand", "at": "1.wake", "kind": "cut", "scene": "stand", "t": 9.4, "what": "driven into the ground" },
+    { "n": "c1-daybreak", "at": "1.wake", "kind": "cut", "scene": "daybreak", "t": 12.9, "what": "First Light" },
+    { "n": "c1-ridge", "at": "1.wake", "kind": "cut", "scene": "ridge", "t": 6.0, "what": "the soldiers on the hill" },
+    { "n": "h2-market", "at": "2.duel", "kind": "play", "held": true, "what": "the market under the mountain", "tp": [-2, -10], "yaw": 10, "go": [[0, 14]], "sec": 1.4 },
+    { "n": "h2-round", "at": "2.duel", "kind": "play", "held": true, "what": "the round place", "tp": [0, 52], "yaw": 0, "go": [[0, 60]], "sec": 0.8 },
+    { "n": "h2-duel", "at": "2.duel", "kind": "cut", "held": true, "make": "async(g,W,l)=>(await l.duel()).clash(g,W,(await l.ch2()).hesper())", "t": 4.6, "what": "blade on blade" },
+    { "n": "h1-lanterns", "at": "1.wake", "kind": "cut", "held": true, "scene": "lanterns", "t": 19.5, "what": "forty-one lanterns go home" }
+  ]
+}
