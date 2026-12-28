@@ -8,7 +8,7 @@ import { loadGlb, url } from '../core/assets';
 import { Cloth } from '../anim/dynamics';
 import { CelMaterial, OutlineMaterial } from '../render/cel';
 import { noise } from '../render/noise';
-import { Fn, abs, cameraPosition, dot, fract, mix, normalWorld, normalize, positionWorld, saturate, smoothstep, step, uniform, uv, vec2, vec3, vec4, type N } from '../render/tsl';
+import { Fn, abs, cameraPosition, dot, float, fract, mix, normalWorld, normalize, positionWorld, saturate, smoothstep, step, uniform, uv, vec2, vec3, vec4, type N } from '../render/tsl';
 
 export type Who = 'hesper' | 'hespery' | 'vigil' | 'orli' | 'orli13' | 'liorc' | 'pim' | 'mother' | 'man' | 'woman' | 'oldwoman';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rgb = (h: string) => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
@@ -46,7 +46,7 @@ export function carry(a: Extra, o: { x?: number; y?: number; z?: number; lean?: 
 }
 
 // ── what they wear ──
-const capeCloth = (glow: any, trim: string) => new CelMaterial({ kind: 'char', side: THREE.DoubleSide, glow, albedo: () => { const u: N = uv(), n = noise(u.mul(vec2(1.3, 1.6))).r, w = noise(u.mul(vec2(14, 14))).a, y = u.y, line = smoothstep(0.012, 0.004, abs(y.sub(0.955))).add(smoothstep(0.012, 0.004, abs(y.sub(0.90)))).min(1), k = abs(fract(u.x.mul(15)).sub(0.5)).mul(2), rays = smoothstep(0.09, 0.03, abs(y.sub(0.90).div(0.055).sub(k))).mul(step(0.90, y)).mul(step(y, 0.955)), edge = smoothstep(0.024, 0.016, u.x).add(smoothstep(0.976, 0.984, u.x)); return mix(mix(rgb('#0b0b11'), rgb('#272731'), n.mul(0.8).add(w.mul(0.25))), rgb(trim).mul(w.mul(0.5).add(0.72)), line.max(rays).max(edge).mul(0.92)); } });
+const capeCloth = (glow: any, trim: string) => new CelMaterial({ kind: 'char', side: THREE.DoubleSide, glow, hem: () => { const u: N = uv(); return [u.x, float(1).sub(u.x), float(1).sub(u.y)]; }, albedo: () => { const u: N = uv(), n = noise(u.mul(vec2(1.3, 1.6))).r, w = noise(u.mul(vec2(14, 14))).a, y = u.y, line = smoothstep(0.012, 0.004, abs(y.sub(0.955))).add(smoothstep(0.012, 0.004, abs(y.sub(0.90)))).min(1), k = abs(fract(u.x.mul(15)).sub(0.5)).mul(2), rays = smoothstep(0.09, 0.03, abs(y.sub(0.90).div(0.055).sub(k))).mul(step(0.90, y)).mul(step(y, 0.955)), edge = smoothstep(0.024, 0.016, u.x).add(smoothstep(0.976, 0.984, u.x)); return mix(mix(rgb('#0b0b11'), rgb('#272731'), n.mul(0.8).add(w.mul(0.25))), rgb(trim).mul(w.mul(0.5).add(0.72)), line.max(rays).max(edge).mul(0.92)); } });
 /** a cape from shoulder to shoulder; `rows` × 6.6 cm long */
 function cape(a: Actor, rows: number, trim: string) {
   a.root.updateMatrixWorld(true); const uc = a.bone('upperChest'), n = a.worldPos('neck'), L = a.worldPos('upperArmL'), hw = L.x - a.root.position.x + 0.012, wp = (b: THREE.Object3D, x: number, y: number, z: number) => b.worldToLocal(V(a.root.position.x + x, y, a.root.position.z + z)), arc: [number, number, number, THREE.Object3D][] = [], K = 11; for (let i = 0; i < K; i++) { const t = (i / (K - 1)) * 2 - 1, s = Math.abs(t), y = n.y - 0.022 - 0.030 * Math.pow(s, 1.6), z = 0.045 - 0.150 * Math.cos(t * 1.42); arc.push([-t * hw * (s > 0.8 ? 0.98 : 1), y, z, s > 0.62 ? a.bone('shoulder' + (t < 0 ? 'L' : 'R')) : uc]); }

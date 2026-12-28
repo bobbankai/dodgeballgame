@@ -22,7 +22,7 @@ import { url } from '../core/assets';
 const ud = (k: string, v: any): N => uniform(v).onObjectUpdate(({ object }: any) => object.userData[k]);
 type Kind = 'ring' | 'shell' | 'pillar' | 'slash' | 'sweep' | 'beam' | 'crack' | 'flare' | 'corona' | 'disc';
 const POOL: Record<Kind, number> = { ring: 8, shell: 4, pillar: 4, slash: 10, sweep: 5, beam: 8, crack: 3, flare: 8, corona: 3, disc: 3 };
-const add = (m: THREE.NodeMaterial, depth = true) => { m.transparent = true; m.depthWrite = false; m.depthTest = depth; m.lights = false; (m as any).fog = false; m.blending = THREE.CustomBlending; m.blendSrc = m.blendDst = m.blendSrcAlpha = m.blendDstAlpha = THREE.OneFactor; m.side = THREE.DoubleSide; return m; };
+const add = (m: THREE.NodeMaterial, depth = true) => { m.transparent = true; m.depthWrite = false; m.depthTest = depth; m.lights = false; (m as any).fog = false; m.blending = THREE.CustomBlending; m.blendSrc = m.blendDst = THREE.OneFactor; /* light does not change what it falls on (KIND in render/ink.ts) */ m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; m.side = THREE.DoubleSide; return m; };
 
 function build(kind: Kind): [THREE.BufferGeometry, THREE.NodeMaterial] {
   const m = new THREE.NodeMaterial(); m.name = 'fx-' + kind; add(m); const c = ud('c', new THREE.Vector4(1, 1, 1, 1)), a = ud('a', new THREE.Vector4()), b = ud('b', new THREE.Vector4()), u = a.x, seed = a.y; let g: THREE.BufferGeometry; const out = (rgb: N, k: N) => { const o = rgb.mul(k).mul(c.a), al = saturate(max(o.r, max(o.g, o.b)).mul(2.5)); return vec4(o.mul(al), al); };

@@ -5,11 +5,12 @@ import * as THREE from 'three/webgpu';
 import { G, MAX_BLOBS, MAX_LIGHTS, poolTex } from './globals';
 import { told } from './motion';
 import { noise, triNoise } from './noise';
+import { KIND, lineAt } from './ink';
 import { Loop } from 'three/tsl';
 import { horizon } from './sky';
 import {
-  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cross, diffuseColor, distance, dot, exp, float, length, max, min, mix, modelViewMatrix, normalLocal, normalWorld, normalize, positionLocal, positionWorld, pow, reflect,
-  saturate, screenSize, select, sin, smoothstep, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, frontFacing, type N,
+  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cross, diffuseColor, distance, dot, exp, float, fwidth, length, luminance, max, min, mix, modelViewMatrix, modelWorldMatrix, normalLocal, normalWorld, normalize, positionLocal, positionWorld, pow, reflect,
+  saturate, screenSize, select, sin, smoothstep, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, frontFacing, output, type N,
 } from './tsl';
 
 /** state shared by all the materials of one actor */
@@ -59,6 +60,8 @@ export interface CelOpts {
   /** a body whose vertices rest where they were modelled: light can be poured into it (Glow.pour) */ inner?: boolean;
   position?: N; normal?: (n: N) => N; ao?: N; ramp?: [number, number]; detail?: number; fog?: boolean; foliage?: boolean; mask?: N;
   /** metres towards the camera (loose cloth over other cloth) */ bias?: number;
+  /** cloth: numbers that are 0 along its edges and grow inwards. A line is drawn along them */ hem?: () => N[];
+  /** what lines are drawn round it (KIND in ink.ts); by itself: figures bring their own, the world gets them from the picture */ lines?: number;
 }
 
 /** 0..1 where this strand hangs between the lens and one of his eyes */
@@ -67,13 +70,16 @@ export const before = (g: Glow): N => { const v = positionWorld.sub(cameraPositi
 const col = (h: string) => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
 /** how much of what stands at P the air has swallowed, 0..1 */
 export const hazed = (P: N, amount: N = float(1)) => { const d = length(P.sub(cameraPosition)), hgt = exp(max(P.y.sub(G.fog.w), 0).mul(G.fog.z).negate()); return float(1).sub(exp(max(d.sub(G.fog.y), 0).mul(G.fog.x).mul(hgt).negate())).mul(G.fogMix).mul(amount); };
-export const fogged = (c: N, P: N, amount: N = float(1)) => {
+export const fogged = (c: N, P: N, amount: N = float(1), /** how much a bank of cloud hides it */ bank: N = amount) => {
   const v = P.sub(cameraPosition), d = length(v), dir = v.div(max(d, 0.001)), f = hazed(P, amount);
-  return mix(mix(c, G.mistCol, smoothstep(G.mist.x, G.mist.x.sub(G.mist.y), P.y).mul(G.mist.z).mul(amount)), horizon(dir).mul(G.fogTint), f);
+  return mix(mix(c, G.mistCol, smoothstep(G.mist.x, G.mist.x.sub(G.mist.y), P.y).mul(G.mist.z).mul(bank)), horizon(dir).mul(G.fogTint), f);
 };
 
+/** what ink looks like on this colour, in this light: not black, the darkest shade of what it surrounds */
+export const inkOf = (b: N): N => b.mul(b).mul(0.30).add(col('#04040a')).mul(G.up.add(G.key.mul(0.16)).mul(1.1).add(0.03));
+
 class CelModel extends THREE.LightingModel {
-  constructor(private o: CelOpts, private out: { shadow?: N }) { super(); }
+  constructor(private o: CelOpts, private out: { shadow?: N }, private hem: N | null = null) { super(); }
   direct({ lightColor, reflectedLight }: any) {
     const o = this.o, g = o.glow, kind = o.kind ?? 'char', isChar = kind !== 'world' && kind !== 'ground', data = isChar && kind !== 'giant' ? attribute('color', 'vec4') : vec4(1, 0, 0, 1);
     const base = diffuseColor.rgb, shadow = lightColor.r, P = positionWorld, V = normalize(cameraPosition.sub(P)); let Nw: N = normalWorld; if (o.normal) Nw = o.normal(Nw);
@@ -110,7 +116,7 @@ class CelModel extends THREE.LightingModel {
     else { const env = mix(G.down, G.up.add(G.key.mul(0.12)), smoothstep(-0.25, 0.65, R.y)), metal = smoothstep(0.75, 0.95, gloss); c = mix(c, base.mul(light.mul(0.45).add(env.mul(1.6)).add(G.key.mul(sp).mul(2.6)).add(specCol.mul(3))), metal.mul(0.8)); c = c.add(G.key.mul(smoothstep(0.35, 0.6, sp)).add(specCol).mul(gloss).mul(0.22).mul(metal.oneMinus())); }
     // rim
     if (isChar) {
-      const f = float(1).sub(saturate(dot(Nw, V))), dirn = smoothstep(-0.1, 0.55, dot(Nw, G.rimDir)), e = smoothstep(kind === 'face' ? 0.66 : 0.55, kind === 'face' ? 0.8 : 0.7, f).mul(dirn).mul(ao); c = c.add(G.rim.mul(e).mul(base.mul(0.6).add(0.4)).mul(o.rim ?? 1).mul(g ? g.rim : 1));
+      const f = float(1).sub(saturate(dot(Nw, V))), dirn = smoothstep(-0.1, 0.55, dot(Nw, G.rimDir)), r0 = kind === 'face' ? 0.66 : 0.55, /* where the edge turns away within a point or two, the light on it is spread over them instead of sparkling */ fw = fwidth(f).toVar(), e = smoothstep(float(r0).sub(fw.mul(0.5)), float(r0 + 0.15).add(fw.mul(0.5)), f).mul(float(1).sub(smoothstep(0.14, 0.50, fw).mul(kind === 'hair' ? 0.85 : 0.5))).mul(dirn).mul(ao); c = c.add(G.rim.mul(e).mul((kind === 'hair' ? vec3(luminance(base)) : base).mul(0.6).add(0.4)).mul(o.rim ?? 1).mul(g ? g.rim : 1));
     }
     if (o.emissive) c = c.add(o.emissive({ P, N: Nw, V, base, shadow }));
     if (g && kind === 'face') { // water: a trembling line along the lower lid, a second glint, and what runs over
@@ -151,7 +157,8 @@ class CelModel extends THREE.LightingModel {
     }
     // title beats: silhouettes with one burning edge
     const sf = float(1).sub(saturate(dot(Nw, V))), se = smoothstep(0.52, 0.78, sf).mul(smoothstep(0.0, 0.5, dot(Nw, G.rimDir))); const fig = isChar && kind !== 'giant'; if (fig) { const near = pl.r.add(pl.g).add(pl.b).mul(0.16), e2 = smoothstep(0.80, 0.92, sf).mul(0.10); const lit = near.mul(base.r.add(base.g).add(base.b).mul(0.5).add(0.25)); /* weak light falls off through ember red into black, not through olive */ c = mix(c, kind === 'overlay' ? vec3(0) : G.silCol.mul(vec3(smoothstep(0.42, 0.72, sf).mul(smoothstep(0.0, 0.45, dot(Nw, G.rimDir))).mul(2.3).add(e2)).add(mix(mix(vec3(1.0, 0.30, 0.12), vec3(1.0, 0.60, 0.30), smoothstep(0.04, 0.22, lit)), vec3(1), smoothstep(0.25, 0.8, lit)).mul(lit).mul(smoothstep(0.03, 0.40, near).mul(1.5)))), G.sil); } else c = mix(c, G.silBg, G.silW);
-    if (o.fog !== false) c = fogged(c, P, (fig ? G.sil : G.silW).oneMinus().mul(g ? g.haze : 1));
+    const clear = (fig ? G.sil : G.silW).oneMinus().mul(g ? g.haze : 1); if (o.fog !== false) c = fogged(c, P, clear);
+    if (this.hem) c = mix(c, fogged(mix(inkOf(base), vec3(0), G.sil), P, clear.mul(0.55), clear), this.hem);
     (reflectedLight.directDiffuse as N).assign(c);
   }
   indirect() {}
@@ -162,7 +169,7 @@ const toward = (p: N, m: number) => p.add(normalize(cameraPosition.sub(p)).mul(m
 
 export class CelMaterial extends THREE.NodeMaterial {
   static get type() { return 'CelMaterial'; }
-  o: CelOpts;
+  o: CelOpts; private hem: N | null = null;
   constructor(o: CelOpts) {
     super(); this.o = o; this.lights = true; (this as any).fog = false; this.side = o.side ?? THREE.FrontSide; this.name = 'cel-' + (o.kind ?? 'char'); const kind = o.kind ?? 'char', g = o.glow;
     let c: N = o.map ? texture(o.map, uv()) : vec4(1); if (o.color !== undefined) { const k = new THREE.Color(o.color); c = c.mul(vec4(k.r, k.g, k.b, 1)); } if (o.vc) c = c.mul(vec4(attribute('color', 'vec4').rgb, 1));
@@ -173,27 +180,30 @@ export class CelMaterial extends THREE.NodeMaterial {
     this.colorNode = vec4(rgb, c.a);
     if (o.position) this.positionNode = told(o.position); else if (o.bias) this.positionNode = toward(positionLocal, o.bias);
     if (o.alphaTest) this.alphaTest = o.alphaTest;
-    if (kind === 'overlay' || o.transparent) { this.transparent = true; this.depthWrite = false; }
+    if (kind === 'overlay' || o.transparent) { this.transparent = true; this.depthWrite = false; this.blending = THREE.CustomBlending; this.blendSrc = THREE.SrcAlphaFactor; this.blendDst = THREE.OneMinusSrcAlphaFactor; /* it belongs to whatever it lies on */ this.blendSrcAlpha = THREE.ZeroFactor; this.blendDstAlpha = THREE.OneFactor; }
+    else { const own = o.lines ?? (kind === 'ground' ? KIND.ground : kind === 'world' ? (o.foliage ? KIND.plain : KIND.solid) : KIND.figure); if (o.hem) { const px = G.line.div(G.pixel).mul(1.25), d = o.hem().map((x) => x.div(max(fwidth(x), 1e-5))).reduce((a, b) => min(a, b)); this.hem = smoothstep(px.add(0.6), px.sub(0.6), d).mul(min(G.outline, 1)); } this.outputNode = vec4(output.rgb, this.hem ? mix(float(own), float(KIND.ink), this.hem) : own); }
     if (g) { const P = positionWorld, N0 = normalWorld, dn = triNoise(P, N0, 0.55).r.mul(0.6).add(triNoise(P, N0, 1.7).g.mul(0.4)); this.maskNode = g.dissolve.lessThan(0.001).or(dn.greaterThan(g.dissolve.mul(1.15).sub(0.08))); if (kind === 'overlay') this.opacityNode = g.opacity.mul(g.spirit.mul(0.5).oneMinus()); }
     if (o.mask) this.maskNode = this.maskNode ? (this.maskNode as N).and(o.mask) : o.mask;
     void frontFacing; void select; void min; void cross;
   }
-  setupLightingModel() { return new CelModel(this.o, {}) as any; }
+  setupLightingModel() { return new CelModel(this.o, {}, this.hem) as any; }
 }
 
 /** ink line: the back faces, pushed out along the normal by a constant width on screen */
 export class OutlineMaterial extends THREE.NodeMaterial {
   static get type() { return 'OutlineMaterial'; }
-  constructor(o: { map?: THREE.Texture; glow?: Glow; width?: number; data?: boolean; color?: string; maxWorld?: number; bias?: number; mask?: N }) {
-    super(); this.side = THREE.BackSide; this.lights = false; (this as any).fog = false; this.name = 'ink';
-    const w = o.data === false ? float(1) : attribute('color', 'vec4').r, p = positionLocal, z = modelViewMatrix.mul(vec4(p, 1)).z.negate(), px = z.mul(2).div(cameraProjectionMatrix.element(1).element(1)).mul(G.pixel);
-    this.positionNode = p.add(normalize(normalLocal).mul(min(px.mul(o.width ?? 1.5), o.maxWorld ?? 0.012).mul(w).mul(G.outline))); if (o.bias) this.positionNode = toward(this.positionNode as N, o.bias);
-    const b = o.map ? texture(o.map, uv()).rgb : col(o.color ?? '#0a0a10'), g = o.glow; let c: N = b.mul(b).mul(0.30).add(col('#04040a')).mul(G.up.add(G.key.mul(0.16)).mul(1.1).add(0.03));
+  constructor(o: { map?: THREE.Texture; glow?: Glow; width?: number; data?: boolean; color?: string; maxWorld?: number; bias?: number; mask?: N; /** the other face of a sheet */ flip?: boolean }) {
+    super(); this.side = o.flip ? THREE.FrontSide : THREE.BackSide; this.lights = false; (this as any).fog = false; this.name = 'ink';
+    const w = o.data === false ? float(1) : attribute('color', 'vec4').r, p = positionLocal, z = modelViewMatrix.mul(vec4(p, 1)).z.negate(), px = lineAt(z, cameraProjectionMatrix.element(1).element(1));
+    // the pen presses harder on the side away from the light
+    const n = normalize(normalLocal).mul(o.flip ? -1 : 1), press = mix(float(1.22), float(0.74), smoothstep(-0.35, 0.75, dot(modelWorldMatrix.mul(vec4(n, 0)).xyz, G.sunDir)));
+    this.positionNode = p.add(n.mul(min(px.mul(o.width ?? 1.5).mul(press), o.maxWorld ?? 0.014).mul(w).mul(G.outline))); if (o.bias) this.positionNode = toward(this.positionNode as N, o.bias);
+    const b = o.map ? texture(o.map, uv()).rgb : col(o.color ?? '#0a0a10'), g = o.glow; let c: N = inkOf(b);
     if (g) c = mix(c, g.spiritCol.mul(1.8), g.spirit);
     c = mix(c, vec3(0), G.sil); let mask: N = null;
     if (g) { const P = positionWorld, dn = triNoise(P, normalWorld, 0.55).r.mul(0.6).add(triNoise(P, normalWorld, 1.7).g.mul(0.4)); mask = g.dissolve.lessThan(0.001).or(dn.greaterThan(g.dissolve.mul(1.15).add(0.02))); }
     if (o.map && o.data !== false) { const a = texture(o.map, uv()).a.greaterThan(0.5); mask = mask ? mask.and(a) : a; } if (o.mask) mask = mask ? mask.and(o.mask) : o.mask;
-    this.fragmentNode = Fn(() => { if (mask) mask.not().discard(); return vec4(fogged(c, positionWorld, max(G.sil, G.silW).oneMinus().mul(g ? g.haze : 1)), 1); })();
+    this.fragmentNode = Fn(() => { if (mask) mask.not().discard(); const clear = max(G.sil, G.silW).oneMinus().mul(g ? g.haze : 1); /* far off, a line stays a little darker than what it belongs to */ return vec4(fogged(c, positionWorld, clear.mul(0.55), clear), KIND.ink); })();
     void screenSize;
   }
 }
