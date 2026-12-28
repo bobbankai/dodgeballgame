@@ -34,7 +34,10 @@ class SpeedNode extends (THREE as any).Node {
 export class Movers {
   private node = new SpeedNode() as any; private mat = new THREE.NodeMaterial(); private mrt: any; private black = new THREE.Color(0); private keep = new THREE.Color();
   target = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: true, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter, generateMipmaps: false });
-  constructor() { this.target.texture.name = 'velocity'; const m = this.mat as any; m.name = 'speed'; m.lights = false; m.fog = false; m.side = THREE.DoubleSide; m.colorNode = vec3(0); this.mrt = T.mrt({ velocity: this.node }); }
+  constructor() { this.target.texture.name = 'velocity'; const m = this.mat as any; m.name = 'speed'; m.lights = false; m.fog = false; m.side = THREE.DoubleSide; m.colorNode = vec3(0);
+    // the library forgets that a face in the last picture wore an expression too: a shut eye or an open mouth would count as movement and smear the face for as long as it lasts
+    const place = m.setupPosition; m.setupPosition = function (this: any, b: any) { const g = b.geometry, morphs = g.morphAttributes; if (!morphs.position || !b.needsPreviousData()) return place.call(this, b); T.morphReference(b.object); was.addAssign(positionLocal.sub(T.positionGeometry)); g.morphAttributes = {}; try { return place.call(this, b); } finally { g.morphAttributes = morphs; } };
+    this.mrt = T.mrt({ velocity: this.node }); }
   /** `then` = last picture's projection x view, `dt` = how long ago that was */
   draw(r: THREE.WebGPURenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, then: THREE.Matrix4, dt: number) {
     this.node.far = 0.4 + 48 * dt;

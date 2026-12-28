@@ -30,7 +30,7 @@ export function climb(g: Game, W: Sunstair, K: Kids) {
   c.line(6.5, 'p01', girl);
   // the two of them: still in the shade of the stair, until the light comes down over the last step and finds her first
   const by = (x: number, y: number, z: number) => () => boy.worldPos('head', V(), V(x, y, z));
-  c.shot(8.3, { p: [[-0.30, 1.16, 1.62], [-0.16, 1.22, 1.30]], l: [[-0.05, 1.16, 0.0], [-0.05, 1.23, 0.0]], on: boy.root, lag: 0.12, fov: [32, 30], hand: 0.25, e: 'io', ap: 0.06, range: 0.5, sh: 4, key: [46, 24], keyMul: 0.55, ambMul: 0.85, fillMul: 0.7, rimMul: 1.0 });
+  c.shot(8.3, { p: [[-0.30, 1.16, 1.62], [-0.16, 1.22, 1.30]], l: [[-0.05, 1.16, 0.0], [-0.05, 1.23, 0.0]], on: boy.root, lag: 0.12, fov: [32, 30], hand: 0.25, e: 'io', ap: 0.06, range: 0.5, sh: 4, side: [85, 26], keyMul: 0.95, ambMul: 0.8, fillMul: 0.55, rimMul: 1.0 });
   c.line(8.8, 'p02', boy).feel(8.7, boy, 'smile', 0.45, 0.3).feel(9.9, girl, 'resolve', 0.35, 0.3).line(10.2, 'p03', girl).line(13.1, 'p04', boy).feel(13.0, boy, 'smile', 0.8, 0.35).feel(13.9, girl, 'smile', 0.6, 0.6).gaze(8.4, boy, () => W.sun.at, 0.5, 0.05, 4);
   track(c, 8.0, 9.9, girl, by(-0.1, 0.20, 1.1), 0.7, 0, 9); track(c, 9.9, 13.9, girl, by(0.22, 0.17, 0.75), 0.8, 0, 5); track(c, 13.9, 22, girl, () => W.sun.at, 0.8, 0.1, 3);
   // up there
@@ -191,7 +191,7 @@ export function gate(g: Game, W: Sunstair, K: Kids) {
   c.line(4.0, 'p20', guard).feel(3.8, guard, 'tender', 0.35, 0.4).feel(5.4, guard, 'tired', 0.4, 0.5);
   // eleven days
   c.at(6.5, () => { ride.sag = 0.55; ride.hitch(); }).sfx(6.55, 'cloth', { v: 0.3 }).sfx(6.75, 'breath', { v: 0.35, rate: 1.25 });
-  c.shot(6.75, { p: [[-0.50, 1.36, -0.62], [-0.30, 1.32, -0.76]], l: [() => him().add(c.o(0.0, 0.03, 0)), () => him().add(c.o(0.0, 0.035, 0))], fov: [27, 24], hand: 0.2, ap: 0.08, range: 0.26, sh: 3, e: 'io', key: [35, 18], keyMul: 0.75 });
+  c.shot(6.75, { p: [[-0.50, 1.36, -0.62], [-0.30, 1.32, -0.76]], l: [() => him().add(c.o(0.0, 0.03, 0)), () => him().add(c.o(0.0, 0.035, 0))], fov: [27, 24], hand: 0.2, ap: 0.08, range: 0.26, sh: 3, e: 'io', key: [78, 26], keyMul: 0.95, ambMul: 0.8, fillMul: 0.55 });
   c.line(7.35, 'p21', boy).feel(7.2, boy, 'plead', 0.8, 0.3).feel(8.4, boy, 'plead', 1, 0.5).feel(10.9, boy, 'sad', 0.8, 0.5).feel(8.3, girl, 'cold', 0.8, 0.5).feel(10.2, girl, 'tired', 0.9, 0.6);
   weep(c, 7.4, 9.4, boy, 0, 0, 1); weep(c, 10.15, 11.5, boy, 0.18, 0.62, 1);
   // what she sees; and nobody else on the whole stair to see it
@@ -203,7 +203,7 @@ export function gate(g: Game, W: Sunstair, K: Kids) {
   c.shot(16.15, { p: [[-0.02, 1.02, -2.32], [-0.05, 1.04, -2.22]], l: [[-0.46, 1.42, -0.1], [-0.45, 1.39, -0.12]], fov: [31, 29], hand: 0.18, ap: 0.05, range: 0.45, sh: 3 });
   c.line(16.2, 'p22', guard).feel(16.1, guard, 'tender', 1, 0.3).feel(18.2, guard, 'smile', 0.5, 0.5);
   // and they are gone
-  c.shot(18.95, { p: [[-0.62, 1.30, -0.62], [-0.30, 1.28, -0.02]], l: [() => him().add(c.o(0.0, 0.05, 0)), () => him().add(c.o(0.0, 0.03, 0))], fov: [29, 32], hand: 0.25, ap: 0.06, range: 0.35, sh: 3, key: [35, 18], keyMul: 0.78 });
+  c.shot(18.95, { p: [[-0.62, 1.30, -0.62], [-0.30, 1.28, -0.02]], l: [() => him().add(c.o(0.0, 0.05, 0)), () => him().add(c.o(0.0, 0.03, 0))], fov: [29, 32], hand: 0.25, ap: 0.06, range: 0.35, sh: 3, key: [78, 26], keyMul: 0.95, ambMul: 0.8, fillMul: 0.55 });
   weep(c, 18.95, 18.96, boy, 0.3, 0.8, 0.8); c.line(19.0, 'p23', boy).feel(18.9, boy, 'joy', 1, 0.2).feel(19.2, girl, 'smile', 0.8, 0.4).at(19.4, () => { boy.look.at = null; }); stroll(c, g, 19.35, 20.5, boy, [0.44, -0.55], { ramp: 0.5 });
   c.at(20.5, () => { stand(c, g, boy, 0.30, 2.3, 0); boy.settle(); girl.settle(); guard.anim.clear(); stand(c, g, guard, G[0], G[1], 62); guard.play(TWO, { fade: 0, speed: 0 }); staff(guard, 0); guard.settle(); boy.feel('smile', 1, 0); }); stroll(c, g, 20.51, 24.15, boy, [0.18, 6.9], { ramp: 0.05 });
   c.at(20.75, () => { ride.loose.R = true; girl.play(WAVE, { fade: 0.25 }); });

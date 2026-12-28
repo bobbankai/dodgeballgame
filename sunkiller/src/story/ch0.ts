@@ -48,7 +48,7 @@ export const ch0: Chapter = {
     }
     // ── nobody says anything on the last flight ──
     t.goal('The sun|Almost', 'sun'); t.music(null, 6); boy.feel('awe', 0.5, 2); girl.feel('awe', 0.7, 2); void t.past(94).then(() => both(W.sun.at.clone(), 5));
-    await t.near('sun', 2.5); t.goal(null); await t.scene('sunbreak', () => sunbreak(g, W, K), { first: true, blend: 0 }); g.play(g.hero); g.hud.arm(true);
+    await t.near('sun', 2.5); t.goal(null); await t.scene('sunbreak', () => sunbreak(g, W, K), { blend: 0 }); g.play(g.hero); g.hud.arm(true);
   },
 };
 /** things by the way that nobody has to do: say hello to a bird, light a candle, ring a bell */
