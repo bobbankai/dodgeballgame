@@ -13,7 +13,7 @@ import { Loop } from 'three/tsl';
 import { horizon } from './sky';
 import {
   Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cross, diffuseColor, distance, dot, exp, float, fwidth, length, luminance, max, min, mix, modelViewMatrix, modelWorldMatrix, normalLocal, normalWorld, normalize, positionLocal, positionWorld, pow, reflect,
-  saturate, screenSize, select, sin, smoothstep, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, frontFacing, output, type N,
+  saturate, screenSize, select, sin, smoothstep, sqrt, step, tangentWorld, texture, uniform, uniformArray, uv, vec2, vec3, vec4, frontFacing, output, type N,
 } from './tsl';
 
 /** state shared by all the materials of one actor */
@@ -100,25 +100,31 @@ class CelModel extends THREE.LightingModel {
     // the part of the world where day has come back
     const dr = distance(P.xz, G.day.xz), inside = smoothstep(G.day.w, G.day.w.sub(1.6), dr), rimDay = exp(abs(dr.sub(G.day.w)).mul(-1.6)).mul(step(0.01, G.day.w)); light = light.add(G.dayCol.mul(inside.mul(smoothstep(0.35, 0.7, h)).mul(0.9).add(rimDay.mul(2.4))));
     // point lights
-    let pl: N = vec3(0), spec: N = float(0), specCol: N = vec3(0); const R = reflect(V.negate(), Nw);
+    let pl: N = vec3(0), specCol: N = vec3(0), from: N = vec3(0); const R = reflect(V.negate(), Nw);
     for (let i = 0; i < MAX_LIGHTS; i++) {
       const L4 = G.lp.element(i), C4 = G.lc.element(i), d = L4.xyz.sub(P), q = length(d), k = saturate(float(1).sub(q.div(L4.w).pow(2))), att = k.mul(k).div(q.mul(q).mul(0.18).add(1)), ld = d.div(max(q, 0.01)), n2 = dot(Nw, ld).sub(ao.oneMinus().mul(0.35));
-      const w = isChar ? smoothstep(-0.06, 0.16, n2).mul(0.72).add(smoothstep(-0.5, 1, n2).mul(0.36)) : smoothstep(-0.12, 0.6, n2); pl = pl.add(C4.rgb.mul(att.mul(w)).mul(vec3(1).add(vec3(0.5, 0.06, -0.04).mul(skin).mul(smoothstep(0.35, 0.0, abs(n2)))))); specCol = specCol.add(C4.rgb.mul(att).mul(pow(saturate(dot(R, ld)), 22)));
+      const w = isChar ? smoothstep(-0.06, 0.16, n2).mul(0.72).add(smoothstep(-0.5, 1, n2).mul(0.36)) : smoothstep(-0.12, 0.6, n2); pl = pl.add(C4.rgb.mul(att.mul(w)).mul(vec3(1).add(vec3(0.5, 0.06, -0.04).mul(skin).mul(smoothstep(0.35, 0.0, abs(n2)))))); if (kind === 'hair') from = from.add(ld.mul(att).mul(C4.r.add(C4.g).add(C4.b))); else specCol = specCol.add(C4.rgb.mul(att).mul(pow(saturate(dot(R, ld)), 22)));
     }
     { // the lamps that stand still, all of them at once
       const T = texture(poolTex, P.xz.sub(G.pool.xy).mul(G.pool.zw)), inv = float(1).div(max(T.r, 1e-4)), dy = T.a.mul(inv).sub(P.y), L = vec3(T.g.mul(inv), dy, T.b.mul(inv)), D2 = L.x.mul(L.x).add(L.z.mul(L.z)), win = saturate(float(1).sub(dy.mul(dy).div(81))), n2 = dot(Nw, L.div(max(length(L), 0.05))).sub(ao.oneMinus().mul(0.35));
       const w = isChar ? smoothstep(-0.06, 0.16, n2).mul(0.72).add(smoothstep(-0.5, 1, n2).mul(0.36)) : smoothstep(-0.25, 0.7, n2); pl = pl.add(G.poolCol.mul(T.r.mul(G.poolK).mul(win.mul(win)).mul(w).mul(step(T.a.mul(inv), G.poolTop)).div(dy.mul(dy).mul(0.18).div(D2.mul(0.18).add(2.1)).add(1))));
     }
     if (isChar && kind !== 'giant') { const m = max(max(pl.r, max(pl.g, pl.b)), 0.0001), K = 0.62, R0 = 0.62; pl = pl.mul(select(m.greaterThan(K), float(K).add(float(1).sub(exp(m.sub(K).div(-R0))).mul(R0)).div(m), float(1))); } // a lamp held to a face lights it, it does not bleach it
-    if (kind === 'hair') { const m = max(max(specCol.r, max(specCol.g, specCol.b)), 0.0001), K = 0.35, R0 = 0.35; specCol = specCol.mul(select(m.greaterThan(K), float(K).add(float(1).sub(exp(m.sub(K).div(-R0))).mul(R0)).div(m), float(1))); } // dark hair shines in a strong light, it does not turn pale
     light = light.add(pl);
     // feet on the ground
     if (!isChar) { let bl: N = float(1); for (let i = 0; i < MAX_BLOBS; i++) { const b = G.blobs.element(i), dx = P.sub(b.xyz), dd = length(vec3(dx.x, dx.y.mul(1.6), dx.z)).div(b.w); bl = bl.mul(float(1).sub(smoothstep(1, 0.1, dd).mul(0.62))); } light = light.mul(bl); }
     let c: N = base.mul(light);
     // highlights: hair ring, wet and metal
     const sp = pow(saturate(dot(R, G.sunDir)), 26).mul(shadow);
-    if (kind === 'hair') { const y = Nw.y.add(V.y.mul(-0.35)), ring = smoothstep(0.16, 0.02, abs(y.sub(0.50).add(noise(positionLocal.xz.mul(9)).r.sub(0.5).mul(0.22)))).mul(smoothstep(0.1, 0.6, dot(Nw, V))); c = c.add(light.mul(0.10).add(base.mul(light)).mul(ring).mul(0.5).mul(gloss)); }
-    else { const env = mix(G.down, G.up.add(G.key.mul(0.12)), smoothstep(-0.25, 0.65, R.y)), metal = smoothstep(0.75, 0.95, gloss); c = mix(c, base.mul(light.mul(0.45).add(env.mul(1.6)).add(G.key.mul(sp).mul(2.6)).add(specCol.mul(3))), metal.mul(0.8)); c = c.add(G.key.mul(smoothstep(0.35, 0.6, sp)).add(specCol).mul(gloss).mul(0.22).mul(metal.oneMinus())); }
+    if (kind === 'hair') { // light lies across the strands, in a bright band and a wider one in the hair's own colour, broken up because every lock stands a little differently. The sky does the same in the shade, so black hair is never a black hole
+      const w = uv(), lock = noise(vec2(w.x.mul(3.1), w.y.mul(0.07))).r, fine = noise(vec2(w.x.mul(9.7), w.y.mul(0.16))).a.toVar(), T = normalize(tangentWorld), sway = lock.sub(0.5).mul(0.32).add(fine.sub(0.5).mul(0.30)).toVar(), streak = fine.mul(0.9).add(0.45), pale = (k: number) => mix(base.mul(1.5), vec3(1), k), over = (L: N, p: number, at: number) => { const H = normalize(L.add(V)), t = normalize(T.add(Nw.mul(sway.add(at)))), k = dot(t, H); return pow(sqrt(max(float(1).sub(k.mul(k)), 0.0001)), p).mul(smoothstep(-0.25, 0.35, dot(Nw, L))); };
+      c = c.mul(mix(0.78, 1.17, fine)).mul(mix(0.88, 1.05, w.y)); c = c.add(amb.mul(mix(0.040, 0.165, smoothstep(0.30, 0.72, fine.mul(0.62).add(lock.mul(0.38)))))); const day = G.sunDir, sky2 = normalize(G.aroundDir.mul(0.6).add(vec3(0, 0.8, 0)));
+      c = c.add(G.key.mul(shadow).mul(smoothstep(0.40, 0.62, over(day, 72, 0.10).mul(streak)).mul(pale(0.30)).mul(0.50).add(over(day, 13, -0.16).mul(base).mul(0.42)))); c = c.add(G.aroundCol.add(G.up.mul(0.55)).mul(smoothstep(0.42, 0.80, over(sky2, 30, 0.06).mul(streak))).mul(pale(0.20)).mul(ao).mul(sky.mul(0.7).add(0.3)).mul(0.62));
+      const lamp = length(from); c = c.add(pl.mul(smoothstep(0.50, 0.74, over(from.div(max(lamp, 0.001)), 64, 0.08).mul(streak))).mul(pale(0.24)).mul(0.46).mul(smoothstep(0.02, 0.2, lamp)));
+    }
+    else {
+      if (o.inner && kind === 'char') { const q = attribute('position', 'vec3') as N, t = triNoise(q, attribute('normal', 'vec3'), 7.3), wool = smoothstep(0.32, 0.08, gloss).mul(skin.oneMinus()), turn = pow(float(1).sub(saturate(dot(Nw, V))), 3); c = c.mul(t.r.sub(0.5).mul(0.14).add(t.a.sub(0.5).mul(0.26)).sub(smoothstep(0.66, 0.90, t.b).mul(0.17)).mul(skin.oneMinus()).add(1)); c = c.add(base.mul(0.8).add(0.03).mul(G.key.mul(step1).mul(0.32).add(amb.mul(0.42))).mul(turn).mul(wool)); }
+      const env = isChar ? mix(G.down.mul(0.55), mix(horizon(R).mul(1.15).add(G.aroundCol.mul(wrap(dot(R, G.aroundDir)))), G.up.mul(0.75), smoothstep(0.30, 0.62, R.y)), smoothstep(-0.07, 0.05, R.y)).add(G.key.mul(0.10)) : mix(G.down, G.up.add(G.key.mul(0.12)), smoothstep(-0.25, 0.65, R.y)), metal = smoothstep(0.75, 0.95, gloss); c = mix(c, base.mul(light.mul(0.45).add(env.mul(1.6)).add(G.key.mul(sp).mul(2.6)).add(specCol.mul(3))), metal.mul(0.8)); c = c.add(G.key.mul(smoothstep(0.35, 0.6, sp)).add(specCol).mul(gloss).mul(0.22).mul(metal.oneMinus())); }
     // rim
     if (isChar) {
       const f = float(1).sub(saturate(dot(Nw, V))), dirn = smoothstep(-0.1, 0.55, dot(Nw, G.rimDir)), r0 = kind === 'face' ? 0.66 : 0.55, /* where the edge turns away within a point or two, the light on it is spread over them instead of sparkling */ fw = fwidth(f).toVar(), e = smoothstep(float(r0).sub(fw.mul(0.5)), float(r0 + 0.15).add(fw.mul(0.5)), f).mul(float(1).sub(smoothstep(0.14, 0.50, fw).mul(kind === 'hair' ? 0.85 : 0.5))).mul(dirn).mul(ao); c = c.add(G.rim.mul(e).mul((kind === 'hair' ? vec3(luminance(base)) : base).mul(0.6).add(0.4)).mul(o.rim ?? 1).mul(g ? g.rim : 1));
@@ -150,8 +156,11 @@ class CelModel extends THREE.LightingModel {
         }
       }
       if (o.inner) { // a hand on the sun: it runs in under the skin and through the clothes, a bright front with a glow behind it
-        const q = attribute('position', 'vec3') as N, nq = attribute('normal', 'vec3') as N, w = g.pour.w, on = step(0.001, w).mul(g.pourK), d = distance(q, g.pour.xyz).add(triNoise(q, nq, 4.6).r.sub(0.5).mul(0.14)), see = kind === 'face' ? step(0.5, uv().x).mul(step(uv().y, 0.5)).oneMinus() : kind === 'hair' ? float(0.02) : mix(float(0.12), float(1), skin);
-        const inn = smoothstep(w, w.sub(0.17), d).mul(on).mul(see), fr = exp(d.sub(w).div(0.032).pow(2).negate()).mul(on), vein = smoothstep(0.60, 0.76, triNoise(q, nq, 6.5).b); c = mix(c, base.mul(g.pourCol).mul(2.0).add(g.pourCol.mul(0.20)), inn.mul(0.62)); c = c.add(g.pourCol.mul(vein).mul(inn).mul(pulse).mul(skin.mul(0.75).add(0.25))).add(mix(g.pourCol, g.hot, 0.55).mul(fr).mul(see.mul(1.7).add(kind === 'hair' ? 0 : 0.06)));
+        const q = attribute('position', 'vec3') as N, nq = attribute('normal', 'vec3') as N, w = g.pour.w, on = step(0.001, w).mul(g.pourK), d = distance(q, g.pour.xyz).add(triNoise(q, nq, 4.6).r.sub(0.5).mul(0.14)), see = kind === 'face' ? step(uv().x, 0.5) : kind === 'hair' ? float(0.02) : mix(float(0.12), float(1), skin);
+        const face = kind === 'face', bare: N = face ? float(1) : skin, thin = pow(float(1).sub(saturate(dot(Nw, V))), 2), inn = smoothstep(w, w.sub(face ? 0.36 : 0.17), d).mul(on).mul(see), fr = exp(d.sub(w).div(face ? 0.075 : 0.032).pow(2).negate()).mul(on), vein = smoothstep(0.60, 0.76, triNoise(q, nq, 6.5).b);
+        // cloth is painted with it. Skin lets it through: it keeps its own shading, burns red where it is thin, and glows by itself only in the dark
+        c = mix(c, mix(base.mul(g.pourCol).mul(2.0).add(g.pourCol.mul(0.20)), max(c.mul(vec3(1.13, 0.99, 0.82)), base.mul(g.pourCol).mul(1.25)).add(vec3(1, 0.30, 0.09).mul(thin).mul(face ? 0.30 : 0.95)), bare), inn.mul(mix(float(0.62), float(0.94), bare)).min(1));
+        if (!face) c = c.add(g.pourCol.mul(vein).mul(inn).mul(pulse).mul(skin.oneMinus().mul(0.25).add(skin.mul(0.12)))); c = c.add(mix(g.pourCol, g.hot, 0.55).mul(fr).mul(see.mul(face ? 0.22 : 1.7).mul(skin.mul(face ? 0 : -0.45).add(1)).add(kind === 'hair' ? 0 : 0.06)));
       }
       if (g.scars) c = g.scars.draw(c, base, P);
       { // it burns white round the wound, and from there the light runs along every edge of the body
