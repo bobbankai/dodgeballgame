@@ -10,6 +10,7 @@ The same list rolls at the end of the game (`src/ui/credits.ts`).
 | Movement | Carnegie Mellon University Motion Capture Database. "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." | free to use |
 | Movement (rolls, leaps, falls, landings, climbing) | performances generated from written directions with NVIDIA Kimodo, a model trained on optical motion capture of real actors | code Apache-2.0, weights NVIDIA Open Model License. Built with Meta Llama 3 (text encoder) |
 | Houses, props, plants | Medieval Village, Fantasy Props, Stylized Nature, Quaternius | CC0 |
+| Stone: painted surfaces, rocks, cliffs, tree roots | photographs and scans from Poly Haven (polyhaven.com), re-painted and re-carved for this game (`tools/fx/paint.py`, `tools/fx/rocks.py`) | CC0 |
 | Voices | made by a machine with VoxCPM2 (Apache-2.0). No actor's voice was copied | generated for this game |
 | Letters | Cinzel (Natanael Gama), Cormorant Garamond (Christian Thalmann) | SIL Open Font License 1.1 |
 | Giants, monuments, lamps, statue | made for this game in Blender with Python scripts (`tools/blender`) | |

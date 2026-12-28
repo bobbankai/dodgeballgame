@@ -1,5 +1,6 @@
 // Dev only: walks a camera round Hearthdeep, the house and the lake, or lays out the pieces of a GLB.
-// ?set=hearthdeep|house|lake|glb&file=world/city.glb  then __shot({cam:[x,y,z], look:[x,y,z], fov, mood, t, w, h, setup})
+// ?set=hearthdeep|above|sunstair|house|lake|glb&file=world/city.glb  then __shot({cam:[x,y,z], look:[x,y,z], fov, mood, t, w, h, setup})
+// g: true counts the heights from the ground; ab: true puts the same picture without drawn lines beside it (tools/bot/views.mjs)
 import * as THREE from 'three/webgpu';
 import { Stage, MOOD0, type Mood } from '../src/render/stage';
 import { CelMaterial } from '../src/render/cel';
@@ -18,12 +19,12 @@ const W: any = window, q = new URLSearchParams(location.search), V = (a: number[
       grp.position.x = -x / 2; s.scene.add(grp); return { n: list.length, width: x, names: list.map((c) => c.name) };
     };
   } else {
-    const { Fx } = await import('../src/vfx/fx'), { loadLibrary } = await import('../src/anim/clip'), fx = new Fx(s); await Promise.all([fx.load(['flame', 'wisp']), loadLibrary()]); W.__fx = fx; const names: Record<string, () => Promise<any>> = { hearthdeep: () => import('../src/world/hearthdeep'), house: () => import('../src/world/house'), lake: () => import('../src/world/lake') }; const m = await names[set](), t0 = performance.now(); world = await m[set](s, fx); console.log('built in', Math.round(performance.now() - t0), 'ms'); s.scene.add(world.group); W.__w = world; s.setMood(world.mood);
+    const { Fx } = await import('../src/vfx/fx'), { loadLibrary } = await import('../src/anim/clip'), fx = new Fx(s); await Promise.all([fx.load(['flame', 'wisp']), loadLibrary()]); W.__fx = fx; const names: Record<string, () => Promise<any>> = { hearthdeep: () => import('../src/world/hearthdeep'), above: () => import('../src/world/above'), sunstair: () => import('../src/world/sunstair'), house: () => import('../src/world/house'), lake: () => import('../src/world/lake') }; const m = await names[set](), t0 = performance.now(); world = await m[set](s, fx); console.log('built in', Math.round(performance.now() - t0), 'ms'); s.scene.add(world.group); W.__w = world; s.setMood(world.mood);
   }
   const step = (dt: number) => { world?.update(dt); W.__fx?.update(dt); s.tick(dt); };
   W.__run = (t: number, fps = 30) => { for (let i = 0; i < Math.round(t * fps); i++) step(1 / fps); };
   W.__shot = async (o: any) => {
-    s.resize(o.w ?? 1200, o.h ?? 640); if (o.reset) resetLook(); if (o.mood && world) s.setMood(world.moods[o.mood] ?? world.mood); if (o.setup) await (0, eval)('(async(w,s,THREE,fx,G)=>{' + o.setup + '})')(world, s, THREE, W.__fx, G); s.cam.fov = o.fov ?? 45; s.cam.near = o.near ?? 0.1; s.cam.updateProjectionMatrix(); s.cam.position.copy(V(o.cam)); s.cam.up.set(0, 1, 0); s.cam.lookAt(V(o.look)); s.cam.updateMatrixWorld(true); s.focus.copy(o.focus ? V(o.focus) : V(o.cam).lerp(V(o.look), 0.3)); s.shadowRange = o.sh ?? 14; W.__run(o.t ?? 0.5); W.__last = await s.grab(); const i = (s.r as any).info.render; return { calls: i.drawCalls ?? i.calls, tris: i.triangles };
+    s.resize(o.w ?? 1200, o.h ?? 640); if (o.reset) resetLook(); if (o.mood && world) s.setMood(typeof o.mood === 'string' ? world.moods[o.mood] ?? world.mood : { ...world.mood, ...o.mood, sky: { ...world.mood.sky, ...(o.mood.sky ?? {}) } }); if (o.setup) await (0, eval)('(async(w,s,THREE,fx,G)=>{' + o.setup + '})')(world, s, THREE, W.__fx, G); s.cam.fov = o.fov ?? 45; s.cam.near = o.near ?? 0.1; s.cam.updateProjectionMatrix(); const on = (a: number[]) => { const p = V(a); if (o.g) p.y += world.ground(p.x, p.z, o.top ?? 1e9); return p; }; s.cam.position.copy(on(o.cam)); s.cam.up.set(0, 1, 0); s.cam.lookAt(on(o.look)); s.cam.updateMatrixWorld(true); s.focus.copy(o.focus ? V(o.focus) : V(o.cam).lerp(V(o.look), 0.3)); s.shadowRange = o.sh ?? 14; W.__run(o.t ?? 0.5, o.fps); if (!o.ab) W.__last = await s.grab(); else { const cv = document.createElement('canvas'), x = cv.getContext('2d')!, a = await s.grabCanvas(); cv.width = a.width * 2 + 6; cv.height = a.height; x.drawImage(a, 0, 0); const k = G.outline.value; G.outline.value = 0; s.tick(1e-4); s.tick(1e-4); x.drawImage(await s.grabCanvas(), a.width + 6, 0); G.outline.value = k; W.__last = cv.toDataURL('image/png'); } const i = (s.r as any).info.render; return { calls: i.drawCalls ?? i.calls, tris: i.triangles };
   };
   W.__grab = async () => W.__last ?? s.grab(); W.__ready = true;
 })().catch((e) => { console.error(e.stack || e); W.__failed = true; });

@@ -15,13 +15,15 @@ import { triNoise, noise, shoved } from '../render/noise';
 import { peeking } from '../render/peek';
 import { G } from '../render/globals';
 import { horizon } from '../render/sky';
+import { KIND } from '../render/ink';
+import { loadStone, painted, stoneOn, type StoneKind } from '../render/stone';
 import { QUALITY, type Mood, type Stage } from '../render/stage';
-import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cos, dot, float, fract, hash, instanceIndex, max, mix, mod, normalize, positionGeometry, positionLocal, positionWorld, pow, saturate, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4, type N, length, interleavedGradientNoise, screenCoordinate } from '../render/tsl';
+import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cos, dot, float, fract, hash, instanceIndex, max, mix, mod, normalWorld, normalize, positionGeometry, positionLocal, positionWorld, pow, saturate, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4, type N, length, interleavedGradientNoise, screenCoordinate } from '../render/tsl';
 import { loadGlb } from '../core/assets';
 import { Rng, clamp, rad } from '../core/math';
 import type { Lamp, Solid, Spot, Surface, World } from '../game/types';
 
-export type KitFile = 'stone_a' | 'stone_b' | 'stone_c' | 'houses' | 'props' | 'nature';
+export type KitFile = 'stone_a' | 'stone_b' | 'stone_c' | 'houses' | 'props' | 'nature' | 'rocks';
 
 // ── pictures: one array, a layer each. layer 0 is plain white, layer 1 is window glass ──
 const TS = 512, LAYERS = 28, GLASS = 1;
@@ -39,7 +41,7 @@ function layer(name: string, img: any) {
 
 // ── pieces ──
 /** flat arrays, one vertex = position 3, normal 3, picture 4 (u, v, layer, sway), colour 4 (linear rgb, occlusion) */
-export interface Geo { pos: Float32Array; nor: Float32Array; tuv: Float32Array; col: Float32Array; idx: Uint32Array | number[]; cloth?: Uint8Array; /** the same piece with fewer triangles, for far away */ lods?: Uint16Array[] }
+export interface Geo { pos: Float32Array; nor: Float32Array; tuv: Float32Array; col: Float32Array; idx: Uint32Array | number[]; cloth?: Uint8Array; /** the same piece with fewer triangles, for far away */ lods?: Uint16Array[]; /** its tuv already say which stone each point belongs to, and how that is turned */ own?: boolean }
 export interface Piece { name: string; solid: Geo | null; leaf: Geo | null; box: THREE.Box3; tris: number }
 export const PIECES = new Map<string, Piece>();
 const files = new Map<string, Promise<void>>(), srgb = (h: string) => new THREE.Color(h);
@@ -62,24 +64,28 @@ function read(m: THREE.Mesh, H: number, soft: number): { g: Geo; leaf: boolean }
 }
 /** load these files (once) and hand back the pieces in them. `PIECES.get('houseA')` */
 export async function loadKit(...names: KitFile[]) {
+  const stone = loadStone();
   await Promise.all(names.map((f) => { let p = files.get(f); if (!p) files.set(f, (p = (async () => {
     const glb = await loadGlb(`world/${f}.glb`); for (const top of [...glb.scene.children]) {
       const name = String((top as any).userData?.name ?? top.name).replace(/[._]?0\d\d$/, ''), S: Geo[] = [], L: Geo[] = [], ms: THREE.Mesh[] = []; top.traverse((o: any) => o.isMesh && ms.push(o)); const box = new THREE.Box3(); for (const m of ms) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox!); }
       for (const m of ms) { const r = read(m, box.max.y, f === 'houses' ? 0.5 : f === 'props' ? 0.35 : 0); (r.leaf ? L : S).push(r.g); m.geometry.dispose(); (m.material as THREE.Material).dispose(); } const solid = join(S), leaf = join(L); if (solid) solid.lods = await lodsOf(name, 's', solid.pos.length / 3, solid.idx.length); if (leaf) leaf.lods = await lodsOf(name, 'l', leaf.pos.length / 3, leaf.idx.length); PIECES.set(name, { name, solid, leaf, box, tris: ((solid?.idx.length ?? 0) + (leaf?.idx.length ?? 0)) / 3 });
     }
-  })())); return p; }));
+  })())); return p; })); await stone;
   return PIECES;
 }
 
 // ── what the surfaces look like ──
 export interface Skin {
-  /** broad brushy variation, 0..1 */ detail?: number; /** worn stone: pits, chisel strokes and a few cracks drawn with a pen, 0..1 */ carve?: number;
+  /** broad brushy variation, 0..1 */ detail?: number; /** painted stone on everything that brings no picture of its own: which kind, how strongly 0..1, how large (1 = life size), how cracked (as strongly, if left out) */ stone?: [StoneKind, number, number?, number?];
+  /** thin enough for the sun to shine through it, 0..1 */ sheer?: number;
+  /** the ground it stands in (r = height, gba = colour): earth lies against its foot, so nothing looks merely put down */ soil?: Soil;
   /** something settled on everything that faces up: ash, moss, snow. k = how much */ top?: { col: string; k: number; from?: number };
   /** stained and darkened below this height (a drowned house). `line` = pale tide mark */ wet?: { y: number; h?: number; col?: string; k?: number; line?: number };
   /** repaint by picture: { Roof: ['#3c4a4e', 1] } turns everything whose texture name contains 'Roof' that colour, keeping its light and dark */ paint?: Record<string, [string, number]>;
   /** wash everything towards one colour, 0..1 */ wash?: [string, number]; /** multiply */ tint?: string;
   /** brightness of the lit windows (shared uniform, so they can go out together) */ win?: N; gloss?: number; sway?: number; /** thin things that may stand between the camera and him: they dissolve instead of hiding him */ peek?: boolean;
 }
+export interface Soil { read(xz: N): N }
 const V3 = (h: string) => { const c = srgb(h); return vec3(c.r, c.g, c.b); };
 export const tuv = () => attribute('tuv', 'vec4') as N;
 /** how leaves, grass and cloth move: metres of sideways lean at a point, from the shared wind */
@@ -87,21 +93,25 @@ export const sway = (P: N, k: N) => { const t = G.time, g = noise(P.xz.mul(0.018
 /** false where a fragment is in the way of the one we are watching, or right in front of the lens */
 const mats = new Map<string, CelMaterial>(); let uid = 0;
 export function kitMaterial(kind: 'solid' | 'leaf', s: Skin = {}, inst = false) {
-  const key = kind + inst + JSON.stringify({ ...s, win: s.win ? ((s.win as any).__id ??= ++uid) : 0 }), had = mats.get(key); if (had) return had;
-  const T = tuv(), pic = texture(ATLAS, T.xy).depth(T.z.add(0.5).toInt()), glass = step(abs(T.z.sub(GLASS)), 0.5);
+  const key = kind + inst + JSON.stringify({ ...s, win: s.win ? ((s.win as any).__id ??= ++uid) : 0, soil: s.soil ? ((s.soil as any).__id ??= ++uid) : 0 }), had = mats.get(key); if (had) return had;
+  const T = tuv(), pic = texture(ATLAS, T.xy).depth(T.z.add(0.5).toInt()), glass = step(abs(T.z.sub(GLASS)), 0.5), bare = step(T.z, 0.5);
+  // bare stone brings no picture: its uv say how it is turned and give it a number of its own (Batch.build)
+  const st = s.stone ? (stoneOn(s.stone[0], positionWorld, normalWorld, T.y, T.x, s.stone[2] ?? 1).toVar() as N) : null, low = st ? st.z.sub(0.5) : float(0), wide = noise(positionWorld.xz.add(positionWorld.y.mul(0.37)).mul(0.23)).r;
+  const bed = s.soil ? (s.soil.read(positionWorld.xz).toVar() as N) : null, buried = bed ? (smoothstep(0.34, 0.03, positionWorld.y.sub(bed.x).add(wide.sub(0.5).mul(0.62)).add(low.mul(0.22))).toVar() as N) : null;
   const m = new CelMaterial({
-    kind: 'world', vc: true, side: THREE.DoubleSide, foliage: kind === 'leaf', gloss: s.gloss ?? 0.05,
+    kind: 'world', vc: true, side: THREE.DoubleSide, foliage: kind === 'leaf', gloss: s.gloss ?? 0.05, lines: buried && kind === 'solid' ? mix(float(KIND.solid), float(KIND.ground), smoothstep(0.25, 0.75, buried)) : undefined, normal: buried ? (n) => { /* the earth against its foot takes light as the slope does, not as a level floor would */ const e = 0.8, X = s.soil!.read(positionWorld.xz.add(vec2(e, 0))).x, Z = s.soil!.read(positionWorld.xz.add(vec2(0, e))).x; return normalize(mix(n, normalize(vec3(bed!.x.sub(X), e, bed!.x.sub(Z))), buried.mul(0.92))); } : undefined,
     albedo: ({ P, N: Nw, base }) => {
-      let c: N = mix(base.mul(pic.rgb), vec3(0.012, 0.016, 0.022), glass); const n = triNoise(P, Nw, 0.17);
+      let c: N = mix(base.mul(mix(pic.rgb, vec3(1), bare)), vec3(0.012, 0.016, 0.022), glass); const n = triNoise(P, Nw, 0.17);
       for (const [k, [col, a]] of Object.entries(s.paint ?? {})) for (const [nm, i] of layerOf) if (nm.includes(k)) c = mix(c, V3(col).mul(dot(c, vec3(0.3, 0.59, 0.11)).mul(3.2)), step(abs(T.z.sub(i)), 0.5).mul(a));
       if (s.tint) c = c.mul(V3(s.tint)); if (s.wash) c = mix(c, V3(s.wash[0]).mul(c.r.add(c.g).add(c.b).mul(0.9).add(0.25)), s.wash[1]);
-      if (s.detail) { const d = n.r.mul(0.6).add(triNoise(P, Nw, 1.3).b.mul(0.4)); c = c.mul(mix(float(1), d.mul(1.5).add(0.25), s.detail)); }
-      if (s.carve) { const a = triNoise(P, Nw, 0.31), b = triNoise(P, Nw, 0.93), crack = smoothstep(0.035, 0.012, abs(a.r.sub(0.5))).mul(smoothstep(0.50, 0.62, b.g)), pit = smoothstep(0.60, 0.74, b.r), dab = smoothstep(0.50, 0.56, triNoise(P, Nw, 0.68).r); c = c.mul(float(1).sub(crack.mul(0.62).add(pit.mul(0.24)).mul(s.carve))).mul(float(1).add(dab.sub(0.4).mul(0.26).mul(s.carve))); }
-      if (s.top) { const k = smoothstep(s.top.from ?? 0.45, 0.92, Nw.y.add(n.r.sub(0.5).mul(0.9))).mul(s.top.k).mul(glass.oneMinus()); c = mix(c, V3(s.top.col).mul(n.g.mul(0.5).add(0.72)), k); }
+      if (s.detail) { const d = st ? n.r : n.r.mul(0.6).add(triNoise(P, Nw, 1.3).b.mul(0.4)); c = c.mul(mix(float(1), d.mul(1.5).add(0.25), s.detail)); }
+      if (st) c = mix(c, painted(c, st, s.stone![1], s.stone![3] ?? s.stone![1]), bare);
+      if (s.top) { const k = smoothstep(s.top.from ?? 0.45, 0.92, Nw.y.add(n.r.sub(0.5).mul(0.9)).sub(low.mul(0.5))).mul(s.top.k).mul(glass.oneMinus()); c = mix(c, V3(s.top.col).mul(n.g.mul(0.5).add(0.72)), k); }
       if (s.wet) { const h = P.y.sub(s.wet.y).add(n.r.sub(0.5).mul(0.7)), k = smoothstep(s.wet.h ?? 1.1, 0, h); c = mix(c, c.mul(V3(s.wet.col ?? '#5a6d70')), k.mul(s.wet.k ?? 0.85)); if (s.wet.line) c = mix(c, V3('#9aa7a2'), smoothstep(0.10, 0.02, abs(h.sub((s.wet.h ?? 1.1) * 0.86))).mul(s.wet.line)); }
+      if (bed) c = mix(c, bed.yzw.mul(n.r.mul(0.7).add(0.65)), buried);
       return c;
     },
-    emissive: kind === 'leaf' ? undefined : ({ P, N: Nw, V }) => { const lit = attribute('color', 'vec4').rgb, fr = pow(float(1).sub(saturate(dot(Nw, V))), 3), R = normalize(V.negate().sub(Nw.mul(dot(V.negate(), Nw).mul(2)))), f = noise(P.xy.mul(0.6).add(P.z.mul(0.4))).r.mul(0.7).add(0.55); return glass.mul(lit.mul(f).mul(s.win ?? 1).mul(2.6).add(horizon(R).mul(fr.mul(0.7).add(0.10)))); },
+    emissive: kind === 'leaf' ? undefined : ({ P, N: Nw, V }) => { const lit = attribute('color', 'vec4').rgb, fr = pow(float(1).sub(saturate(dot(Nw, V))), 3), R = normalize(V.negate().sub(Nw.mul(dot(V.negate(), Nw).mul(2)))), f = noise(P.xy.mul(0.6).add(P.z.mul(0.4))).r.mul(0.7).add(0.55); const w = glass.mul(lit.mul(f).mul(s.win ?? 1).mul(2.6).add(horizon(R).mul(fr.mul(0.7).add(0.10)))); return s.sheer ? w.add(through(lit, Nw, s.sheer)) : w; },
     position: kind === 'leaf' ? positionLocal.add(sway(inst ? positionWorld : positionLocal, T.w.mul(s.sway ?? 0.16))) : undefined,
     mask: kind === 'leaf' ? (s.peek === false ? pic.a.greaterThan(0.42) : pic.a.greaterThan(0.42).and(peeking())) : s.peek ? peeking() : undefined,
   });
@@ -119,8 +129,10 @@ export interface Put {
 const FOOT: Record<string, number[][]> = {
   houseA: [[3.1, 4.1]], houseB: [[2.1, 3.1]], houseC: [[3.1, 3.1]], houseD: [[4.1, 5.1]], houseE: [[2.1, 4.1]], houseF: [[2.1, 2.1]], tower: [[2.15, 2.15]], pillar: [[0.85]], pillarB: [[0.8]], pillarC: [[0.8]], gate: [[1.5, 1.4, 5.55, 0], [1.5, 1.4, -5.55, 0]], lamp: [[0.45]], statue: [[1.15, 1.05]], rail: [[1.55, 0.26]], hearth: [[6.2]], sunflower: [], sunflowerDead: [], sunflowerDead2: [],
   DeadTree_1: [[0.45]], DeadTree_2: [[0.5]], DeadTree_3: [[0.55]], DeadTree_4: [[0.5]], DeadTree_5: [[0.6]], CommonTree_1: [[0.4]], CommonTree_3: [[0.4]], CommonTree_4: [[0.4]], TwistedTree_1: [[1.1]], Pine_4: [[0.4]], Pine_5: [[0.4]], Rock_Medium_1: [[1.35]], Rock_Medium_2: [[1.2]], Rock_Medium_3: [[1.4]], Prop_Wagon: [[0.95, 1.5, 0, 0.2]],
+  crag0: [[6.0, 3.6]], crag1: [[6.8, 2.8]], crag2: [[3.2]], crag3: [[4.4, 3.0]], crag4: [[5.4, 2.6]], boulder0: [[1.0, 1.5]], boulder1: [[1.1]], boulder2: [[1.2, 0.9]], boulder3: [[0.8, 1.3]], boulder4: [[1.2, 0.85]], roots: [],
 };
 export const E3 = new THREE.Euler(), M4 = new THREE.Matrix4(), QU = new THREE.Quaternion(); const P3 = new THREE.Vector3(), S3 = new THREE.Vector3(), N3 = new THREE.Matrix3(), C3 = new THREE.Color();
+/** petals and paper with the sun behind them: the light comes through in their own colour */ export const through = (base: N, Nw: N, k: number): N => base.mul(G.key).mul(saturate(G.key.r.sub(0.4))).mul(saturate(dot(Nw, G.sunDir).negate().mul(1.1).add(0.08))).mul(k);
 export const matrixOf = (p: Put, ground?: (x: number, z: number) => number, out = new THREE.Matrix4()) => { if (p.m) return out.copy(p.m); const s = p.s ?? 1, y = p.y ?? (ground ? ground(p.x ?? 0, p.z ?? 0) : 0) + (p.dy ?? 0); return out.compose(P3.set(p.x ?? 0, y, p.z ?? 0), QU.setFromEuler(E3.set(rad(p.pitch ?? 0), rad(p.yaw ?? 0), rad(p.roll ?? 0), 'YXZ')), typeof s === 'number' ? S3.set(s, s, s) : S3.set(...s)); };
 export interface BlockOpts extends Put { w: number; h: number; d: number; /** chamfer */ bevel?: number; /** how far corners wander */ jitter?: number; /** [deep, body, worn top] */ color: [string, string, string]; seed?: number; /** the block's origin: 0 its underside, 0.5 its middle, 1 its top */ at?: number; vary?: number }
 interface Cell { x: number; z: number; list: { g: Geo; m: THREE.Matrix4; tint: THREE.Color | null; cloth: THREE.Color | null; win: THREE.Color | null }[] }
@@ -156,6 +168,7 @@ export class Batch {
     for (let i = 0; i < n; i++) { k.pos.set([P.getX(i), P.getY(i), P.getZ(i)], i * 3); k.nor.set([Nn.getX(i), Nn.getY(i), Nn.getZ(i)], i * 3); k.tuv.set([U ? U.getX(i) : 0, U ? U.getY(i) : 0, l, 0], i * 4); k.col.set([(C ? C.getX(i) : 1) * c.r, (C ? C.getY(i) : 1) * c.g, (C ? C.getZ(i) : 1) * c.b, (C && C.itemSize > 3 ? C.getW(i) : 1) * (o.ao ?? 1)], i * 4); }
     this.push(k, matrixOf(p, this.o.ground), false, (p.tint ? srgb(p.tint) : new THREE.Color(1, 1, 1)).multiplyScalar(this.vary()), null, null); return this;
   }
+  /** a shape in the kit's own form, such as a wall from masonry.ts */ raw(g: Geo, p: Put = {}) { this.push(g, matrixOf(p, this.o.ground), false, p.tint ? srgb(p.tint) : null, null, null); return this; }
   /** a hand-cut block: chamfered, corners a little off, no two alike. 44 triangles */
   block(b: BlockOpts) {
     const R = this.rng, w = b.w / 2, d = b.d / 2, h = b.h, bv = Math.min(b.bevel ?? 0.03, w * 0.45, d * 0.45, h * 0.45), j = b.jitter ?? 0.012, y0 = -h * (b.at ?? 0), pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [], [c0, c1, c2] = b.color.map((c) => srgb(c));
@@ -179,7 +192,7 @@ export class Batch {
           v.fromArray(g.pos, k * 3).applyMatrix4(m); v.toArray(pos, (a + k) * 3); const y = v.y, sh = ground && con > 0 ? 0.62 + 0.38 * clamp((y - ground(v.x, v.z)) / con) : 1; v.fromArray(g.nor, k * 3).applyMatrix3(N3).normalize(); v.toArray(nor, (a + k) * 3); const isC = cloth && g.cloth?.[k], glass = g.tuv[k * 4 + 2] === GLASS, b = (a + k) * 4;
           for (let q = 0; q < 3; q++) { const t = q === 0 ? 'r' : q === 1 ? 'g' : 'b', x = glass ? (win ? win[t] : 0) : (isC ? cloth[t] : g.col[k * 4 + q]) * (tint ? tint[t] : 1); col[b + q] = clamp(x) * 65535; } col[b + 3] = clamp(g.col[k * 4 + 3] * sh) * 65535;
         }
-        tu.set(g.tuv, a * 4); for (let q = 0; q < (three ? 3 : 1); q++) { const I = q && g.lods ? g.lods[q - 1] : g.idx; i = at[q]; for (let k = 0; k < I.length; k += 3) { idx[i++] = I[k] + a; idx[i++] = I[k + (flip ? 2 : 1)] + a; idx[i++] = I[k + (flip ? 1 : 2)] + a; } at[q] = i; } a += n;
+        tu.set(g.tuv, a * 4); if (key[0] !== 'l' && !g.own) { const e = m.elements, flat = Math.hypot(e[8], e[10]) > 0.3 * Math.hypot(e[8], e[9], e[10]), yaw = flat ? Math.atan2(e[8], e[10]) : Math.atan2(-e[2], e[0]), own = Math.abs(Math.sin(e[12] * 12.9898 + e[14] * 78.233 + e[13] * 37.719) * 43758.5453) % 1; for (let k = 0; k < n; k++) if (g.tuv[k * 4 + 2] === 0) { tu[(a + k) * 4] = own; tu[(a + k) * 4 + 1] = yaw; } } for (let q = 0; q < (three ? 3 : 1); q++) { const I = q && g.lods ? g.lods[q - 1] : g.idx; i = at[q]; for (let k = 0; k < I.length; k += 3) { idx[i++] = I[k] + a; idx[i++] = I[k + (flip ? 2 : 1)] + a; idx[i++] = I[k + (flip ? 1 : 2)] + a; } at[q] = i; } a += n;
       }
       const G_ = new THREE.BufferGeometry(); G_.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G_.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); G_.setAttribute('tuv', new THREE.BufferAttribute(tu, 4)); G_.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); G_.setIndex(new THREE.BufferAttribute(idx, 1)); G_.computeBoundingSphere(); if (key[0] === 'l') G_.boundingSphere!.radius += 1;
       const mesh = new THREE.Mesh(G_, kitMaterial(key[0] === 'l' ? 'leaf' : 'solid', this.o.skin)); mesh.name = 'kit ' + key; mesh.castShadow = this.o.cast ?? true; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; parent.add(mesh); this.meshes.push(mesh); if (three) addLod(mesh, [[0, lens[0]], [lens[0], lens[1]], [lens[0] + lens[1], lens[2]]], G_.boundingSphere!.center, G_.boundingSphere!.radius);

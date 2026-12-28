@@ -46,7 +46,7 @@ export class Stage {
   setQuality(q: Quality) { this.q = q; const Q = QUALITY[q]; this.post.useWarp = q !== 'low'; this.post.useWet = q !== 'low'; this.post.useBlur = q !== 'low'; this.post.taps.value = q === 'medium' ? 7 : q === 'high' ? 9 : 11; this.post.wetSteps.value = q === 'medium' ? 18 : 26; if (this.sun.shadow.mapSize.x !== Q.shadow) { this.sun.shadow.mapSize.set(Q.shadow, Q.shadow); this.sun.shadow.map?.setSize(Q.shadow, Q.shadow); } this.resize(); }
 
   setMood(m: Mood, dur = 0) { if (dur <= 0) { this.mood = m; this.from = null; this.mix(m, m, 1); } else { this.from = this.snapshot(); this.mood = m; this.mt = 0; this.md = dur; } }
-  private cur: Mood = MOOD0;
+  /** the light of this moment (blended while it changes) */ cur: Mood = MOOD0;
   private snapshot(): Mood { return this.from ? this.blend(this.from, this.mood, this.ease(this.mt / this.md)) : this.mood; }
   private ease(t: number) { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); }
   private hex(a: string, b: string, t: number) { return t >= 1 ? b : '#' + c1.set(a).lerp(c2.set(b), t).getHexString(); }

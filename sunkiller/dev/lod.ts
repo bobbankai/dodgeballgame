@@ -6,7 +6,7 @@ import { loadGlb } from '../src/core/assets';
 /** how far off (metres) each lighter version is first used, and so how wrong it may be: about two pixels */
 const LEVELS = [{ ratio: 0.32, err: 0.045 }, { ratio: 0.09, err: 0.13 }];
 (window as any).__lod = async () => {
-  await M.ready; await loadKit('stone_a', 'stone_b', 'stone_c', 'houses', 'props', 'nature'); const head: any = {}, parts: Uint16Array[] = []; let off = 0; const rows: any[] = [];
+  await M.ready; await loadKit('stone_a', 'stone_b', 'stone_c', 'houses', 'props', 'nature', 'rocks'); const head: any = {}, parts: Uint16Array[] = []; let off = 0; const rows: any[] = [];
   const one = (g: Geo | null, leaf: boolean) => {
     if (!g) return null; const n = g.pos.length / 3, idx = Uint32Array.from(g.idx as any), att = new Float32Array(n * 6), out: [number, number][] = []; for (let i = 0; i < n; i++) { att.set(g.nor.subarray(i * 3, i * 3 + 3), i * 6); att.set([g.col[i * 4], g.col[i * 4 + 1], g.col[i * 4 + 2]], i * 6 + 3); }
     const A = [0.10, 0.10, 0.10, 0.22, 0.22, 0.22]; /* a wrong slope or colour counts like being this many metres out of place */ let last = idx;

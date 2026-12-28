@@ -61,7 +61,7 @@ export interface CelOpts {
   position?: N; normal?: (n: N) => N; ao?: N; ramp?: [number, number]; detail?: number; fog?: boolean; foliage?: boolean; mask?: N;
   /** metres towards the camera (loose cloth over other cloth) */ bias?: number;
   /** cloth: numbers that are 0 along its edges and grow inwards. A line is drawn along them */ hem?: () => N[];
-  /** what lines are drawn round it (KIND in ink.ts); by itself: figures bring their own, the world gets them from the picture */ lines?: number;
+  /** what lines are drawn round it (KIND in ink.ts); by itself: figures bring their own, the world gets them from the picture */ lines?: number | N;
 }
 
 /** 0..1 where this strand hangs between the lens and one of his eyes */
@@ -183,7 +183,7 @@ export class CelMaterial extends THREE.NodeMaterial {
     if (o.position) this.positionNode = told(o.position); else if (o.bias) this.positionNode = toward(positionLocal, o.bias);
     if (o.alphaTest) this.alphaTest = o.alphaTest;
     if (kind === 'overlay' || o.transparent) { this.transparent = true; this.depthWrite = false; this.blending = THREE.CustomBlending; this.blendSrc = THREE.SrcAlphaFactor; this.blendDst = THREE.OneMinusSrcAlphaFactor; /* it belongs to whatever it lies on */ this.blendSrcAlpha = THREE.ZeroFactor; this.blendDstAlpha = THREE.OneFactor; }
-    else { const own = o.lines ?? (kind === 'ground' ? KIND.ground : kind === 'world' ? (o.foliage ? KIND.plain : KIND.solid) : KIND.figure); if (o.hem) { const px = G.line.div(G.pixel).mul(noise(uv().mul(vec2(0.45, 1.1))).r.mul(1.4).add(0.55)), d = o.hem().map((x) => x.div(max(fwidth(x), 1e-5))).reduce((a, b) => min(a, b)); this.hem = smoothstep(px.add(0.6), px.sub(0.6), d).mul(min(G.outline, 1)); } this.outputNode = vec4(output.rgb, this.hem ? mix(float(own), float(KIND.ink), this.hem) : own); }
+    else { const own = o.lines ?? (kind === 'ground' ? KIND.ground : kind === 'world' ? (o.foliage ? KIND.plain : KIND.solid) : KIND.figure); if (o.hem) { const px = G.line.div(G.pixel).mul(noise(uv().mul(vec2(0.45, 1.1))).r.mul(1.4).add(0.55)), d = o.hem().map((x) => x.div(max(fwidth(x), 1e-5))).reduce((a, b) => min(a, b)); this.hem = smoothstep(px.add(0.6), px.sub(0.6), d).mul(min(G.outline, 1)); } this.outputNode = vec4(output.rgb, this.hem ? mix(float(own), float(KIND.ink), this.hem) : float(own)); }
     if (g) { const P = positionWorld, N0 = normalWorld, dn = triNoise(P, N0, 0.55).r.mul(0.6).add(triNoise(P, N0, 1.7).g.mul(0.4)); this.maskNode = g.dissolve.lessThan(0.001).or(dn.greaterThan(g.dissolve.mul(1.15).sub(0.08))); if (kind === 'overlay') this.opacityNode = g.opacity.mul(g.spirit.mul(0.5).oneMinus()); }
     if (o.mask) this.maskNode = this.maskNode ? (this.maskNode as N).and(o.mask) : o.mask;
     void frontFacing; void select; void min; void cross;

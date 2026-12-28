@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import { G } from './globals';
 import { noise } from './noise';
-import { Fn, abs, dot, float, floor, length, max, min, mix, normalize, saturate, select, smoothstep, sqrt, step, texture, uv, vec2, vec3, vec4, type N } from './tsl';
+import { Fn, If, abs, dot, float, floor, length, max, min, mix, normalize, pow, saturate, select, smoothstep, sqrt, step, texture, uv, vec2, vec3, vec4, type N } from './tsl';
 
 /** what a point of the picture belongs to */
 export const KIND = {
@@ -42,57 +42,78 @@ export const press = (n: N, at: N): N => mix(float(1.55), float(0.46), smoothste
 export interface InkView { near: N; far: N; /** the picture's axes at one metre, as long as half the picture */ right: N; up: N; fwd: N; pos: N }
 
 /**
- * The lines of the scenery: how much a thing ends here (r), how much a surface turns a corner here (g), how black a line
- * may be here (b) and how much of that a corner gets (a). Shape and strength stay apart, so that a faint line is still a
- * whole one: the shape is smoothed over its neighbours and drawn firm first (`inkAt`). How hard the pen presses goes into
- * the shape, so it makes the line thick or thin, never grey: heavy on the side in the shade and close to the camera, a hair
- * where light falls on the edge. People get a second stroke here, outside their own line, where they stand clear of what is
- * behind them: the outer contour of a figure is always the heaviest line of a drawing.
- * Works on 1/distance, which runs dead straight across any flat surface however steeply it is seen, so only real corners
- * and real gaps leave a mark: no lines crawl over a floor that runs to the horizon.
+ * The lines of the scenery. People are drawn with a lively pen; what they walk among is built, so its lines are calm: thin,
+ * straight, and only where they tell something about the form. Three things are found, each at its own scale:
+ *
+ *  contour  a thing ends in front of something well behind it. One steady line outside the edge, a hair where the edge faces
+ *           the light, firmer in the shade. How far apart the two are decides how strong it is, over a wide range, so a line
+ *           fades out instead of breaking up.
+ *  crevice  two broad faces meet in an inner corner: a soft dark line.
+ *  edge     two broad faces meet in an outer corner. That is never drawn dark: a worn edge catches the light.
+ *
+ * Corners are measured, not guessed: the flat faces on both sides are laid through points one and six steps away, and the
+ * line runs exactly where they cut each other. A face narrower than six points is no face, so window bars, roof tiles and
+ * far steps stay clean by themselves instead of clogging. Everything works on 1/distance, which runs dead straight across any
+ * flat surface however steeply it is seen: no lines crawl over a floor that runs to the horizon.
+ *
+ * Contours are as smooth as the picture itself. A point on the edge is part thing, part background; how much of each is read
+ * back from its colour, lying somewhere between the pure colours on either side. The line then takes the place of the
+ * background in just that share, so a slanting line is one even stroke and not a row of dots.
+ *
+ * Figures get a second stroke here, outside their own line, on the side in the shade where they stand clear of what is behind.
+ *
+ * What comes out is a factor for the colour under it (rgb, as sqrt(factor / 2)), and in the fourth channel how much of a line it
+ * is, for the air to keep off.
  */
 export const sceneryInk = (tS: THREE.Texture, tD: THREE.Texture, c: InkView, /** half a line, in whole points */ reach: N, /** strength on small pictures, where a line would be thinner than a point */ thin: N, /** how much of a place the air has swallowed, 0..1 */ air: (P: N) => N): N => Fn(() => {
-  const full = vec2(texture(tS).size(0)), at0 = floor(uv().mul(full)).add(0.5), q = at0.div(full), lo = vec2(0.5).div(full), hi = vec2(1).sub(lo);
-  const Q = (x: number, y: number) => at0.add(vec2(x, y).mul(reach)).div(full).clamp(lo, hi), near = float(1).div(c.near), slope = float(1).div(c.near).sub(float(1).div(c.far));
+  const full = vec2(texture(tS).size(0)), at0 = floor(uv().mul(full)).add(0.5), q = at0.div(full), lo = vec2(0.5).div(full), hi = vec2(1).sub(lo), on = (o: N): N => at0.add(o).div(full).clamp(lo, hi), see = (o: N): N => texture(tS, on(o), float(0));
+  const Q = (x: number, y: number) => on(vec2(x, y).mul(reach)), near = float(1).div(c.near), slope = float(1).div(c.near).sub(float(1).div(c.far));
   const W = (x: number, y: number): N => near.sub(slope.mul(texture(tD, Q(x, y)).r)); // 1 / distance: a straight line in what the depth picture holds
-  const m = W(0, 0).toVar(), r = W(1, 0).toVar(), l = W(-1, 0).toVar(), u = W(0, -1).toVar(), d = W(0, 1).toVar();
-  const th = length(c.up), t = th.mul(2).div(full.y).mul(reach), n0 = q.mul(2).sub(1), X = n0.x.mul(length(c.right)), Y = n0.y.negate().mul(th);
-  // the flat surface on either side of this point, across and upright, and how far they are bent against each other
-  const xr = r.sub(m).div(t).toVar(), xl = m.sub(l).div(t).toVar(), yu = u.sub(m).div(t).toVar(), yd = m.sub(d).div(t).toVar();
-  const calm = (a: N, b: N) => select(abs(a).lessThan(abs(b)), a, b), sx = calm(xr, xl), sy = calm(yu, yd), face = (a: N, b: N) => normalize(vec3(a, b, m.sub(X.mul(a)).sub(Y.mul(b))));
-  const bend = max(length(face(xr, sy).sub(face(xl, sy))), length(face(sx, yu).sub(face(sx, yd)))).toVar();
-  // a gap: this point and its neighbour do not lie on one surface. Measured against the nearer of them, and against how fast the surface itself runs away
-  const top = max(m, max(max(r, l), max(u, d))).toVar(), gx = abs(r.add(l).sub(m.mul(2))).div(max(m, max(r, l))), gy = abs(u.add(d).sub(m.mul(2))).div(max(m, max(u, d)));
-  const own = min(abs(r.sub(m)), abs(m.sub(l))).max(min(abs(u.sub(m)), abs(m.sub(d)))).div(m), thr = own.mul(0.8).add(0.012), gap = smoothstep(thr, thr.mul(3), max(gx, gy)).toVar();
-  // whose edge is it? the nearer one's
-  const k0 = texture(tS, q).a.toVar(), kr = texture(tS, Q(1, 0)).a.toVar(), kl = texture(tS, Q(-1, 0)).a.toVar(), ku = texture(tS, Q(0, -1)).a.toVar(), kd = texture(tS, Q(0, 1)).a.toVar();
-  const who = k0.toVar(), best = m.mul(1.004).toVar(); for (const [w, k] of [[r, kr], [l, kl], [u, ku], [d, kd]] as [N, N][]) { const nearer = w.greaterThan(best); who.assign(select(nearer, k, who)); best.assign(select(nearer, w, best)); }
-  const inked = max(k0, max(max(kr, kl), max(ku, kd))), free = smoothstep(KIND.solid + 9, KIND.solid + 3, inked); // a figure's own line runs here already
-  // how large a metre is here, in heights of the picture: small things lose their inner lines first, their outline last
-  const big = top.div(th.mul(2)).toVar(), inner = smoothstep(0.016, 0.062, big).mul(drawable(k0).greaterThan(0.6).toFloat()), outer = mix(float(0.30), float(1), smoothstep(0.004, 0.030, big));
-  // a thing no wider than the line itself keeps its colour, and a twig or a railing far off is hardly outlined: it is a line already
-  const lone = min(m.sub(r), m.sub(l)).max(min(m.sub(u), m.sub(d))).div(m), slit = min(r.sub(m), l.sub(m)).max(min(u.sub(m), d.sub(m))).div(top), slim = smoothstep(0.02, 0.06, lone).oneMinus().mul(smoothstep(0.004, 0.02, slit).oneMinus());
-  const r3 = W(3, 0).toVar(), l3 = W(-3, 0).toVar(), u3 = W(0, -3).toVar(), d3 = W(0, 3).toVar();
-  const past = (n1: N, n3: N) => step(m.mul(1.02), n1).mul(step(n3, mix(m, n1, 0.5))), twig = max(max(past(r, r3), past(l, l3)), max(past(u, u3), past(d, d3)));
-  // the far side of a gap takes the full line, the near side half of it
-  const side = select(m.lessThan(top.mul(0.995)), float(1), smoothstep(0.012, 0.05, big).mul(0.6));
-  const P = c.pos.add(c.fwd.add(c.right.mul(n0.x)).add(c.up.mul(n0.y.negate())).div(max(m, 1e-4))), hn = noise(vec2(P.x.add(P.z.mul(0.7)).mul(0.33), P.y.add(P.z.mul(0.4)).mul(0.33))), hand = hn.r.mul(0.75).add(hn.b.mul(0.55)).add(0.35).toVar(); // the pen presses harder here than there
-  // which way the edge faces on the picture: away from the nearer thing. Into the light it is a hair, away from it heavy
-  const away = (g: N) => g.div(max(length(g), 1e-6)).negate(), lit = dot(away(vec2(r.sub(l), u.sub(d))), G.pen), pr = mix(float(1), float(0.30), smoothstep(-0.45, 0.60, lit)).mul(hand).toVar();
-  // near things on their shaded side are worth a line three points wide
-  const st = (w3: N, s: N) => { const e = m.add(s.mul(t).mul(3)); return smoothstep(thr, thr.mul(3), w3.sub(max(e, m)).div(max(w3, m))); }, wide = max(max(st(r3, sx), st(l3, sx.negate())), max(st(u3, sy), st(d3, sy.negate()))).mul(smoothstep(0.10, 0.34, big)).mul(smoothstep(0.62, 1.05, pr)).mul(drawable(k0).greaterThan(0.6).toFloat());
-  // the outer contour of a figure
-  const pen = (k: N, w: N) => smoothstep(KIND.solid + 8, KIND.solid + 34, k).mul(smoothstep(m.mul(1.05), m.mul(1.17), w)), fr = pen(kr, r), fl = pen(kl, l), fu = pen(ku, u), fd = pen(kd, d), clearOf = max(max(fr, fl), max(fu, fd)), shaded = smoothstep(0.30, -0.42, dot(away(vec2(fr.sub(fl), fu.sub(fd))), G.pen));
-  const outerLine = clearOf.mul(smoothstep(KIND.solid + 14, KIND.solid + 4, k0)).mul(shaded).mul(hand.mul(0.9).add(0.15)).mul(smoothstep(0.10, 0.26, big)).toVar();
-  const all = slim.mul(max(drawable(who), wide)).mul(free).mul(thin).mul(air(P).mul(0.75).oneMinus());
-  const inside = step(reach, at0.x).mul(step(reach, at0.y)).mul(step(at0.x, full.x.sub(reach))).mul(step(at0.y, full.y.sub(reach)));
-  const k = all.mul(outer).mul(max(G.sil, G.silW).oneMinus()).mul(min(G.outline, 1)); const shape = max(gap.mul(side).mul(twig.mul(0.8).oneMinus()).mul(pr), wide.mul(0.8)).mul(inside), k2 = outerLine.mul(inside).mul(thin).mul(air(P).mul(0.6).oneMinus()).mul(max(G.sil, G.silW).oneMinus()).mul(min(G.outline, 1)); return vec4(saturate(max(shape, outerLine.mul(inside))), saturate(bend.mul(0.5).mul(gap.oneMinus()).mul(inside).mul(hand.mul(0.5).add(0.6))), saturate(max(k, k2).mul(0.8)), saturate(inner)); void sqrt;
+  const m = W(0, 0).toVar(), r = W(1, 0).toVar(), l = W(-1, 0).toVar(), u = W(0, -1).toVar(), d = W(0, 1).toVar(), r3 = W(3, 0).toVar(), l3 = W(-3, 0).toVar(), u3 = W(0, -3).toVar(), d3 = W(0, 3).toVar();
+  const th = length(c.up), t = th.mul(2).div(full.y).mul(reach), n0 = q.mul(2).sub(1), X = n0.x.mul(length(c.right)), Y = n0.y.negate().mul(th), top = max(m, max(max(r, l), max(u, d))).toVar(), big = top.div(th.mul(2)).toVar(); // how large a metre is here, in heights of the picture
+  const C0 = see(vec2(0)).toVar(), k0 = C0.a, cr = texture(tS, Q(1, 0)).toVar(), cl = texture(tS, Q(-1, 0)).toVar(), cu = texture(tS, Q(0, -1)).toVar(), cd = texture(tS, Q(0, 1)).toVar(), kr = cr.a, kl = cl.a, ku = cu.a, kd = cd.a;
+  const free = smoothstep(KIND.solid + 9, KIND.solid + 3, max(k0, max(max(kr, kl), max(ku, kd)))).toVar(); // a figure's own line runs here already
+  const P = c.pos.add(c.fwd.add(c.right.mul(n0.x)).add(c.up.mul(n0.y.negate())).div(max(m, 1e-4))), sil = max(G.sil, G.silW).oneMinus().mul(min(G.outline, 1)).toVar(), haze = air(P).toVar();
+  const away = (g: N) => g.div(max(length(g), 1e-6)).negate(), inside = step(reach, at0.x).mul(step(reach, at0.y)).mul(step(at0.x, full.x.sub(reach))).mul(step(at0.y, full.y.sub(reach)));
+  const to = vec3(1).toVar(), hold = float(0).toVar(), cool = (x: N): N => smoothstep(4.5, 1.6, max(x.r, max(x.g, x.b))), INK = vec3(0.36, 0.33, 0.40); // fire and glare burn a line away
+  // ── contours ──
+  const gx = abs(r.add(l).sub(m.mul(2))).div(max(m, max(r, l))), gy = abs(u.add(d).sub(m.mul(2))).div(max(m, max(u, d))), own = min(abs(r.sub(m)), abs(m.sub(l))).max(min(abs(u.sub(m)), abs(m.sub(d)))).div(m), thr = own.mul(0.8).add(0.012), gap = max(gx, gy).toVar();
+  If(gap.greaterThan(thr).and(free.greaterThan(0.01)), () => {
+    // a thing no wider than the line itself keeps its colour, and a twig or a railing far off is hardly outlined: it is a line already
+    const lone = min(m.sub(r), m.sub(l)).max(min(m.sub(u), m.sub(d))).div(m), slit = min(r.sub(m), l.sub(m)).max(min(u.sub(m), d.sub(m))).div(top), slim = smoothstep(0.02, 0.06, lone).oneMinus().mul(smoothstep(0.004, 0.02, slit).oneMinus());
+    const past = (n1: N, n3: N) => step(m.mul(1.02), n1).mul(step(n3, mix(m, n1, 0.5))), twig = max(max(past(r, r3), past(l, l3)), max(past(u, u3), past(d, d3)));
+    // the way into the nearer thing, and what is seen there, here, and on the other side
+    const back = m.lessThan(top.mul(0.995)), inw = vec2(0).toVar(), best = select(back, float(-1e9), float(1e9)).toVar(); for (const [w, x, y] of [[r, 1, 0], [l, -1, 0], [u, 0, -1], [d, 0, 1]] as [N, number, number][]) { const better = select(back, w.greaterThan(best), w.lessThan(best)); inw.assign(select(better, select(back, vec2(x, y), vec2(-x, -y)), inw)); best.assign(select(better, w, best)); }
+    const Cn = see(inw.mul(reach)).toVar(), In = see(inw.mul(reach.add(1))).toVar(), Out = see(inw.mul(reach.negate())).toVar(), V = (x: N): N => vec4(x.rgb.min(6), x.a.mul(0.6)), axis = V(In).sub(V(Out)).toVar(), L2 = dot(axis, axis), sure = smoothstep(0.0008, 0.004, L2.div(dot(V(In), V(In)).add(dot(V(Out), V(Out))).add(0.02)));
+    const share = (x: N, flat: N): N => mix(flat, saturate(dot(V(x).sub(V(Out)), axis).div(max(L2, 1e-6))), sure), cov = share(C0, select(back, float(0), float(1))), next = select(back, share(Cn, float(1)), float(1)); // how much of this point, and of the one before it, the nearer thing covers
+    // which way the edge faces on the picture, taken over a few points so that a slanting edge is one edge and not a staircase
+    const lit = dot(away(vec2(r3.sub(l3).add(r.sub(l)), u3.sub(d3).add(u.sub(d)))), G.pen), shade = smoothstep(0.55, -0.30, lit).toVar();
+    const k = smoothstep(thr, thr.mul(2.2), gap).mul(twig.mul(0.8).oneMinus()).mul(slim).mul(drawable(In.a)).mul(free).mul(haze.mul(0.85).oneMinus()).mul(mix(float(0.42), float(1), smoothstep(0.004, 0.034, big))).mul(smoothstep(0.018, 0.085, gap)).mul(sil).mul(thin).mul(inside).mul(cool(Out.rgb)).toVar();
+    const line = In.rgb.min(4).mul(INK).toVar(), w = float(1).sub(pow(max(min(cov.oneMinus(), next), 0).oneMinus(), 1.6)).mul(mix(float(0.46), float(1), shade)).mul(k), /* the eye takes half of it for much less than half */ body = cov.mul(back.oneMinus()).mul(smoothstep(0.12, 0.26, big)).mul(smoothstep(0.75, 1, shade)).mul(0.5).mul(k); // near ones have a little of their line inside the edge
+    // a worn edge thinner than a point sparkles in dots: under a line it gets the plain colour of the thing
+    const col = mix(C0.rgb, mix(Out.rgb, In.rgb, cov), k).add(line.sub(Out.rgb).mul(w)).add(line.sub(In.rgb).mul(body)); to.assign(max(col, min(line, C0.rgb)).div(max(C0.rgb, 1e-4)).clamp(0, 2)); hold.assign(max(w, body));
+  });
+  // ── single points much lighter or darker than all their neighbours: edges too fine for the picture. They are laid level ──
+  const same = step(KIND.solid - 1.2, min(k0, min(min(kr, kl), min(ku, kd)))).mul(step(max(k0, max(max(kr, kl), max(ku, kd))), KIND.solid + 0.5)), hi4 = max(max(cr, cl), max(cu, cd)).rgb, lo4 = min(min(cr, cl), min(cu, cd)).rgb; to.assign(mix(to, C0.rgb.clamp(lo4.mul(0.92), hi4.mul(1.06).add(0.004)).div(max(C0.rgb, 1e-4)), same.mul(step(hold, 0.02))));
+  // ── corners ──
+  const room = smoothstep(0.012, 0.05, big).mul(drawable(k0).greaterThan(0.6).toFloat()).mul(free).mul(haze.mul(0.9).oneMinus()).mul(sil).mul(thin).mul(inside).toVar();
+  If(room.greaterThan(0.01).and(hold.lessThan(0.5)), () => {
+    const r6 = W(6, 0), l6 = W(-6, 0), u6 = W(0, -6), d6 = W(0, 6), calm = (a: N, b: N) => select(abs(a).lessThan(abs(b)), a, b), face = (a: N, b: N) => normalize(vec3(a, b, m.sub(X.mul(a)).sub(Y.mul(b))));
+    /** -1..1 .. where the two faces cut, how far they are bent (0..2), and whether both are flat and whole. b: how the surface runs the other way */
+    const corner = (a1: N, a3: N, a6: N, b1: N, b3: N, b6: N, other: N, up: boolean) => {
+      const sa = a1.sub(a6).div(5).toVar(), sb = b6.sub(b1).div(5).toVar(), D = sa.sub(sb).toVar(), at = b1.sub(a1).sub(sa).sub(sb).div(select(abs(D).lessThan(1e-7), float(1e-7), D)), flat = max(abs(a3.sub(a1.sub(sa.mul(2)))), abs(b3.sub(b1.add(sb.mul(2))))).div(top), sure = smoothstep(0.0042, 0.0016, flat);
+      const nA = up ? face(other.div(t), sa.negate().div(t)) : face(sa.div(t), other.div(t)), nB = up ? face(other.div(t), sb.negate().div(t)) : face(sb.div(t), other.div(t)), bend = length(nA.sub(nB)), line = smoothstep(1.15, 0.35, abs(at)).mul(sure).mul(smoothstep(0.46, 0.95, bend)); return { line, out: step(0, D), n: normalize(nA.add(nB)) };
+    };
+    const cx = corner(l, l3, l6, r, r3, r6, calm(u.sub(m), m.sub(d)), false), cy = corner(u, u3, u6, d, d3, d6, calm(r.sub(m), m.sub(l)), true), R = normalize(c.right), U = normalize(c.up), sunny = (n: N) => dot(R.mul(n.x).add(U.mul(n.y)).sub(c.fwd.mul(n.z)), G.sunDir).mul(0.5).add(0.5);
+    const crevice = max(cx.line.mul(cx.out.oneMinus()), cy.line.mul(cy.out.oneMinus())).mul(room).mul(0.58), edge = max(cx.line.mul(cx.out).mul(sunny(cx.n)), cy.line.mul(cy.out).mul(sunny(cy.n))).mul(room).mul(cool(C0.rgb));
+    to.mulAssign(edge.mul(0.5).add(1)); to.mulAssign(mix(vec3(1), INK, crevice)); hold.assign(max(hold, crevice.mul(0.6)));
+  });
+  // ── the outer contour of a figure ──
+  const pen = (kk: N, w: N) => smoothstep(KIND.solid + 8, KIND.solid + 34, kk).mul(smoothstep(m.mul(1.05), m.mul(1.17), w)), fr = pen(kr, r), fl = pen(kl, l), fu = pen(ku, u), fd = pen(kd, d), hn = noise(vec2(P.x.add(P.z.mul(0.7)).mul(0.33), P.y.add(P.z.mul(0.4)).mul(0.33))), hand = hn.r.mul(0.75).add(hn.b.mul(0.55)).add(0.35), shaded = smoothstep(0.30, -0.42, dot(away(vec2(fr.sub(fl), fu.sub(fd))), G.pen));
+  const outer = smoothstep(0.10, 0.34, max(max(fr, fl), max(fu, fd)).mul(smoothstep(KIND.solid + 14, KIND.solid + 4, k0)).mul(shaded).mul(hand.mul(0.9).add(0.15)).mul(smoothstep(0.10, 0.26, big))).mul(sil).mul(thin).mul(haze.mul(0.6).oneMinus()).mul(cool(C0.rgb)).mul(inside);
+  to.assign(to.mul(mix(vec3(1), INK.mul(0.55), outer))); hold.assign(max(hold, outer));
+  return vec4(sqrt(to.mul(0.5)), saturate(hold));
 })();
 
-/** the line at a point, smoothed over its neighbours and then drawn firm */
-export const inkAt = (t: THREE.Texture, q: N): N => { const p = vec2(0.62).div(vec2(texture(t).size(0))), T = (x: number, y: number): N => texture(t, q.add(vec2(x, y).mul(p))); return firm(T(-1, -1).add(T(1, -1)).add(T(-1, 1)).add(T(1, 1)).mul(0.25)); };
-/** outlines are drawn firm; the lines where a surface turns stay as faint as the corner is blunt */
-export const firm = (x: N, k = 1): N => max(smoothstep(0.10, 0.34, x.x.mul(k)), saturate(x.y.mul(k).sub(0.10).mul(4.2)).mul(0.85).mul(x.w)).mul(saturate(x.z.mul(1.25)));
-
-/** what a line leaves of the colour under it: a dark, slightly cool shade of the same colour. Fire and glare burn it away */
-export const drawn = (c: N, ink: N): N => c.mul(mix(vec3(1), vec3(0.17, 0.165, 0.21), ink.mul(smoothstep(4.5, 1.6, max(c.r, max(c.g, c.b))))));
+/** what is drawn at a point: rgb = a factor for the colour under it, a = how much of it is a line */
+export const inkAt = (t: THREE.Texture, q: N): N => { const s = texture(t, q); return vec4(s.rgb.mul(s.rgb).mul(2), s.a); };

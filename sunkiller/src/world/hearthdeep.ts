@@ -9,7 +9,7 @@ import { G, PointLight } from '../render/globals';
 import type { Fx } from '../vfx/fx';
 import { loadGlb } from '../core/assets';
 import { triNoise } from '../render/noise';
-import { Batch, Place, drift, loadKit, sway, type Put } from './kit';
+import { Batch, PIECES, Place, drift, loadKit, sway, type Put } from './kit';
 import { fbm2, noise2, ridges, sstep } from './terrain';
 import { Flames, SunLamp } from './lamp';
 import { DARK, Glows, Wires, burning, paperSuns } from './glows';
@@ -45,7 +45,7 @@ const DUEL: Mood = { ...CITY, keyI: 0.85, amb: 1.05, fog: [0.0052, 28, 0.004, 0]
 
 const STONE: [string, string, string] = ['#2b2a24', '#6c6553', '#9d9276'], EDGE: [string, string, string] = ['#24241f', '#5a5546', '#877d65'], WOOD: [string, string, string] = ['#1d130c', '#4c3420', '#7a5a38'];
 
-export async function hearthdeep(stage: Stage, fx: Fx) { const [, far] = await Promise.all([loadKit('stone_a', 'stone_b', 'stone_c', 'houses', 'props'), loadGlb('world/city.glb')]); const W = new Hearthdeep(stage, fx, far.scene); W.make(); await W.folk(); return W; }
+export async function hearthdeep(stage: Stage, fx: Fx) { const [, far] = await Promise.all([loadKit('stone_a', 'stone_b', 'stone_c', 'houses', 'props', 'rocks'), loadGlb('world/city.glb')]); const W = new Hearthdeep(stage, fx, far.scene); W.make(); await W.folk(); return W; }
 export class Hearthdeep extends Place {
   flames = new Flames(120); glows = new Glows(1500); hung = new Glows(420, { swing: 0.10 }); wires = new Wires(1100); declare lamps: SunLamp[]; fire!: Flames; motes!: { mesh: THREE.Mesh; amount: any }; private light!: PointLight; private level = 1; private want = 1; private tongues: { i: number; k: number }[] = [];
   constructor(stage: Stage, private fx: Fx, private far: THREE.Object3D) {
@@ -65,9 +65,9 @@ export class Hearthdeep extends Place {
   /** put the city's lights out from the top down: everything above this height is dark */ night(y: number) { DARK.value = y; G.poolTop.value = y; }
 
   make() {
-    this.fx.earth('#6c6553', '#2b2a24'); const g = this.group, R = new Rng(5), b = new Batch({ seed: 9, contact: 0, cell: 40, vary: 0.06, skin: { detail: 0.34, carve: 0.7, top: { col: '#a79a7c', k: 0.22, from: 0.6 } } }), h = new Batch({ seed: 4, contact: 0, cell: 40, vary: 0.08, skin: { detail: 0.3, paint: { RoundTiles: ['#5a9a76', 0.85], Plaster: ['#c7ae78', 0.65], WoodTrim: ['#6f4d30', 0.6] } } });
+    this.fx.earth('#6c6553', '#2b2a24'); const g = this.group, R = new Rng(5), b = new Batch({ seed: 9, contact: 0, cell: 40, vary: 0.06, skin: { detail: 0.22, stone: ['cut', 0.9, 1, 0.6], top: { col: '#a79a7c', k: 0.22, from: 0.6 } } }), h = new Batch({ seed: 4, contact: 0, cell: 40, vary: 0.08, skin: { detail: 0.3, paint: { RoundTiles: ['#5a9a76', 0.85], Plaster: ['#c7ae78', 0.65], WoodTrim: ['#6f4d30', 0.6] } } });
     this.rings(); this.shell(); this.farHouses(R); this.lights(R); this.middle(b, R); this.stairs(b, h, R); this.market(b, h, R); this.roofs(b, R);
-    b.build(g); h.build(g); this.solids.push(...b.solids, ...h.solids); for (const m of [this.flames, this.glows, this.hung, this.wires]) g.add(m.mesh);
+    b.build(g); h.build(g); this.solids.push(...b.solids, ...h.solids); this.fx.stones.shape(PIECES.get('shard2')!.solid!); for (const m of [this.flames, this.glows, this.hung, this.wires]) g.add(m.mesh);
     this.columns = [40, -40, 140, -140].map((d) => { const a = rad(d); /* the first of them is broken from where Hesper stands */ return new Column(this, this.fx, TURN.x + Math.sin(a) * 12.5, TURN.z + Math.cos(a) * 12.5, d === 40 ? Math.atan2(Math.sin(a) * 12.5, Math.cos(a) * 12.5 - 5) : a, 1.12); });
     this.motes = drift({ n: 260, box: [16, 9, 16], color: ['#ffb45a', '#ff8a2e'], add: true, size: [0.008, 0.022], rise: 0.35, wind: 0.6, flutter: 0.8, bright: 1.6, alpha: 0.8, shape: 0 }); g.add(this.motes.mesh);
     this.on.push((dt, t) => { this.level = damp(this.level, this.want, 1.6, dt); const f = this.level * (1 + Math.sin(t * 7.3) * 0.03 + Math.sin(t * 2.9) * 0.04 + Math.sin(t * 17.1) * 0.015); HK.value = f * 1.0; this.light.intensity = 9 * f; for (const q of this.tongues) this.fire.set(q.i, q.k * (0.10 + 0.90 * this.level)); });
