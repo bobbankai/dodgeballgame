@@ -298,6 +298,7 @@ def outward(V, F, C):
 def sweep(path, radii, nu=10, up=(0, 1, 0), squash=1.0, closed=False, twist=0.0, caps=True):
     """tube along a path; radii per point; squash flattens across `up`. uv: u round, v along"""
     P = np.asarray(path, float); n = len(P); T = unit(np.gradient(P, axis=0)) if not closed else unit(np.roll(P, -1, 0) - np.roll(P, 1, 0))
+    if not closed and np.allclose(P[0], P[-1], atol=1e-6): T[0] = T[-1] = unit(P[1] - P[-2])       # a ring laid as a path: both ends lie in the same plane, or a gap shows between them
     V, UV = [], []; up = np.array(up, float)
     L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); L /= L[-1]
     for i in range(n):

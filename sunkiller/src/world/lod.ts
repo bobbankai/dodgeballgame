@@ -13,6 +13,8 @@ const all = new Map<THREE.Mesh, Far>(), v = new THREE.Vector3();
 /** metres from the edge of a chunk at which the first and second lighter version take over, seen through an ordinary lens */ const FROM = [20, 52];
 export function addLod(mesh: THREE.Mesh, runs: [number, number][], at: THREE.Vector3, r: number) { mesh.geometry.setDrawRange(runs[0][0], runs[0][1]); if (runs.length > 1 && runs[2][1] < runs[0][1] * 0.95) all.set(mesh, { mesh, at: at.clone(), r, runs, k: 0 }); }
 export function dropLod(root: THREE.Object3D) { root.traverse((o) => { all.delete(o as THREE.Mesh); }); }
+/** everything in this version, whatever the distance. The answer puts it back */
+export function allLods(k: number) { for (const f of all.values()) f.mesh.geometry.setDrawRange(f.runs[k][0], f.runs[k][1]); return () => { for (const f of all.values()) f.mesh.geometry.setDrawRange(f.runs[f.k][0], f.runs[f.k][1]); }; }
 const views = new Set<(cam: THREE.PerspectiveCamera) => void>();
 /** called once a frame, before drawing, with the camera as it will be. Returns the way to stop it */ export const onView = (f: (cam: THREE.PerspectiveCamera) => void) => { views.add(f); return () => { views.delete(f); }; };
 /** once a frame, before drawing. `q` below 1 changes over sooner */

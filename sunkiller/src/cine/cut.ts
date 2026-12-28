@@ -112,7 +112,7 @@ export class Cut {
     if (fresh && !s.blend) { /* a new shot is already moving when we first see it */ const c = this.prev, b = Math.max(1 / 240, sd), lt0 = lt - b, u1 = ease(s.e ?? 'linear', clamp((lt + b) / Math.max(0.001, d))), dp = this.path(s.p, s, u1, v()).sub(this.path(s.p, s, u, v())), dl = this.path(s.l, s, u1, v()).sub(this.path(s.l, s, u, v())); let pan0 = pan, tilt0 = tilt; const slope = (x: number) => (1 - x) * (1 - x) * (1 - 2.2 * x); for (const w of [...(s.in ? [{ left: -s.in[0], up: -s.in[1], into: s.in[2] }] : []), ...this.whips.filter((w) => Math.abs(w.t - t) < 0.02)]) { const g = slope(lt0 / w.into) - slope(clamp(lt / w.into)); pan0 -= w.left * g; tilt0 -= w.up * g; } c.aspect = cam.aspect; c.fov = fov; c.near = cam.near; c.far = cam.far; c.far = cam.far; c.updateProjectionMatrix(); set(c, p.clone().sub(dp), l.clone().sub(dl), pan0, tilt0); c.updateMatrixWorld(true); st.post.cutTo(c); }
     look.aperture.value = s.ap ?? 0; if (s.ap) { const f = s.focus ?? 'look'; let z = 0; if (typeof f === 'number') z = f; else { V1.copy(f === 'look' ? l : f()); z = V1.sub(cam.position).dot(V2.set(0, 0, -1).applyQuaternion(cam.quaternion)); } look.focus.value = fresh ? z : damp(look.focus.value, z, 9, dt); look.focusRange.value = s.range ?? Math.max(0.12, z * 0.09); }
     V1.copy(l).sub(cam.position); { const q = V1.length(), m = Math.min(q, 7); V1.multiplyScalar(m / Math.max(q, 1e-3)).add(cam.position); G.peek.value.set(V1.x, V1.y, V1.z, s.peek === false ? 0 : 1); G.clearing.value = 0; }
-    st.focus.copy(s.sc ? this.pt(s.sc, s, V1) : l); void rad;
+    st.focus.copy(s.sc ? this.pt(s.sc, s, V1) : l); st.shadowAhead = 0; void rad;
   }
 }
 /** play with nothing else running: used by the capture tools */

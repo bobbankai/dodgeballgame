@@ -3,6 +3,9 @@
 // lights, contact shadows, height fog that takes its colour from the sky, and the gold that runs up Lior's arm.
 import * as THREE from 'three/webgpu';
 import { DEV, G, MAX_BLOBS, MAX_LIGHTS, poolTex, view } from './globals';
+import { nook } from './nook';
+import { dimmed } from './shade';
+import { open } from './daylight';
 import { told } from './motion';
 import { noise, triNoise } from './noise';
 import { KIND, lineAt, press } from './ink';
@@ -61,6 +64,7 @@ export interface CelOpts {
   position?: N; normal?: (n: N) => N; ao?: N; ramp?: [number, number]; detail?: number; fog?: boolean; foliage?: boolean; mask?: N;
   /** metres towards the camera (loose cloth over other cloth) */ bias?: number;
   /** cloth: numbers that are 0 along its edges and grow inwards. A line is drawn along them */ hem?: () => N[];
+  /** how much of the light from around the things beside it take, 0..1: thin blades hold on to theirs */ nook?: number;
   /** what lines are drawn round it (KIND in ink.ts); by itself: figures bring their own, the world gets them from the picture */ lines?: number | N;
 }
 
@@ -81,18 +85,18 @@ export const inkOf = (b: N): N => b.mul(b).mul(0.30).add(col('#04040a')).mul(G.u
 class CelModel extends THREE.LightingModel {
   constructor(private o: CelOpts, private out: { shadow?: N }, private hem: N | null = null) { super(); }
   direct({ lightColor, reflectedLight }: any) {
-    const o = this.o, g = o.glow, kind = o.kind ?? 'char', isChar = kind !== 'world' && kind !== 'ground', data = isChar && kind !== 'giant' ? attribute('color', 'vec4') : vec4(1, 0, 0, 1);
-    const base = diffuseColor.rgb, shadow = lightColor.r, P = positionWorld, V = normalize(cameraPosition.sub(P)); let Nw: N = normalWorld; if (o.normal) Nw = o.normal(Nw);
+    const o = this.o, g = o.glow, kind = o.kind ?? 'char', isChar = kind !== 'world' && kind !== 'ground', data = isChar && kind !== 'giant' ? attribute('color', 'vec4') : vec4(1, 0, 0, 1), /** what stands close by keeps off: x of the light from around, y of the sun's. A face is never touched by it */ near: N = kind === 'face' || kind === 'overlay' || o.transparent ? null : nook(positionWorld).toVar();
+    const base = diffuseColor.rgb, sun: N = float(lightColor.r).toVar(), shadow: N = near && !isChar ? min(sun, near.y).toVar() : sun, P = positionWorld, V = normalize(cameraPosition.sub(P)); let Nw: N = normalWorld; if (o.normal) Nw = o.normal(Nw);
     if (o.foliage) Nw = normalize(mix(Nw, vec3(0, 1, 0), 0.6));
     const ao = o.ao ?? (kind === 'giant' || (o.vc && !isChar) ? attribute('color', 'vec4').a : data.a), gloss = isChar && kind !== 'giant' ? data.g : float(o.gloss ?? 0), skin = isChar && kind !== 'hair' && kind !== 'giant' ? data.b : float(0);
     // key light: a crisp step for people, a broader brush for the world
     const [r0, r1] = o.ramp ?? (isChar ? [0.47, 0.545] : [0.44, 0.66]), nl = dot(Nw, G.sunDir), h = nl.mul(0.5).add(0.5).sub(ao.oneMinus().mul(0.28));
     const step1 = smoothstep(r0, r1, h).mul(shadow), soft = smoothstep(0.1, 1, h).mul(shadow), lit = step1.mul(0.8).add(soft.mul(0.28)); this.out.shadow = step1;
-    const sideways = dot(Nw, G.aroundDir), wrap = (x: N) => { const w = saturate(x.mul(0.58).add(0.42)); return w.mul(w); }; let amb: N = mix(G.down, G.up, Nw.y.mul(0.5).add(0.5)).add(G.aroundCol.mul(wrap(sideways)).add(G.backCol.mul(wrap(sideways.negate()))).mul(isChar ? 0.6 : 1)).mul(isChar ? ao.mul(0.75).add(0.25) : ao.mul(0.85).add(0.15)); if (isChar) amb = amb.add(G.up.mul(0.6).add(0.05).mul(G.charFill).mul(g ? g.fill : 1));
+    const sideways = dot(Nw, G.aroundDir), wrap = (x: N) => { const w = saturate(x.mul(0.58).add(0.42)); return w.mul(w); }; let amb: N = mix(G.down, G.up, Nw.y.mul(0.5).add(0.5)).add(G.aroundCol.mul(wrap(sideways)).add(G.backCol.mul(wrap(sideways.negate()))).mul(isChar ? 0.6 : 1)).mul(isChar ? ao.mul(0.75).add(0.25) : ao.mul(0.85).add(0.15)); /* where cliffs, walls or a roof take the sky away, only what they hand on of it is left */ const sky: N = kind === 'overlay' ? float(1) : open(P, Nw).toVar(); amb = amb.mul(mix(vec3(0.42, 0.35, 0.33), vec3(1), isChar ? sky.mul(0.6).add(0.4) : sky)); if (near) { const w = o.nook ?? (isChar ? 0.5 : 1), k = near.x.mul(w).add(1 - w), a = base.min(0.9); /* pale things hand light on to each other, in their own colour */ amb = amb.mul(max(vec3(k), k.mul(a.mul(2.0404).sub(0.3324)).add(a.mul(-4.7951).add(0.6417)).mul(k).add(a.mul(2.7552).add(0.6903)).mul(k))); } if (isChar) amb = amb.add(G.up.mul(0.6).add(0.05).mul(G.charFill).mul(g ? g.fill : 1));
     let light: N = G.key.mul(lit).add(amb);
     // skin and thin cloth glow warm where the light turns
     const band = smoothstep(r0 - 0.13, r0 + 0.02, h).mul(smoothstep(r1 + 0.13, r1 - 0.02, h)).mul(shadow.mul(0.8).add(0.2)); light = light.add(vec3(1, 0.30, 0.16).mul(band).mul(skin).mul(G.key).mul(0.42));
-    if (!isChar) light = light.add(G.term.mul(max(smoothstep(0.34, 0.47, h).mul(smoothstep(0.66, 0.50, h)).mul(shadow.mul(0.7).add(0.3)), shadow.mul(shadow.oneMinus()).mul(3.2).mul(smoothstep(0.40, 0.6, h))))); // where it turns into shade, and round every shadow
+    if (!isChar) light = light.add(G.term.mul(max(smoothstep(0.34, 0.47, h).mul(smoothstep(0.66, 0.50, h)).mul(shadow), shadow.mul(shadow.div(max(dimmed.oneMinus(), 0.01)).oneMinus().max(0)).mul(3.2).mul(smoothstep(0.40, 0.6, h))))); // where it turns into shade, and round every shadow
     // the part of the world where day has come back
     const dr = distance(P.xz, G.day.xz), inside = smoothstep(G.day.w, G.day.w.sub(1.6), dr), rimDay = exp(abs(dr.sub(G.day.w)).mul(-1.6)).mul(step(0.01, G.day.w)); light = light.add(G.dayCol.mul(inside.mul(smoothstep(0.35, 0.7, h)).mul(0.9).add(rimDay.mul(2.4))));
     // point lights
@@ -160,7 +164,7 @@ class CelModel extends THREE.LightingModel {
     const sf = float(1).sub(saturate(dot(Nw, V))), se = smoothstep(0.52, 0.78, sf).mul(smoothstep(0.0, 0.5, dot(Nw, G.rimDir))); const fig = isChar && kind !== 'giant'; if (fig) { const near = pl.r.add(pl.g).add(pl.b).mul(0.16), e2 = smoothstep(0.80, 0.92, sf).mul(0.10); const lit = near.mul(base.r.add(base.g).add(base.b).mul(0.5).add(0.25)); /* weak light falls off through ember red into black, not through olive */ c = mix(c, kind === 'overlay' ? vec3(0) : G.silCol.mul(vec3(smoothstep(0.42, 0.72, sf).mul(smoothstep(0.0, 0.45, dot(Nw, G.rimDir))).mul(2.3).add(e2)).add(mix(mix(vec3(1.0, 0.30, 0.12), vec3(1.0, 0.60, 0.30), smoothstep(0.04, 0.22, lit)), vec3(1), smoothstep(0.25, 0.8, lit)).mul(lit).mul(smoothstep(0.03, 0.40, near).mul(1.5)))), G.sil); } else c = mix(c, G.silBg, G.silW);
     const clear = (fig ? G.sil : G.silW).oneMinus().mul(g ? g.haze : 1); if (o.fog !== false) c = fogged(c, P, clear);
     if (this.hem) c = mix(c, fogged(mix(inkOf(base), vec3(0), G.sil), P, clear.mul(0.55), clear), this.hem);
-    if (DEV) { const show = (i: number, x: N) => { c = select(view.equal(i), x, c); }, d = (x: N) => pow(max(x, 0), vec3(1 / 2.2)); show(1, d(base)); show(2, Nw.mul(0.5).add(0.5)); show(3, d(G.key.mul(lit).mul(0.6))); show(4, d(amb)); show(5, vec3(shadow)); show(6, vec3(ao)); show(7, d(pl)); show(8, vec3(hazed(P, clear))); show(9, vec3(gloss)); show(10, d(o.emissive ? o.emissive({ P, N: Nw, V, base, shadow }) : vec3(0))); show(11, isChar ? vec3(1, 0.5, 0.2) : kind === 'ground' ? vec3(0.3, 0.7, 0.3) : vec3(0.3, 0.4, 0.9)); }
+    if (DEV) { const show = (i: number, x: N) => { c = select(view.equal(i), x, c); }, d = (x: N) => pow(max(x, 0), vec3(1 / 2.2)); show(1, d(base)); show(2, Nw.mul(0.5).add(0.5)); show(3, d(G.key.mul(lit).mul(0.6))); show(4, d(amb)); show(5, vec3(shadow)); show(6, vec3(ao)); show(7, d(pl)); show(8, vec3(hazed(P, clear))); show(9, vec3(gloss)); show(10, d(o.emissive ? o.emissive({ P, N: Nw, V, base, shadow }) : vec3(0))); if (near) show(12, vec3(near.x, near.x, near.y)); show(13, vec3(sky)); show(11, isChar ? vec3(1, 0.5, 0.2) : kind === 'ground' ? vec3(0.3, 0.7, 0.3) : vec3(0.3, 0.4, 0.9)); }
     (reflectedLight.directDiffuse as N).assign(c);
   }
   indirect() {}
@@ -173,7 +177,7 @@ export class CelMaterial extends THREE.NodeMaterial {
   static get type() { return 'CelMaterial'; }
   o: CelOpts; private hem: N | null = null;
   constructor(o: CelOpts) {
-    super(); this.o = o; this.lights = true; (this as any).fog = false; this.side = o.side ?? THREE.FrontSide; this.name = 'cel-' + (o.kind ?? 'char'); const kind = o.kind ?? 'char', g = o.glow;
+    super(); this.o = o; this.lights = true; (this as any).fog = false; this.side = o.side ?? THREE.FrontSide; this.name = 'cel-' + (o.kind ?? 'char'); const kind = o.kind ?? 'char', g = o.glow; if (kind === 'world') this.shadowSide = THREE.DoubleSide;
     let c: N = o.map ? texture(o.map, uv()) : vec4(1); if (o.color !== undefined) { const k = new THREE.Color(o.color); c = c.mul(vec4(k.r, k.g, k.b, 1)); } if (o.vc) c = c.mul(vec4(attribute('color', 'vec4').rgb, 1));
     let rgb: N = c.rgb; if (g) rgb = rgb.mul(g.tint);
     if (kind === 'hair') { const tip = attribute('color', 'vec4').b, n = noise(uv().mul(vec2(1.7, 0.35))).r; rgb = mix(rgb, (g ? g.tipCol : col('#e8b45c')).mul(rgb.r.mul(2.2).add(0.65)), smoothstep(0.74, 1.02, tip.add(n.sub(0.5).mul(0.34))).mul(g ? g.tips : 1)); }
@@ -197,7 +201,7 @@ export class OutlineMaterial extends THREE.NodeMaterial {
   static get type() { return 'OutlineMaterial'; }
   constructor(o: { map?: THREE.Texture; glow?: Glow; width?: number; data?: boolean; color?: string; maxWorld?: number; bias?: number; mask?: N; /** the other face of a sheet */ flip?: boolean }) {
     super(); this.side = o.flip ? THREE.FrontSide : THREE.BackSide; this.lights = false; (this as any).fog = false; this.name = 'ink';
-    const w = o.data === false ? float(1) : attribute('color', 'vec4').r, p = positionLocal, z = modelViewMatrix.mul(vec4(p, 1)).z.negate(), px = lineAt(z, cameraProjectionMatrix.element(1).element(1));
+    const w = o.data === false ? float(1) : attribute('color', 'vec4').r, p = positionLocal, z = modelViewMatrix.mul(vec4(p, 1)).z.negate(), p11 = cameraProjectionMatrix.element(1).element(1), /* seen from close by the pen is broad; a whole figure in the landscape gets a finer one */ px = lineAt(z, p11).mul(mix(float(1), float(0.62), smoothstep(1.5, 4.0, z.mul(2).div(p11))));
     const n = normalize(normalLocal).mul(o.flip ? -1 : 1), rest = attribute('position', 'vec3') as N, at = o.flip === undefined ? vec2(rest.x.add(rest.z.mul(0.8)).mul(1.35), rest.y.add(rest.z.mul(0.5)).mul(1.35)) : uv().mul(vec2(0.45, 1.1));
     this.positionNode = p.add(n.mul(min(px.mul(o.width ?? 1.5), o.maxWorld ?? 0.014).mul(press(normalize(modelWorldMatrix.mul(vec4(n, 0)).xyz), at)).mul(w).mul(G.outline))); if (o.bias) this.positionNode = toward(this.positionNode as N, o.bias);
     const b = o.map ? texture(o.map, uv()).rgb : col(o.color ?? '#0a0a10'), g = o.glow; let c: N = inkOf(b);

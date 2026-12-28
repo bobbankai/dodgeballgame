@@ -9,7 +9,7 @@ export const MAX_LIGHTS = 8, MAX_BLOBS = 6;
 export const POOL_W = 256, POOL_H = 384, poolTex = new THREE.DataTexture(new Uint16Array(POOL_W * POOL_H * 4), POOL_W, POOL_H, THREE.RGBAFormat, THREE.HalfFloatType); poolTex.minFilter = poolTex.magFilter = THREE.LinearFilter; poolTex.needsUpdate = true;
 
 /** development views (only when the address says `views`): what of the picture to show. They cost nothing otherwise, the shaders are built without them */
-export const VIEWS = ['final', 'base', 'normals', 'direct', 'indirect', 'shadow', 'occlusion', 'lamps', 'haze', 'gloss', 'emission', 'kinds'] as const; export type ViewName = (typeof VIEWS)[number]; export const DEV = typeof location !== 'undefined' && /[?&]views\b/.test(location.search); export const view = uniform(0, 'int') as N;
+export const VIEWS = ['final', 'base', 'normals', 'direct', 'indirect', 'shadow', 'occlusion', 'lamps', 'haze', 'gloss', 'emission', 'kinds', 'touch', 'sky'] as const; export type ViewName = (typeof VIEWS)[number]; export const DEV = typeof location !== 'undefined' && /[?&]views\b/.test(location.search); export const view = uniform(0, 'int') as N;
 /** the camera everybody can ask about (set by the stage) */ export const lens: { p: THREE.Vector3 | null } = { p: null };
 export const G = {
   time: uniform(0) as N,

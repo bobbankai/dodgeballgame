@@ -13,6 +13,7 @@ import * as THREE from 'three/webgpu';
 import { CelMaterial, fogged } from '../render/cel';
 import { triNoise, noise, shoved } from '../render/noise';
 import { peeking } from '../render/peek';
+import { changed, loose, still } from '../render/shade';
 import { G } from '../render/globals';
 import { horizon } from '../render/sky';
 import { KIND } from '../render/ink';
@@ -139,7 +140,7 @@ interface Cell { x: number; z: number; list: { g: Geo; m: THREE.Matrix4; tint: T
 
 export class Batch {
   solids: Solid[] = []; tris = 0; meshes: THREE.Mesh[] = []; private cells = new Map<string, Cell>(); private inst: { name: string; geo: Geo; leaf: boolean; ms: THREE.Matrix4[]; tints: (string | undefined)[]; cast: boolean; skin?: Skin }[] = []; rng: Rng;
-  constructor(public o: { /** height of the floor, for things put down without a y, and for the darkening where they touch it */ ground?: (x: number, z: number) => number; cell?: number; skin?: Skin; cast?: boolean; seed?: number; /** darken this many metres above the ground */ contact?: number; /** random brightness from thing to thing */ vary?: number } = {}) { this.rng = new Rng(o.seed ?? 7); }
+  constructor(public o: { /** height of the floor, for things put down without a y, and for the darkening where they touch it */ ground?: (x: number, z: number) => number; cell?: number; skin?: Skin; cast?: boolean; /** what is built belongs to something that moves: a gate, a swing */ moves?: boolean; seed?: number; /** darken this many metres above the ground */ contact?: number; /** random brightness from thing to thing */ vary?: number } = {}) { this.rng = new Rng(o.seed ?? 7); }
   has(name: string) { return PIECES.has(name); }
   private push(g: Geo, m: THREE.Matrix4, leaf: boolean, tint: THREE.Color | null, cloth: THREE.Color | null, win: THREE.Color | null) {
     const S = this.o.cell ?? 40, e = m.elements, cx = Math.floor(e[12] / S), cz = Math.floor(e[14] / S), key = `${leaf ? 'l' : 's'}${cx},${cz}`; let c = this.cells.get(key); if (!c) this.cells.set(key, (c = { x: cx, z: cz, list: [] })); c.list.push({ g, m, tint, cloth, win }); this.tris += g.idx.length / 3;
@@ -197,7 +198,7 @@ export class Batch {
         tu.set(g.tuv, a * 4); if (key[0] !== 'l' && !g.own) { const e = m.elements, flat = Math.hypot(e[8], e[10]) > 0.3 * Math.hypot(e[8], e[9], e[10]), yaw = flat ? Math.atan2(e[8], e[10]) : Math.atan2(-e[2], e[0]), own = Math.abs(Math.sin(e[12] * 12.9898 + e[14] * 78.233 + e[13] * 37.719) * 43758.5453) % 1; for (let k = 0; k < n; k++) if (g.tuv[k * 4 + 2] === 0) { tu[(a + k) * 4] = own; tu[(a + k) * 4 + 1] = yaw; } } for (let q = 0; q < (three ? 3 : 1); q++) { const I = q && g.lods ? g.lods[q - 1] : g.idx; i = at[q]; for (let k = 0; k < I.length; k += 3) { idx[i++] = I[k] + a; idx[i++] = I[k + (flip ? 2 : 1)] + a; idx[i++] = I[k + (flip ? 1 : 2)] + a; } at[q] = i; } a += n;
       }
       const G_ = new THREE.BufferGeometry(); G_.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G_.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); G_.setAttribute('tuv', new THREE.BufferAttribute(tu, 4)); G_.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); G_.setIndex(new THREE.BufferAttribute(idx, 1)); G_.computeBoundingSphere(); if (key[0] === 'l') G_.boundingSphere!.radius += 1;
-      const mesh = new THREE.Mesh(G_, kitMaterial(key[0] === 'l' ? 'leaf' : 'solid', this.o.skin)); mesh.name = 'kit ' + key; mesh.castShadow = this.o.cast ?? true; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; parent.add(mesh); this.meshes.push(mesh); if (three) addLod(mesh, [[0, lens[0]], [lens[0], lens[1]], [lens[0] + lens[1], lens[2]]], G_.boundingSphere!.center, G_.boundingSphere!.radius);
+      const mesh = new THREE.Mesh(G_, kitMaterial(key[0] === 'l' ? 'leaf' : 'solid', this.o.skin)); mesh.name = 'kit ' + key; mesh.castShadow = this.o.cast ?? true; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; if (!this.o.moves) still(mesh); else loose(mesh); parent.add(mesh); this.meshes.push(mesh); if (three) addLod(mesh, [[0, lens[0]], [lens[0], lens[1]], [lens[0] + lens[1], lens[2]]], G_.boundingSphere!.center, G_.boundingSphere!.radius);
     }
     for (const q of this.inst) {
       // by neighbourhood, so what is behind the camera is not drawn at all and what is far is drawn lightly
@@ -205,7 +206,7 @@ export class Batch {
       const small: number[] = []; for (const [k, l] of [...part]) if (l.length < 3 && part.size > 1) { part.delete(k); small.push(...l); } if (small.length) part.set('rest', small);
       for (const [k, list] of part) {
         const g = part.size > 1 ? new THREE.BufferGeometry() : base; if (g !== base) { for (const n of ['position', 'normal', 'tuv', 'color']) g.setAttribute(n, base.attributes[n]); g.setIndex(base.index); g.boundingSphere = base.boundingSphere!.clone(); } const mesh = new THREE.InstancedMesh(g, kitMaterial(q.leaf ? 'leaf' : 'solid', q.skin ?? this.o.skin, true), list.length); list.forEach((j, i) => { mesh.setMatrixAt(i, q.ms[j]); mesh.setColorAt(i, C3.set(q.tints[j] ?? '#ffffff').multiplyScalar(this.vary())); });
-        mesh.name = 'kit× ' + q.name + ' ' + k; mesh.castShadow = q.cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.computeBoundingSphere(); if (q.leaf) mesh.boundingSphere!.radius += 1; parent.add(mesh); this.meshes.push(mesh); if (L) addLod(mesh, [[0, n0], [n0, L[0].length], [n0 + L[0].length, L[1].length]], mesh.boundingSphere!.center, mesh.boundingSphere!.radius);
+        mesh.name = 'kit× ' + q.name + ' ' + k; mesh.castShadow = q.cast; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.computeBoundingSphere(); if (q.leaf) mesh.boundingSphere!.radius += 1; if (!this.o.moves) still(mesh); else loose(mesh); parent.add(mesh); this.meshes.push(mesh); if (L) addLod(mesh, [[0, n0], [n0, L[0].length], [n0 + L[0].length, L[1].length]], mesh.boundingSphere!.center, mesh.boundingSphere!.radius);
       }
     }
     this.cells.clear(); this.inst = []; return this;
@@ -264,5 +265,5 @@ export class Place implements World {
   /** the edge of the place: moves a point back inside */ limit?(p: { x: number; z: number }): void;
   update(dt: number) { this.time += dt; for (const l of this.lamps) l.update?.(dt); for (const f of this.on) f(dt, this.time); }
   clear(from: THREE.Vector3, to: THREE.Vector3) { return clearPath(this, from, to); }
-  dispose() { dropLod(this.group); for (const f of this.off) f(); this.group.removeFromParent(); this.group.traverse((o: any) => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); }
+  dispose() { changed(); dropLod(this.group); for (const f of this.off) f(); this.group.removeFromParent(); this.group.traverse((o: any) => { o.geometry?.dispose?.(); if (o.isInstancedMesh) o.dispose(); }); }
 }

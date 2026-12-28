@@ -5,9 +5,10 @@ import * as TSL from 'three/tsl';
 import { CelMaterial, fogged } from '../render/cel';
 import { G, MAX_LIGHTS } from '../render/globals';
 import { noise, triNoise } from '../render/noise';
+import { still } from '../render/shade';
 import { horizon } from '../render/sky';
-import { SEEN, slope, wrinkle } from '../render/water';
-import { Fn, abs, attribute, cameraPosition, dot, exp, float, fract, length, max, mix, normalize, positionWorld, pow, reflect, saturate, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4, type N } from '../render/tsl';
+import { SEEN, depthAt, gleam, layBed, mirrored, shore, slope, soaked, wrinkle, type Bed } from '../render/water';
+import { Fn, abs, attribute, cameraPosition, dot, exp, float, fract, length, max, mix, normalLocal, normalize, positionLocal, positionWorld, pow, reflect, saturate, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4, type N } from '../render/tsl';
 import { clamp, fbm2, lerp, noise2, sstep } from '../core/math';
 import type { Plaza } from './plaza';
 import { painted, stoneAt } from '../render/stone';
@@ -20,6 +21,7 @@ export interface TerrainOpts {
   /** extra paint in the shader (tracks, stains, light): gets {P, N, base} */ paint?: (c: { P: N; N: N; base: N }) => N; cast?: boolean;
   /** where it is steep the rock below shows through: its tint against the painted colour, how strongly, how large its layers are */ rock?: { tint?: string; k?: number; size?: number };
   /** a laid stone floor somewhere in it (only the squares it touches pay for it) */ floor?: Plaza;
+  /** there is water in this place: the ground beside it is dark with it */ damp?: boolean;
   /** what lies on it, painted: earth, leaves, pebbles ... (render/ground.ts; the place must have called loadGround with the same kinds) */ cover?: Cover;
 }
 export class Terrain {
@@ -36,15 +38,15 @@ export class Terrain {
   normal(x: number, z: number, out = new THREE.Vector3()) { const e = this.o.step * 0.75; return out.set(this.at(x - e, z) - this.at(x + e, z), 2 * e, this.at(x, z - e) - this.at(x, z + e)).normalize(); }
   build(parent: THREE.Object3D) {
     const o = this.o, C = o.chunk ?? 40, k = o.rock, t = new THREE.Color(k?.tint ?? '#fff'), lie = o.cover && covered(o.cover, positionWorld, varying(attribute('cover', 'vec4')) as N), paint = (a: { P: N; N: N; base: N }): N => {
-      let c = o.paint ? o.paint(a) : a.base; if (lie) c = lie.albedo(c); if (!k) return c;
+      let c = o.paint ? o.paint(a) : a.base; if (lie) c = lie.albedo(c); if (o.damp) c = c.mul(mix(vec3(1), vec3(0.40, 0.42, 0.48), soaked(a.P))); if (!k) return c;
       const soft = noise(a.P.xz.mul(0.043)).r.sub(0.5).mul(0.34).add(noise(a.P.xz.mul(0.31)).r.sub(0.5).mul(0.10)), bare = smoothstep(0.88, 0.70, a.N.y.add(soft)), s = stoneAt('cliff', a.P, a.N, k.size ?? 2.5), left = saturate(s.z.sub(0.42).mul(3)).mul(0.35); /* earth stays lying in the hollows of the rock */
       return mix(c, painted(c.mul(vec3(t.r, t.g, t.b)), s, k.k ?? 0.9, (k.k ?? 0.9) * 0.6), bare.mul(left.add(0.65)));
-    }, own = o.cover ? 0 : o.detail ?? 0.35, mat = new CelMaterial({ kind: 'ground', vc: true, detail: own, gloss: o.gloss ?? 0, albedo: k || o.paint || lie ? paint : undefined, normal: lie?.normal }), F = o.floor, laid = F && new CelMaterial({ kind: 'ground', vc: true, detail: own, gloss: o.gloss ?? 0, albedo: (a) => F.albedo({ base: paint(a) }), normal: lie ? (n) => F.normal(lie.normal(n)) : F.normal }), n = new THREE.Vector3(), c = new THREE.Color(); mat.name = 'terrain'; if (laid) laid.name = 'terrain floor';
+    }, own = o.cover ? 0 : o.detail ?? 0.35, mat = new CelMaterial({ kind: 'ground', vc: true, detail: own, gloss: o.gloss ?? 0, albedo: k || o.paint || lie ? paint : undefined, normal: lie?.normal }), F = o.floor, laid = F && new CelMaterial({ kind: 'ground', vc: true, detail: own, gloss: o.gloss ?? 0, albedo: (a) => F.albedo({ base: paint(a) }), normal: lie ? (n) => F.normal(lie.normal(n)) : F.normal }), n = new THREE.Vector3(), c = new THREE.Color(); mat.name = 'terrain'; for (const m of [mat, laid]) if (m) { m.shadowSide = THREE.FrontSide; /* an open skin: its underside never sees the sun. In the shadow maps it lies a hand deeper, so it shades the valley behind and never itself */ m.castShadowPositionNode = positionLocal.sub(normalLocal.mul(0.05)); } if (laid) laid.name = 'terrain floor';
     for (let cz = 0; cz < this.nz - 1; cz += C) for (let cx = 0; cx < this.nx - 1; cx += C) {
       const w = Math.min(C, this.nx - 1 - cx), d = Math.min(C, this.nz - 1 - cz), P = new Float32Array((w + 1) * (d + 1) * 3), Nn = new Float32Array(P.length), K = new Uint16Array((w + 1) * (d + 1) * 4), M = o.cover ? new Uint8Array((w + 1) * (d + 1) * 4) : null, ix: number[] = [];
       for (let j = 0; j <= d; j++) for (let i = 0; i <= w; i++) { const a = j * (w + 1) + i, gi = cx + i, gj = cz + j, x = o.x0 + gi * o.step, z = o.z0 + gj * o.step, y = this.h[gj * this.nx + gi], e = o.step; n.set(this.g(gi - 1, gj) - this.g(gi + 1, gj), 2 * e, this.g(gi, gj - 1) - this.g(gi, gj + 1)).normalize(); P.set([x, y, z], a * 3); Nn.set([n.x, n.y, n.z], a * 3); o.color(c, x, z, y, n.y); K.set([clamp(c.r) * 65535, clamp(c.g) * 65535, clamp(c.b) * 65535, clamp(o.ao ? o.ao(x, z, y) : 1) * 65535], a * 4); if (M) { const m = o.cover!.mix(x, z, y, n.y); for (let q = 0; q < 3; q++) M[a * 4 + q] = clamp(m[q]) * 255; } }
       for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) { if (o.skip?.(o.x0 + (cx + i + 0.5) * o.step, o.z0 + (cz + j + 0.5) * o.step)) continue; const a = j * (w + 1) + i, b = a + 1, e = a + w + 1, f = e + 1; ix.push(a, e, b, b, e, f); }
-      if (!ix.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setAttribute('color', new THREE.BufferAttribute(K, 4, true)); if (M) g.setAttribute('cover', new THREE.BufferAttribute(M, 4, true)); g.setIndex(ix); g.computeBoundingSphere(); const X0 = o.x0 + cx * o.step, Z0 = o.z0 + cz * o.step, on = F && Math.hypot(F.x - clamp(F.x, X0, X0 + w * o.step), F.z - clamp(F.z, Z0, Z0 + d * o.step)) < F.r, m = new THREE.Mesh(g, on ? laid! : mat); m.receiveShadow = true; m.castShadow = o.cast ?? false; m.matrixAutoUpdate = false; m.name = 'terrain'; parent.add(m); this.meshes.push(m);
+      if (!ix.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setAttribute('color', new THREE.BufferAttribute(K, 4, true)); if (M) g.setAttribute('cover', new THREE.BufferAttribute(M, 4, true)); g.setIndex(ix); g.computeBoundingSphere(); const X0 = o.x0 + cx * o.step, Z0 = o.z0 + cz * o.step, on = F && Math.hypot(F.x - clamp(F.x, X0, X0 + w * o.step), F.z - clamp(F.z, Z0, Z0 + d * o.step)) < F.r, m = new THREE.Mesh(g, on ? laid! : mat); m.receiveShadow = true; m.castShadow = o.cast ?? true; still(m); m.matrixAutoUpdate = false; m.name = 'terrain'; parent.add(m); this.meshes.push(m);
     } return this;
   }
   private g(i: number, j: number) { return this.h[clamp(j, 0, this.nz - 1) * this.nx + clamp(i, 0, this.nx - 1)]; }
@@ -71,21 +73,21 @@ export { fbm2, noise2, lerp, sstep, clamp };
 
 // ── still water ──
 const T: any = TSL;
-export interface WaterOpts { y: number; /** outline as a rectangle */ x0: number; z0: number; x1: number; z1: number; /** heights of the bed, so the shore can be thin and clear */ bed?: Field; deep?: string; shallow?: string; ripple?: number; /** how much of a mirror it is when seen from above, 0..1 */ base?: number; edge?: string; seg?: number }
+export interface WaterOpts { y: number; /** outline as a rectangle */ x0: number; z0: number; x1: number; z1: number; /** the ground under it: clear and thin over its edge, dark where it is deep */ bed?: Bed; deep?: string; shallow?: string; ripple?: number; /** how much of a mirror it is when seen from above, 0..1 */ base?: number; edge?: string; seg?: number }
 /** black shallow water. It carries the sky's colours by itself; what stands on its shores is mirrored by the picture (post.ts) */
 export function water(o: WaterOpts) {
   const m = new THREE.NodeMaterial(); m.name = 'water'; m.lights = false; (m as any).fog = false; m.transparent = true; m.depthWrite = true; m.blending = THREE.CustomBlending; m.blendSrc = m.blendSrcAlpha = THREE.OneFactor; m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; const amp = uniform(o.ripple ?? 1) as N, C = (h: string) => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
-  m.fragmentNode = Fn(() => {
-    const P = positionWorld, V = normalize(cameraPosition.sub(P)), t = G.time, d = length(cameraPosition.sub(P)), sl = slope(P.xz, t, amp), n = normalize(vec3(sl.x, 1, sl.y)), R = reflect(V.negate(), n), nv = saturate(dot(n, V)), F = mix(float(o.base ?? 0.22), 1, pow(float(1).sub(nv), 4));
-    const depth = o.bed ? float(o.y).sub(o.bed.read(P.xz).r) : float(1), cover = smoothstep(0.0, 0.34, depth), ref = horizon(vec3(R.x, max(R.y, 0.02), R.z)); let c: N = mix(C(o.shallow ?? '#0c1518'), C(o.deep ?? '#030608'), smoothstep(0.1, 0.9, depth)).mul(G.up.mul(1.6).add(0.15)); c = mix(c, ref, F);
+  layBed(o.bed); m.fragmentNode = Fn(() => {
+    const P = positionWorld, V = normalize(cameraPosition.sub(P)), t = G.time, d = length(cameraPosition.sub(P)), sl = slope(P.xz, t, amp, d).toVar(), n = normalize(vec3(sl.x, 1, sl.y)), R0 = reflect(V.negate(), n), R = normalize(vec3(R0.x, max(R0.y, 0.02), R0.z)), nv = saturate(dot(n, V)), depth = depthAt(P.xz).toVar(), F = gleam(nv, depth).toVar();
+    const edge = shore(depth), /* the light that comes back from the bed goes through it twice, the flatter one looks the longer */ clear = exp(depth.max(0).div(nv.max(0.22)).mul(-2.6)), body = float(1).sub(clear.mul(F.oneMinus())).toVar(); let c: N = mix(C(o.shallow ?? '#12262a'), C(o.deep ?? '#04090c'), smoothstep(0.05, 0.6, depth)).mul(G.up.mul(1.5).add(G.key.mul(0.16)).add(0.05)).mul(clear.oneMinus()).mul(F.oneMinus()); c = c.add(mirrored(R).mul(F));
     // lamps and blades lie on it as a column of short strokes, hard-edged like a pen's
     const wr = wrinkle(P.xz, t, amp, d), ns = normalize(vec3(sl.x.add(wr.x), 1, sl.y.add(wr.y))); let s: N = vec3(0); for (let i = 0; i < MAX_LIGHTS; i++) { const L4 = G.lp.element(i), l = L4.xyz.sub(P), q = length(l), k = saturate(float(1).sub(q.div(L4.w.mul(1.6)))), h = normalize(l.div(max(q, 0.01)).add(V)), g = saturate(dot(ns, h)), sp = pow(g, 900); s = s.add(G.lc.element(i).rgb.mul(k.mul(k)).mul(smoothstep(0.22, 0.40, sp).mul(1.1).add(pow(g, 60).mul(0.05)).add(0.012))); } c = c.add(s);
     // the shore drawn in a few quiet lines that wander outwards
-    const wave = depth.mul(8.5).sub(t.mul(0.10)).add(noise(P.xz.mul(0.09)).r.sub(0.5).mul(1.6)), crest = abs(fract(wave).sub(0.5)), shore = smoothstep(0.075, 0.03, crest).mul(smoothstep(0.03, 0.07, depth)).mul(smoothstep(0.42, 0.10, depth)).mul(noise(P.xz.mul(0.31).add(t.mul(0.008))).g.mul(1.5).sub(0.35).max(0)); c = c.add(C(o.edge ?? '#5f7f86').mul(shore).mul(0.42).mul(G.up.mul(1.4).add(G.key.mul(0.35))));
+    const wave = depth.mul(8.5).sub(t.mul(0.10)).add(noise(P.xz.mul(0.09)).r.sub(0.5).mul(1.6)), crest = abs(fract(wave).sub(0.5)), line0 = smoothstep(0.075, 0.03, crest).mul(smoothstep(0.03, 0.07, depth)).mul(smoothstep(0.42, 0.10, depth)).mul(noise(P.xz.mul(0.31).add(t.mul(0.008))).g.mul(1.5).sub(0.35).max(0)); c = c.add(C(o.edge ?? '#5f7f86').mul(line0).mul(0.42).mul(G.up.mul(1.4).add(G.key.mul(0.35))));
     const line = smoothstep(0.05, 0.0, abs(depth.sub(0.045).add(sin3(P, t)))).mul(0.35); c = c.add(C(o.edge ?? '#5f7f86').mul(line).mul(G.up.mul(1.4).add(G.key.mul(0.35))));
-    c = mix(c, G.silBg, G.silW); return vec4(fogged(c, P, G.silW.oneMinus()).mul(cover.mul(0.35).add(0.65).mul(smoothstep(0, 0.05, depth))), cover.mul(0.35).add(0.65).mul(smoothstep(0, 0.05, depth)));
+    c = mix(c.div(body), G.silBg, G.silW); const k = max(body, G.silW).mul(edge); return vec4(fogged(c, P, G.silW.oneMinus()).mul(k), k);
   })();
-  const g = new THREE.PlaneGeometry(o.x1 - o.x0, o.z1 - o.z0, o.seg ?? 1, o.seg ?? 1).rotateX(-Math.PI / 2), mesh = new THREE.Mesh(g, m); mesh.position.set((o.x0 + o.x1) / 2, o.y, (o.z0 + o.z1) / 2); mesh.renderOrder = 2; mesh.name = 'water'; mesh.onBeforeRender = () => { G.sea.value.set(o.y, o.base ?? 0.22, amp.value); SEEN.water = true; }; void step; void triNoise;
+  const g = new THREE.PlaneGeometry(o.x1 - o.x0, o.z1 - o.z0, o.seg ?? 1, o.seg ?? 1).rotateX(-Math.PI / 2), mesh = new THREE.Mesh(g, m); mesh.position.set((o.x0 + o.x1) / 2, o.y, (o.z0 + o.z1) / 2); mesh.renderOrder = 2; mesh.name = 'water'; mesh.onBeforeRender = () => { G.sea.value.set(o.y, o.base ?? 0.22, amp.value); SEEN.water = true; }; G.sea.value.set(o.y, o.base ?? 0.22, amp.value); void step; void triNoise;
   return { mesh, /** roughness of the surface: 0 glass, 1 a breeze */ ripple: amp };
 }
 const sin3 = (P: N, t: N) => noise(P.xz.mul(0.11).add(t.mul(0.012))).r.sub(0.5).mul(0.05);

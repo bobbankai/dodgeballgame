@@ -50,6 +50,8 @@ const burnAt = (d: N) => { const n = noise(d.xz.mul(0.7).add(d.y.mul(0.3))).r.mu
 /** fog colour for a view direction */
 export const horizon = (d: N) => { const f = normalize(vec3(d.x, max(d.y, 0.015).mul(0.6), d.z)); return mix(base(f, A), base(f, B), smoothstep(0.25, 0.8, burn)); };
 
+/** the sky without its drawing, the clouds as an even veil: what still water mirrors where the picture itself knows nothing */
+export const veiled = (d: N): N => { const f = normalize(vec3(d.x, max(d.y, 0.015), d.z)), one = (u: U) => mix(base(f, u), mix(u.shade, u.lit, 0.42).add(u.glow.mul(pow(saturate(dot(f, u.dir)), 7)).mul(u.a.x).mul(0.6)), smoothstep(0, 0.16, f.y).mul(u.b.w.mul(1.25).min(1)).mul(0.85)); return mix(one(A), one(B), smoothstep(0.25, 0.8, burn)); };
 const full = (d: N, u: U) => {
   const t = G.time.mul(u.c.x); let c: N = base(d, u); const m = dot(d, u.dir), ang = float(1).sub(m).mul(2).max(0).sqrt(), r = ang.div(u.a.w);
   // sun disc, corona, or the ring of the dead one

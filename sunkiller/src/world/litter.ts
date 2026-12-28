@@ -10,7 +10,8 @@ import { KIND } from '../render/ink';
 import { Rng, TAU, clamp } from '../core/math';
 import { onView } from './lod';
 import { sway, type Place } from './kit';
-import { abs, attribute, cameraPosition, cameraProjectionMatrix, cos, dot, float, frontFacing, length, max, min, mix, normalize, positionGeometry, select, sin, smoothstep, uniform, varying, vec2, vec3, type N } from '../render/tsl';
+import { abs, attribute, cameraPosition, cameraProjectionMatrix, cos, dot, float, frontFacing, length, max, min, mix, normalize, positionGeometry, select, sin, smoothstep, uniform, varying, vec2, vec3, type N, positionWorld } from '../render/tsl';
+import { soaked } from '../render/water';
 
 type P3 = [number, number, number]; const add = (a: P3, b: P3, k = 1): P3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], unit = (a: P3): P3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const RGB = (h: string) => { const c = new THREE.Color(h); return [c.r, c.g, c.b] as P3; }, blend = (a: P3, b: P3, t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -96,6 +97,6 @@ function strewn(k: Strew, range: number, zoom: N) {
   const thin = S.xyz.mul(s), w = length(thin), px = length(A.xyz.sub(cameraPosition)).mul(G.pixel).div(cameraProjectionMatrix.element(1).element(1)), wide = select(w.greaterThan(1e-5), max(min(px.mul(0.75).div(max(w, 1e-5)), 5), 1), float(1)).mul(smoothstep(0, 0.02, s)); let p: N = turn(positionGeometry.mul(s).add(thin.mul(wide))); p = p.add(vec3(0, dot(p.xz, B.zw), 0));
   if (k.soft) { const t = S.w, W = A.xyz.add(p); let push: N = vec2(0), down: N = float(0); for (let i = 0; i < 4; i++) { const b = G.blobs.element(i), d = W.xz.sub(b.xz), r = max(length(d), 0.02), R = b.w.mul(1.5).add(0.14), f = smoothstep(R, R.mul(0.15), r).mul(smoothstep(0.55, 0.15, abs(b.y.sub(A.y)))); push = push.add(d.div(r).mul(f).mul(R).mul(0.7)); down = max(down, f); } p = p.add(sway(W, t.mul(t).mul(k.soft)).mul(smoothstep(0, 0.02, s))).add(vec3(push.x, p.y.mul(down).mul(-0.5), push.y).mul(t.mul(1.6).min(1))); }
   const up = varying(normalize(vec3(B.z.negate(), 1, B.w.negate()))) as N, face = varying(turn(attribute('normal', 'vec3') as N)) as N, melt = varying(smoothstep(range * 0.35, range, away).mul(0.55)) as N, high = varying(S.w) as N;
-  const m = new CelMaterial({ kind: 'world', side: THREE.DoubleSide, gloss: 0, lines: KIND.plain, position: A.xyz.add(p), ao: k.soft ? high.mul(1.5).add(0.30).min(1) : float(0.92), normal: () => normalize(mix(up, normalize(face).mul(select(frontFacing, float(1), float(-1))), own)),
-    albedo: () => { const tone = mix(vec3(0.86, 0.90, 1.04), vec3(1.14, 1.0, 0.88), C.w).mul(C.w.mul(37).fract().mul(0.4).add(0.8)); return mix(T.rgb.mul(tone), C.rgb.mul(mix(float(0.62), float(1.05), melt)), max(T.w, melt)); } }); m.name = 'litter ' + k.name; return m;
+  const m = new CelMaterial({ kind: 'world', side: THREE.DoubleSide, gloss: 0, lines: KIND.plain, nook: k.soft ? 0.35 : 1, position: A.xyz.add(p), ao: k.soft ? high.mul(1.5).add(0.30).min(1) : float(0.92), normal: () => normalize(mix(up, normalize(face).mul(select(frontFacing, float(1), float(-1))), own)),
+    albedo: () => { const tone = mix(vec3(0.86, 0.90, 1.04), vec3(1.14, 1.0, 0.88), C.w).mul(C.w.mul(37).fract().mul(0.4).add(0.8)); const c = mix(T.rgb.mul(tone), C.rgb.mul(mix(float(0.62), float(1.05), melt)), max(T.w, melt)); return k.soft ? c : c.mul(mix(float(1), float(0.5), soaked(positionWorld))); } }); m.name = 'litter ' + k.name; return m;
 }

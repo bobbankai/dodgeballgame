@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { G, LightRig, VIEWS, lens, treads, view, type ViewName } from './globals';
 import { A as SKY, B as SKYB, SKY0, burn, dirOf, makeSky, mixSky, writeSky, type SkyDef } from './sky';
 import { Post, look, resetLook } from './post';
+import { SunShade } from './shade';
 import { lerp, wrapPi } from '../core/math';
 
 export interface Mood {
@@ -15,20 +16,20 @@ export interface Mood {
   /** light from around: colour and strength (times `amb`) on the bright side of the sky, then of what comes back from the opposite side. By itself: the glow of the sky, and the ambient colour */ around?: [string, number, string, number];
   /** two tints the world's colours vary between in large patches, and how much, 0..1 */ local?: [string, string, number]; /** the colour light takes where it turns into shade */ term?: string;
   wind?: [number, number, number];
-  exposure?: number; bloom?: number; god?: number; sat?: number; contrast?: number; shadowTint?: string; highTint?: string; split?: number; vignette?: number; /** light and dark next to each other drawn further apart */ clarity?: number; gain?: [number, number, number]; lift?: [number, number, number]; vol?: number;
+  exposure?: number; bloom?: number; god?: number; sat?: number; contrast?: number; shadowTint?: string; highTint?: string; split?: number; vignette?: number; /** light and dark next to each other drawn further apart */ clarity?: number; /** how much light the clouds take where they pass before the sun, 0..1 */ clouds?: number; gain?: [number, number, number]; lift?: [number, number, number]; vol?: number;
 }
 const WHITE: [string, string, number] = ['#ffffff', '#ffffff', 0], AROUND = (m: Mood): [string, number, string, number] => m.around ?? [m.sky.glow, 0.45 * m.sky.glowAmt, m.up, 0.3];
 export const MOOD0: Mood = { sky: SKY0, key: '#a9c2ee', keyI: 0.9, keyAt: [160, 40], up: '#2c3b57', down: '#0d1019', amb: 1, fill: 0.35, rim: '#a8c8ff', rimI: 0.7, rimAt: [170, 25], fog: [0.012, 8, 0.02, 0] };
 
 export type Quality = 'ultra' | 'high' | 'medium' | 'low';
-export const QUALITY: Record<Quality, { scale: number; msaa: number; shadow: number; px: number; fx: number }> = {
-  ultra: { scale: 1.5, msaa: 4, shadow: 4096, px: 3200 * 1800, fx: 1 }, high: { scale: 1.25, msaa: 4, shadow: 2048, px: 2200 * 1240, fx: 1 }, medium: { scale: 1, msaa: 4, shadow: 2048, px: 1500 * 844, fx: 0.7 }, low: { scale: 0.8, msaa: 0, shadow: 1024, px: 1060 * 600, fx: 0.45 },
+export const QUALITY: Record<Quality, { scale: number; msaa: number; /** sun shadows: points across the near, the walking and the far map, and how its edges are read (see shade.ts) */ shade: [number, number, number, number]; /** where things touch (nook.ts): slices, steps to each side, steps of the short shadows; 0 = none of it */ nook: [number, number, number]; px: number; fx: number }> = {
+  ultra: { scale: 1.5, msaa: 4, shade: [4096, 2048, 4096, 2], nook: [3, 5, 16], px: 3200 * 1800, fx: 1 }, high: { scale: 1.25, msaa: 4, shade: [2048, 1024, 4096, 2], nook: [3, 4, 12], px: 2200 * 1240, fx: 1 }, medium: { scale: 1, msaa: 4, shade: [2048, 1024, 2048, 1], nook: [2, 3, 8], px: 1500 * 844, fx: 0.7 }, low: { scale: 0.8, msaa: 0, shade: [1024, 0, 2048, 0], nook: [0, 0, 0], px: 1060 * 600, fx: 0.45 },
 };
 const c1 = new THREE.Color(), c2 = new THREE.Color(), d1 = new THREE.Vector3(), d2 = new THREE.Vector3();
 
 export class Stage {
   r!: THREE.WebGPURenderer; post!: Post; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.08, 1400); lights = new LightRig(); sky!: THREE.Mesh; sun = new THREE.DirectionalLight(0xffffff, 1);
-  focus = new THREE.Vector3(); shadowRange = 14; time = 0; mood: Mood = MOOD0; private from: Mood | null = null; private mt = 0; private md = 0; gl = false; q: Quality = 'high'; w = 1280; h = 720; private grabT?: THREE.RenderTarget;
+  focus = new THREE.Vector3(); shade!: SunShade; /** metres round `focus` whose shadows are drawn in full detail */ shadowRange = 14; /** how far that circle is moved to where the lens looks, 0..1 */ shadowAhead = 0; time = 0; mood: Mood = MOOD0; private from: Mood | null = null; private mt = 0; private md = 0; gl = false; q: Quality = 'high'; w = 1280; h = 720; private grabT?: THREE.RenderTarget;
   /** a shot may light its subject from wherever looks best */ keyOverride: [number, number] | null = null; rimOverride: [number, number] | null = null; keyMul = 1; rimMul = 1; ambMul = 1; fillMul = 1;
 
   /** the graphics card let go of us */ onLost?: () => void; /** when the sun is a thing in the world and not a picture in the sky: light comes from there */ sunAt: THREE.Vector3 | null = null;
@@ -37,14 +38,14 @@ export class Stage {
     this.r = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: !!o.gl, alpha: false } as any);
     this.r.toneMapping = THREE.NoToneMapping; this.r.outputColorSpace = THREE.LinearSRGBColorSpace; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; await this.r.init(); this.gl = !(this.r.backend as any).isWebGPUBackend; const dev = (this.r.backend as any).device; if (!this.gl && dev?.lost) void dev.lost.then(() => this.onLost?.());
     lens.p = this.cam.position; host.append(this.r.domElement); this.r.domElement.className = 'gl'; this.post = new Post(Q.msaa); this.sky = makeSky(); this.scene.add(this.sky);
-    const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.set(Q.shadow, Q.shadow); s.bias = -0.0006; s.normalBias = 0.022; s.radius = 1.6; s.camera.near = 1; s.camera.far = 160; this.scene.add(this.sun, this.sun.target); writeSky(SKYB, SKY0); this.setMood(MOOD0); this.setQuality(this.q);
+    this.sun.castShadow = true; this.shade = new SunShade(this.sun, this); (this.sun.shadow as any).shadowNode = this.shade; this.scene.add(this.sun, this.sun.target); writeSky(SKYB, SKY0); this.setMood(MOOD0); this.setQuality(this.q);
   }
   resize(w = innerWidth, h = innerHeight) {
     const Q = QUALITY[this.q]; let k = Math.min(devicePixelRatio || 1, Q.scale); const px = w * h * k * k; if (px > Q.px) k *= Math.sqrt(Q.px / px); k *= this.res; this.w = Math.max(16, Math.round(w * k)); this.h = Math.max(16, Math.round(h * k));
     this.r.setPixelRatio(1); this.r.setSize(this.w, this.h, false); this.post.setSize(this.w, this.h); this.cam.aspect = this.w / this.h; this.cam.updateProjectionMatrix();
   }
   /** the picture's sharpness on top of the quality chosen, 1 or a little less */ res = 1;
-  setQuality(q: Quality) { this.q = q; const Q = QUALITY[q]; this.post.useWarp = q !== 'low'; this.post.useWet = q !== 'low'; this.post.useBlur = q !== 'low'; this.post.taps.value = q === 'medium' ? 7 : q === 'high' ? 9 : 11; this.post.wetSteps.value = q === 'medium' ? 18 : 26; if (this.sun.shadow.mapSize.x !== Q.shadow) { this.sun.shadow.mapSize.set(Q.shadow, Q.shadow); this.sun.shadow.map?.setSize(Q.shadow, Q.shadow); } this.resize(); }
+  setQuality(q: Quality) { this.q = q; const Q = QUALITY[q]; this.post.useWarp = q !== 'low'; this.post.useWet = q !== 'low'; this.post.useBlur = q !== 'low'; this.post.taps.value = q === 'medium' ? 7 : q === 'high' ? 9 : 11; this.post.wetSteps.value = q === 'medium' ? 18 : 26; this.shade.quality(...Q.shade); this.post.nooks.quality(...Q.nook); this.resize(); }
 
   setMood(m: Mood, dur = 0) { if (dur <= 0) { this.mood = m; this.from = null; this.mix(m, m, 1); } else { this.from = this.snapshot(); this.mood = m; this.mt = 0; this.md = dur; } }
   /** the light of this moment (blended while it changes) */ cur: Mood = MOOD0;
@@ -53,7 +54,7 @@ export class Stage {
   private hex(a: string, b: string, t: number) { return t >= 1 ? b : '#' + c1.set(a).lerp(c2.set(b), t).getHexString(); }
   private blend(a: Mood, b: Mood, t: number): Mood {
     if (t >= 1) return b; const o: any = { ...b }, n = (k: string) => { if ((a as any)[k] !== undefined && (b as any)[k] !== undefined) o[k] = lerp((a as any)[k], (b as any)[k], t); };
-    for (const k of ['key', 'up', 'down', 'rim'] as const) o[k] = this.hex(a[k], b[k], t); for (const k of ['keyI', 'amb', 'fill', 'rimI', 'exposure', 'bloom', 'god', 'sat', 'contrast', 'split', 'vignette', 'vol', 'clarity']) n(k);
+    for (const k of ['key', 'up', 'down', 'rim'] as const) o[k] = this.hex(a[k], b[k], t); for (const k of ['keyI', 'amb', 'fill', 'rimI', 'exposure', 'bloom', 'god', 'sat', 'contrast', 'split', 'vignette', 'vol', 'clarity']) n(k); if (a.clouds || b.clouds) o.clouds = lerp(a.clouds ?? 0, b.clouds ?? 0, t);
     if (a.local || b.local) { const A = a.local ?? WHITE, B = b.local ?? WHITE; o.local = [this.hex(A[0], B[0], t), this.hex(A[1], B[1], t), lerp(A[2], B[2], t)]; } if (a.around || b.around) { const A = AROUND(a), B = AROUND(b); o.around = [this.hex(A[0], B[0], t), lerp(A[1], B[1], t), this.hex(A[2], B[2], t), lerp(A[3], B[3], t)]; } if (a.term || b.term) o.term = this.hex(a.term ?? '#000000', b.term ?? '#000000', t);
     o.fog = b.fog.map((x, i) => lerp(a.fog[i], x, t)); const ang = (p: [number, number], q: [number, number]) => [p[0] + (wrapPi(((q[0] - p[0]) * Math.PI) / 180) * 180) / Math.PI * t, lerp(p[1], q[1], t)]; o.keyAt = ang(a.keyAt ?? a.sky.sun, b.keyAt ?? b.sky.sun); o.rimAt = ang(a.rimAt, b.rimAt);
     const sk: any = { ...b.sky }; for (const k of ['zen', 'hor', 'gnd', 'glow', 'sunCol', 'lit', 'shade'] as const) sk[k] = this.hex(a.sky[k], b.sky[k], t); for (const k of ['glowAmt', 'glowPow', 'sunI', 'sunR', 'corona', 'dead', 'stars', 'cov', 'speed'] as const) sk[k] = lerp(a.sky[k], b.sky[k], t); sk.sun = ang(a.sky.sun, b.sky.sun); o.sky = sk; return o;
@@ -74,12 +75,9 @@ export class Stage {
   tick(dt: number) {
     this.time += dt; G.time.value = this.time; if (this.from) { this.mt += dt; const t = this.mt / this.md; if (t >= 1) { this.from = null; this.mix(this.mood, this.mood, 1); } else this.mix(this.from, this.mood, this.ease(t)); } this.apply();
   }
-  private fitSun() {
-    const R = this.shadowRange, d = d1.copy(G.sunDir.value), s = this.sun, c = s.shadow.camera; if (c.right !== R) { c.left = c.bottom = -R; c.right = c.top = R; c.updateProjectionMatrix(); } const tx = (2 * R) / s.shadow.mapSize.x, x = d2.set(0, 1, 0).cross(d).normalize(), y = new THREE.Vector3().crossVectors(d, x), f = this.focus, a = f.dot(x), b = f.dot(y);
-    s.target.position.copy(f).addScaledVector(x, Math.round(a / tx) * tx - a).addScaledVector(y, Math.round(b / tx) * tx - b); s.position.copy(s.target.position).addScaledVector(d, 80); s.updateMatrixWorld(); s.target.updateMatrixWorld();
-  }
+  private fitSun() { const d = G.sunDir.value, s = this.sun; s.target.position.copy(this.focus); s.position.copy(this.focus).addScaledVector(d, 80); s.updateMatrixWorld(); s.target.updateMatrixWorld(); const m = this.cur; this.shade.fit(d, this.focus, this.shadowRange, this.cam, this.shadowAhead, this.keyOverride ? null : this.sunAt, this.time, m.clouds ?? 0, !this.shadowAhead); }
   /** tests draw to a texture: a software driver cannot show a canvas */ offscreen = false;
-  render(out: THREE.RenderTarget | null = null) { if (!out && this.offscreen) out = this.grabT ??= new THREE.RenderTarget(this.w, this.h, { type: THREE.UnsignedByteType, depthBuffer: false }); this.fitSun(); this.cam.updateMatrixWorld(); pickLod(this.cam, this.q === 'ultra' ? 1.6 : this.q === 'high' ? 1.2 : this.q === 'medium' ? 0.9 : 0.65); this.lights.update(this.cam.getWorldPosition(d2), this.focus, this.time); treads(this.focus, d2); if ((view.value as number) > 0) { this.r.setRenderTarget(this.viewT); this.r.render(this.scene, this.cam); this.r.setRenderTarget(null); } else this.post.render(this.r, this.scene, this.cam, out); }
+  render(out: THREE.RenderTarget | null = null) { if (!out && this.offscreen) out = this.grabT ??= new THREE.RenderTarget(this.w, this.h, { type: THREE.UnsignedByteType, depthBuffer: false }); this.cam.updateMatrixWorld(); this.fitSun(); pickLod(this.cam, this.q === 'ultra' ? 1.6 : this.q === 'high' ? 1.2 : this.q === 'medium' ? 0.9 : 0.65); this.lights.update(this.cam.getWorldPosition(d2), this.focus, this.time); treads(this.focus, d2); if ((view.value as number) > 0) { this.r.setRenderTarget(this.viewT); this.r.render(this.scene, this.cam); this.r.setRenderTarget(null); } else this.post.render(this.r, this.scene, this.cam, out); }
   private viewT: THREE.RenderTarget | null = null;
   /** show one part of the lighting instead of the finished picture (addresses with `views` in them only): base, normals, direct, indirect, shadow, occlusion, lamps, haze, gloss, emission, kinds */
   view(name: ViewName | null) { view.value = Math.max(0, VIEWS.indexOf(name ?? 'final')); if (view.value) { this.viewT ??= new THREE.RenderTarget(this.w, this.h, { type: THREE.UnsignedByteType, depthBuffer: true }); this.viewT.setSize(this.w, this.h); } }
