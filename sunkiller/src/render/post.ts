@@ -23,7 +23,7 @@ export const look = {
   /** the cut: angle (rad), offset along it, brightness and thickness of the seam */ cutA: f(0), cutOff: f(0), cutGlow: f(0), cutW: f(0.004), cutCol: C('#ffd27a'), cutX: f(2), /** how far above the middle it runs, and how far the halves have come apart (parts of the picture's height) */ cutY: f(0), cutGap: f(0),
   /** how long the shutter stays open, in parts of the time between two pictures: 0.5 is film */ shutter: f(0.5),
   focus: f(5), aperture: f(0), focusRange: f(0.8), hurt: f(0), mono: f(0), wobble: f(0),
-  /** how much glow, mist and shafts of light are held off drawn lines, and off people and creatures, 0..1 */ inkHold: f(0.88), clear: f(0.5), /** light and dark next to each other drawn further apart, 0..1 */ clarity: f(0),
+  /** how much glow, mist and shafts of light are held off drawn lines, and off people and creatures, 0..1 */ inkHold: f(0.88), clear: f(0.5), /** light and dark next to each other drawn further apart, 0..1 */ clarity: f(0), /** the same for the smallest things, a point or two wide, 0..1 */ sharp: f(0.7),
 };
 export type LookKey = keyof typeof look;
 const DEF = Object.fromEntries(Object.entries(look).map(([k, u]) => [k, typeof u.value === 'number' ? u.value : u.value.clone()])) as Record<LookKey, any>;
@@ -134,6 +134,8 @@ export class Post {
         .Else(() => { const o = dl.mul(r2.mul(4).add(0.3)).mul(S.ca.mul(6)).add(wp.xy.mul(0.05)); const b = smooth(q).toVar(), ln = inkAt(this.lines.texture, q).toVar(); held.assign(ln.a.mul(float(1).sub(b.a.mul(this.uStreak)))); col.assign(vec3(grab(q.add(o), wa, b).r, grab(q, wa, b, ln).g, grab(q.sub(o), wa, b).b)); });
       // light goes on under the ink, not over it; and the air lies behind people more than in front of them. What is out of focus or streaked has lost its lines already
       const mark = texture(tS, q).a, crisp = float(1).sub(select(S.aperture.greaterThan(0.001), smoothstep(0.05, 0.75, texture(dof, q).a), float(0))).mul(float(1).sub(saturate(S.radial.mul(6)))), air = float(1).sub(max(inkIn(mark), held.mul(0.9)).mul(crisp).mul(S.inkHold)).mul(float(1).sub(figureIn(mark).mul(crisp).mul(S.clear))).toVar();
+      // the finest detail, brought out as far as its surroundings allow: next to a black line or a glare hardly at all (after AMD's contrast adaptive sharpening)
+      If(S.sharp.greaterThan(0.001), () => { const p = vec2(1).div(vec2(texture(tS).size(0))), lum = (c: N) => { const l = luminance(max(c, 0)); return l.div(l.add(1)); }, T = (x: number, y: number) => lum(texture(tS, q.add(vec2(x, y).mul(p))).rgb), m = lum(texture(tS, q).rgb).toVar(), a = T(0, -1).toVar(), b = T(-1, 0).toVar(), c = T(1, 0).toVar(), d = T(0, 1).toVar(), lo = min(m, min(min(a, b), min(c, d))), hi = max(m, max(max(a, b), max(c, d))), w = sqrt(saturate(min(lo, float(1).sub(hi)).div(max(hi, 1e-4)))).mul(S.sharp).mul(crisp).mul(-0.2).toVar(), n = clamp(m.add(a.add(b).add(c).add(d).mul(w)).div(w.mul(4).add(1)), 0.0001, 0.98); col.mulAssign(clamp(n.div(float(1).sub(n)).div(max(m.div(float(1).sub(m)), 1e-4)), 0.7, 1.4)); });
       const vv = texture(vol, q).rgb.mul(S.vol).add(soft4(shaft, q).mul(S.god).mul(S.godCol)); col.addAssign(vv.mul(max(G.sil, G.silW).oneMinus()).mul(air));
       const bl = texture(bloom, q).rgb.mul(step(S.impact, 0.5)).mul(air); // printed frames are ink: nothing glows
       col.addAssign(bl.mul(S.bloom).mul(S.bloomTint)); col.addAssign(max(bl.sub(1.2), 0).mul(S.bloom).mul(0.35));

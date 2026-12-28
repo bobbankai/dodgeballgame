@@ -5,7 +5,7 @@
 // Nothing has to ask for it: the light itself carries the shadow, so whatever receives shadows has all three, however it got into the scene.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { Fn, If, Loop, abs, clamp, cos, cross, dFdx, dFdy, distance, dot, float, floor, interleavedGradientNoise, ivec2, max, min, mix, positionWorld, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec4, type N } from './tsl';
+import { Fn, If, Loop, abs, clamp, cos, cross, dFdx, dFdy, distance, dot, float, floor, ivec2, max, min, mix, positionWorld, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec4, type N } from './tsl';
 import { MOVERS } from './motion';
 import { G } from './globals';
 import { noise } from './noise';
@@ -22,8 +22,11 @@ export function loose(...o: THREE.Object3D[]) { for (const r of o) each(r, (m) =
 
 const T_ = TSL as any, Shadow = (THREE as any).ShadowNode, Base = (THREE as any).ShadowBaseNode, every = <X>(v: X): N => (uniform(v) as N).setGroup(T_.renderGroup);
 /** the plane this very triangle lies in: a direction square to it, of any length. Rounded normals would lie about how deep the neighbours are */ const plane = T_.property('vec3', 'shadePlane');
+/** how many metres one point of the picture covers here */ const grain = T_.property('float', 'shadeGrain');
 /** how much of the sun the clouds take here, 0..1: their shade has no edge the light could turn at (cel.ts) */ export const dimmed = T_.property('float', 'sunDimmed');
-const vogel = (i: N, n: number, turn: N): N => { const a = float(i).mul(2.399963).add(turn); return vec2(cos(a), sin(a)).mul(sqrt(float(i).add(0.5).div(n))); };
+const vogel = (i: N, n: number, turn: N, from: N): N => { const a = float(i).mul(2.399963).add(turn); return vec2(cos(a), sin(a)).mul(sqrt(float(i).add(from).div(n))); };
+/** the mean of what the four neighbouring points worked out. Each of the four looks in other directions, so together they see four times as much, and the soft edges have no grain (after Penner) */
+const four = T_.wgslFn('fn four(v: f32, px: vec2<f32>, k: f32) -> f32 { let q = vec2<f32>(vec2<u32>(px) & vec2<u32>(1u, 1u)); let a = v + (0.5 - q.x) * dpdxFine(v); let b = a + (0.5 - q.y) * dpdyFine(a); return mix(v, b, k); }') as (o: { v: N; px: N; k: N }) => N;
 const UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(), Y = new THREE.Vector3(), V = new THREE.Vector3(), M = new THREE.Vector3(), box = new THREE.Box3(), shared = { light: new THREE.DirectionalLight() } as any;
 
 /** what a filter needs to know. `q` place on the map (0..1) and depth, `g` how much deeper the surface lies one metre further along the map, `span` metres across and through */
@@ -73,12 +76,13 @@ export class SunShade extends Base {
     this.near = new Cast('near', (m) => {
       if (this.stage.gl) return plain(m); const out = float(1).toVar();
       If(this.grade.lessThan(1.5), () => { out.assign(plain(m)); }).Else(() => {
-        const S = 10, F = 16, turn = interleavedGradientNoise(screenCoordinate.xy).mul(6.2832).toVar(), across = vec2(1).div(m.span.xy).toVar(), point = m.span.x.div(m.size.x).toVar(), lean = m.g.div(m.span.z).toVar(), n = float(0).toVar(), gap = float(0).toVar();
-        Loop(S, ({ i }: any) => { const o = vogel(i, S, turn).mul(this.widest.mul(0.5)).toVar(), z = (texture(m.map) as N).load(ivec2(clamp(m.q.xy.add(o.mul(across)), 0.0005, 0.9995).mul(m.size))).r, over = m.q.z.add(dot(o, lean)).sub(z).mul(m.span.z).toVar(); If(over.greaterThan(0.03), () => { n.addAssign(1); gap.addAssign(over); }); });
-        If(n.lessThan(0.5), () => { out.assign(tent(m, false)); }).Else(() => {
+        const S = 10, F = 16, px = screenCoordinate.xy, which = floor(px.x).mod(2).add(floor(px.y).mod(2).mul(2)).toVar(), turn = which.mul(Math.PI / 2).toVar(), from = which.add(0.5).div(4).toVar(), soft = float(0).toVar(), across = vec2(1).div(m.span.xy).toVar(), point = m.span.x.div(m.size.x).toVar(), lean = m.g.div(m.span.z).toVar(), n = float(0).toVar(), gap = float(0).toVar();
+        Loop(S, ({ i }: any) => { const o = vogel(i, S, turn, from).mul(this.widest.mul(0.5)).toVar(), z = (texture(m.map) as N).load(ivec2(clamp(m.q.xy.add(o.mul(across)), 0.0005, 0.9995).mul(m.size))).r, over = m.q.z.add(dot(o, lean)).sub(z).mul(m.span.z).toVar(); If(over.greaterThan(0.03), () => { n.addAssign(1); gap.addAssign(over); }); });
+        n.assign(four({ v: n, px, k: float(1) })); gap.assign(four({ v: gap, px, k: float(1) }));
+        If(n.lessThan(0.2), () => { out.assign(tent(m, false)); }).Else(() => {
           const r = clamp(gap.div(n).mul(this.width), point.mul(1.6), this.widest).mul(0.5).toVar(), slack = point.add(0.014).div(m.span.z), s = float(0).toVar();
-          Loop(F, ({ i }: any) => { const o = vogel(i, F, turn).mul(r).toVar(); s.addAssign(texture(m.map, m.q.xy.add(o.mul(across))).compare(m.q.z.add(dot(o, lean)).sub(slack))); }); out.assign(s.div(F));
-        });
+          Loop(F, ({ i }: any) => { const o = vogel(i, F, turn, from).mul(r).toVar(); s.addAssign(texture(m.map, m.q.xy.add(o.mul(across))).compare(m.q.z.add(dot(o, lean)).sub(slack))); }); out.assign(s.div(F)); soft.assign(smoothstep(1.5, 4, r.mul(2).div(grain)));
+        }); out.assign(four({ v: out, px, k: soft }));
       }); return out;
     });
     this.walk = new Cast('walk', plain); this.far = new Cast('far', plain); const w = this.walk.lamp.shadow.camera.layers; w.set(MOVERS); w.enable(LOOSE); this.far.lamp.shadow.camera.layers.set(STILL); this.far.lamp.shadow.autoUpdate = false;
@@ -87,7 +91,7 @@ export class SunShade extends Base {
   }
   setup() {
     return Fn((b: any) => {
-      this.setupShadowPosition(b); const P = positionWorld; plane.assign(cross(dFdx(P), dFdy(P))); dimmed.assign(0); const edge = (c: Cast): N => { const q = abs(T_.lightShadowMatrix(c.lamp).mul(vec4(P, 1)).xy.sub(0.5)).mul(2); return max(q.x, q.y); }, k = smoothstep(0.985, 0.84, edge(this.near)).toVar(), s = float(1).toVar();
+      this.setupShadowPosition(b); const P = positionWorld; const Px = dFdx(P).toVar(), Py = dFdy(P).toVar(); plane.assign(cross(Px, Py)); grain.assign(max(Px.length(), Py.length())); dimmed.assign(0); const edge = (c: Cast): N => { const q = abs(T_.lightShadowMatrix(c.lamp).mul(vec4(P, 1)).xy.sub(0.5)).mul(2); return max(q.x, q.y); }, k = smoothstep(0.985, 0.84, edge(this.near)).toVar(), s = float(1).toVar();
       If(k.lessThan(0.999), () => { s.assign(this.far); If(this.walks.greaterThan(0.5), () => { const e = smoothstep(1, 0.85, edge(this.walk)).toVar(); If(e.greaterThan(0.001), () => { s.assign(min(s, mix(float(1), this.walk, e))); }); }); });
       If(k.greaterThan(0.001), () => { s.assign(mix(s, this.near, k)); });
       If(this.clouds.x.greaterThan(0.001), () => { const c = this.clouds, d = G.sunDir, at = P.xz.sub(d.xz.mul(P.y.div(max(d.y, 0.25)))).sub(c.zw.mul(this.time)).div(c.y).toVar(), q = noise(at.mul(0.25)).r.add(noise(at.mul(0.83)).r.sub(0.5).mul(0.36)), free = smoothstep(this.open.z.mul(0.8), this.open.z.mul(1.7).add(0.01), distance(P.xz, this.open.xy)); dimmed.assign(smoothstep(0.56, 0.44, q).mul(c.x).mul(free)); s.mulAssign(dimmed.oneMinus()); }); return s;

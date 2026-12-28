@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { loadBin } from '../core/assets';
 import { Rng, clamp } from '../core/math';
 import { CelMaterial, OutlineMaterial, hazed } from '../render/cel';
+import { loose } from '../render/shade';
 import { lineAt, press } from '../render/ink';
 import { G } from '../render/globals';
 import { Fn, abs, attribute, cameraProjectionMatrix, cameraViewMatrix, cos, float, floor, int, ivec2, length, min, mix, modelViewMatrix, normalLocal, normalize, positionGeometry, pow, saturate, select, sin, smoothstep, step, texture, textureLoad, uv, varying, vec2, vec3, vec4, type N } from '../render/tsl';
@@ -65,7 +66,7 @@ export class Crowd {
     const tone = attribute('tone', 'vec4'), kind = tone.w, rgb = (h: string) => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
     const mat = new CelMaterial({ kind: 'char', side: THREE.DoubleSide, position: place(0), rim: 1, albedo: () => { const u = uv(), t = (k: string): N => (M[k] ? texture(M[k], u).rgb : vec3(0.5)), y = u.y, line = smoothstep(0.022, 0.008, abs(y.sub(0.955))).add(smoothstep(0.022, 0.008, abs(y.sub(0.885)))).add(smoothstep(0.03, 0.018, u.x)).add(smoothstep(0.97, 0.982, u.x)).min(1), cape = mix(rgb('#15151c'), rgb('#7d6536'), line.mul(0.85)), skin = attribute('color', 'vec4').b, c = select(kind.lessThan(0.5), t('body'), select(kind.lessThan(1.5), t('face'), select(kind.lessThan(2.5), t('hair'), select(kind.greaterThan(4.5), cape, tone.rgb)))); return c.mul(mix(varying(C.rgb), vec3(1), step(0.5, skin))); },
       emissive: () => { const k = varying(C.w); return mix(rgb('#ffb04a'), rgb('#fff1cc'), 0.35).mul(k).mul(3.4).mul(step(3.5, kind)).mul(step(kind, 4.5)); } });
-    const body = new THREE.Mesh(inst(reel.geo), mat); body.castShadow = o.shadow !== false; body.receiveShadow = true; body.frustumCulled = false; body.name = 'crowd'; this.group.add(body);
+    const body = new THREE.Mesh(inst(reel.geo), mat); body.castShadow = o.shadow !== false; body.receiveShadow = true; body.frustumCulled = false; body.name = 'crowd'; if (body.castShadow) loose(body); this.group.add(body);
     if (o.ink !== 0) { const m = new OutlineMaterial({ width: 1, data: false }); m.positionNode = place(o.ink ?? 1.2); const k = new THREE.Mesh(this.geos[0], m); k.frustumCulled = false; k.name = 'crowd_ink'; this.group.add(k); }
     if (reel.lamp >= 0) { // the flame's glow, and the light it lays on the ground
       const quad = new THREE.BufferGeometry(); quad.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); quad.setIndex([0, 1, 2, 0, 2, 3]); const id = int(reel.lamp), col = rgb(o.lamp ?? '#ffa845'), flick = varying(sin(G.time.mul(9.1).add(E.z.mul(7))).mul(0.06).add(sin(G.time.mul(23.7).add(E.z.mul(3))).mul(0.05)).add(0.95).mul(C.w)), r = length(varying(positionGeometry.xy));
