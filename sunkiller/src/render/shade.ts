@@ -7,7 +7,7 @@
 // shadow, so whatever receives shadows has all four, however it got into the scene; and what of the standing world comes, goes or moves is noticed (`watch`).
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { Fn, If, Loop, abs, clamp, cos, cross, dFdx, dFdy, distance, dot, float, floor, ivec2, max, min, mix, positionWorld, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec4, type N } from './tsl';
+import { Fn, If, Loop, abs, clamp, cos, cross, dFdx, dFdy, distance, dot, float, floor, ivec2, max, min, mix, positionWorld, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4, type N } from './tsl';
 import { MOVERS } from './motion';
 import { G } from './globals';
 import { noise } from './noise';
@@ -110,6 +110,14 @@ export class SunShade extends Base {
       If(k.greaterThan(0.001), () => { const a = float(this.stand).toVar(); a.assign(min(a, this.near)); s.assign(mix(s, a, k)); });
       If(this.clouds.x.greaterThan(0.001), () => { const c = this.clouds, d = G.sunDir, at = P.xz.sub(d.xz.mul(P.y.div(max(d.y, 0.25)))).sub(c.zw.mul(this.time)).div(c.y).toVar(), q = noise(at.mul(0.25)).r.add(noise(at.mul(0.83)).r.sub(0.5).mul(0.36)), free = smoothstep(this.open.z.mul(0.8), this.open.z.mul(1.7).add(0.01), distance(P.xz, this.open.xy)); dimmed.assign(smoothstep(0.56, 0.44, q).mul(c.x).mul(free)); s.mulAssign(dimmed.oneMinus()); }); return s;
     })();
+  }
+  /** the maps themselves, once they have been drawn: near, standing, whole place */
+  get maps(): THREE.DepthTexture[] | null { const l = [this.near, this.stand, this.far].map((c) => (c as any).shadowMap?.depthTexture); return l.every(Boolean) ? l : null; }
+  /** does the sun reach this point of the air? One look at each map that covers it, no soft edge: mist blurs it (0..1) */
+  seen(P: N): N {
+    const [near, stand, far] = this.maps!, look = (c: Cast, m: THREE.DepthTexture, out: N) => { const h = T_.lightShadowMatrix(c.lamp).mul(vec4(P, 1)), q = vec3(h.x.div(h.w), h.y.div(h.w).oneMinus(), h.z.div(h.w)).toVar(), on = q.x.greaterThan(0.005).and(q.x.lessThan(0.995)).and(q.y.greaterThan(0.005)).and(q.y.lessThan(0.995)).and(q.z.lessThan(1)).toVar(); If(on, () => { out.mulAssign((texture(m, q.xy) as N).compare(q.z)); }); return on; };
+    return Fn(() => { const s = float(1).toVar(), by = look(this.stand, stand, s).toVar(); If(by.not(), () => { look(this.far, far, s); }); look(this.near, near, s);
+      If(this.clouds.x.greaterThan(0.001), () => { const c = this.clouds, d = G.sunDir, at = P.xz.sub(d.xz.mul(P.y.div(max(d.y, 0.25)))).sub(c.zw.mul(this.time)).div(c.y); s.mulAssign(smoothstep(0.56, 0.44, noise(at.mul(0.25), float(0)).r).mul(c.x).oneMinus()); }); return s; })();
   }
   /** what the chosen quality can pay for: points across the near, the standing, the walking (0 = none) and, along its longer side, the far map */
   quality(near: number, stand: number, walk: number, far: number, grade: number) { this.near.lamp.shadow.mapSize.set(near, near); this.stand.lamp.shadow.mapSize.set(stand, stand); this.kept.count = -1; this.loosely.value = grade > 1 ? 0.012 : grade > 0 ? 0.025 : 0.04; /* leaves whose shadows move with them cost a map drawn for every picture */ for (const [c, on] of [[this.near, grade > 1], [this.stand, grade <= 1]] as const) for (const l of [SWAYS, SWAYS_]) if (on) c.lamp.shadow.camera.layers.enable(l); else c.lamp.shadow.camera.layers.disable(l); if (walk) this.walk.lamp.shadow.mapSize.set(walk, walk); this.wide = walk; this.walks.value = 0; this.grade.value = this.stage.gl ? Math.min(1, grade) : grade; this.long = far; this.count = -1; }

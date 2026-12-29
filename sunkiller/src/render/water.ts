@@ -17,10 +17,12 @@ export const slope = (xz: N, t: N, amp: N, dist: N): N => { const a = noise(xz.m
 /** small wrinkles that break a lamp's reflection into strokes; gone in the distance */
 export const wrinkle = (xz: N, t: N, amp: N, dist: N): N => { const c = noise(xz.mul(0.53).add(vec2(t.mul(0.030), t.mul(-0.024)))), e = noise(xz.mul(1.35).add(vec2(t.mul(-0.05), t.mul(0.037)))); return vec2(c.r.sub(0.5).add(e.g.sub(0.5).mul(0.7)), c.g.sub(0.5).add(e.r.sub(0.5).mul(0.7))).mul(amp).mul(exp(dist.mul(-0.03))).mul(float(0.62)); };
 /** the sky as it lies on the water where the picture itself knows nothing: its plain colours, and the ring of light round the dead sun, broken into strokes by the ripples */
-export const mirrored = (R: N): N => { const g = saturate(dot(R, A.dir)), s = pow(g, 520), low = pow(g, 60); return veiled(R).add(A.sunCol.mul(A.a.z).mul(smoothstep(0.16, 0.42, s).mul(0.34).add(low.mul(0.035))).mul(burn.oneMinus())); };
+export const mirrored = (R: N, mist?: N): N => { const g = saturate(dot(R, A.dir)), s = pow(g, 520), low = pow(g, 60); return veiled(R, mist).add(A.sunCol.mul(A.a.z).mul(smoothstep(0.16, 0.42, s).mul(0.34).add(low.mul(0.035))).mul(burn.oneMinus())); };
 /** how much of a mirror it is, seen at this angle (1 = from straight above): the last hand's breadth before the shore lets the ground through */
 export const gleam = (nv: N, depth: N): N => mix(G.sea.y, float(1), pow(float(1).sub(nv), 4)).mul(smoothstep(-0.05, 0.22, depth).mul(0.5).add(0.5));
-/** set by the water while it is being drawn, read right after by the picture */ export const SEEN = { water: false };
+/** how much a puddle mirrors, seen at the slant `nv`. At his feet one looks through it to the stones, a few steps on it is a mirror */
+export const puddle = (nv: N): N => float(0.04).add(pow(nv.oneMinus(), 3.4).mul(0.92));
+/** set by the water while it is being drawn, read right after by the picture */ export const SEEN = { water: false, pools: false };
 
 // ── the bed under it ── one picture of heights for whatever place there is, filled when its water is made
 const BN = 256, bedTex = new THREE.DataTexture(new Uint16Array(BN * BN), BN, BN, THREE.RedFormat, THREE.HalfFloatType), rect = (uniform(new THREE.Vector4(0, 0, 0, 0)) as N).setGroup((TSL as any).renderGroup); bedTex.minFilter = bedTex.magFilter = THREE.LinearFilter; bedTex.wrapS = bedTex.wrapT = THREE.ClampToEdgeWrapping; bedTex.generateMipmaps = false; bedTex.needsUpdate = true;

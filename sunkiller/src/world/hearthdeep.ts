@@ -77,7 +77,7 @@ export class Hearthdeep extends Place {
 
   /** who is out and about. The first ones matter most: a weaker machine gets fewer people */ people!: People; vigil!: Crowd;
   async folk() {
-    const k = ({ low: 0.42, medium: 0.7 } as Record<string, number>)[this.stage.q] ?? 1, reels = await townsfolk(), P = (this.people = new People(reels, { man: Math.round(23 * k), woman: Math.round(23 * k), oldwoman: Math.round(11 * k) }, (x, z, y) => this.ground(x, z, y), { ink: this.stage.q === 'low' ? 0 : 1.1, shadow: this.stage.q !== 'low' }));
+    const k = ({ lite: 0.42, low: 0.6, medium: 0.7 } as Record<string, number>)[this.stage.q] ?? 1, reels = await townsfolk(), P = (this.people = new People(reels, { man: Math.round(23 * k), woman: Math.round(23 * k), oldwoman: Math.round(11 * k) }, (x, z, y) => this.ground(x, z, y), { ink: this.stage.q === 'lite' ? 0 : 1.1, shadow: this.stage.q !== 'low' }));
     // behind the stalls and in front of them
     const st: [number, number, number][] = [[-8.6, -8.2, 1], [-8.8, -3.4, 1], [-8.6, 5.6, 1], [8.6, -8.4, -1], [8.8, -3.2, -1], [8.6, 11.2, -1]]; st.forEach(([x, z, s], i) => { P.put((['man', 'oldwoman', 'woman', 'woman', 'man', 'oldwoman'] as const)[i], x - s * 0.95, z + 0.1, s * 90, 'wait'); if (i !== 1) P.put((['woman', 'man', 'man', 'oldwoman', 'woman', 'woman'] as const)[i], x + s * 1.35, z - 0.3, s * -90 + 8, i % 2 ? 'talk' : 'listen'); });
     // across the square, along the backs of the stalls, over the bridge, round the edge
@@ -88,7 +88,7 @@ export class Hearthdeep extends Place {
     P.stroll('man', right, 0.3); P.stroll('woman', edge, 0.1); P.stroll('man', edge, 0.45); P.stroll('woman', br, 0.7); P.pair('oldwoman', 'woman', -2.2, 4.6, -60); P.put('woman', 13.3, 3.6, -90, 'sit'); P.put('man', 13.3, 2.5, -90, 'sit'); P.put('woman', 13.2, 24.9, -4, 'rail'); P.stroll('man', sq, 0.88); P.pair('man', 'man', 13.6, -11.4, 20); P.stroll('oldwoman', edge, 0.8); P.put('man', 4.2, 9.86, 4, 'sit'); P.pair('woman', 'woman', 4.6, 17.0, 150); P.stroll('man', left, 0.6); P.stroll('woman', right, 0.8);
     this.group.add(P.group); this.solids.push(...P.solids); this.off.push(() => P.dispose());
     // the Vigil: on the landings, along the bridge, round the place in the middle of it
-    const V8: [number, number, number, number][] = [[-9.6, -13.9, UP, 90], [9.6, -25.9, UP * 2, -90], [-5.1, 30.2, 0, 180], [5.1, 30.2, 0, 180], [-4.2, 52.4, 0, 150], [4.2, 52.4, 0, -150], [-3.6, 74.2, 0, 180], [3.6, 74.2, 0, 180]]; const C8 = (this.vigil = new Crowd(await soldiers(), V8.length, { pool: 1.8, ink: this.stage.q === 'low' ? 0 : 1.1 })); V8.forEach(([x, z, y, yaw], i) => { C8.put(i, x, y, z, rad(yaw)); C8.lamp(i, 1); C8.play(i, 'stand', { fade: 0, at: (i * 0.37) % 1 }); }); this.group.add(C8.group); this.off.push(() => C8.dispose());
+    const V8: [number, number, number, number][] = [[-9.6, -13.9, UP, 90], [9.6, -25.9, UP * 2, -90], [-5.1, 30.2, 0, 180], [5.1, 30.2, 0, 180], [-4.2, 52.4, 0, 150], [4.2, 52.4, 0, -150], [-3.6, 74.2, 0, 180], [3.6, 74.2, 0, 180]]; const C8 = (this.vigil = new Crowd(await soldiers(), V8.length, { pool: 1.8, ink: this.stage.q === 'lite' ? 0 : 1.1 })); V8.forEach(([x, z, y, yaw], i) => { C8.put(i, x, y, z, rad(yaw)); C8.lamp(i, 1); C8.play(i, 'stand', { fade: 0, at: (i * 0.37) % 1 }); }); this.group.add(C8.group); this.off.push(() => C8.dispose());
     this.on.push((dt) => { P.update(dt, this.guest?.() ?? undefined); C8.update(dt); });
   }
   /** where the player is, once there is one */ guest?: () => THREE.Vector3;

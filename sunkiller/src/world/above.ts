@@ -17,7 +17,7 @@ import { Column } from './column';
 import { towerOf, wallOf } from './masonry';
 import { beds, fieldWall } from './hills';
 import { plaza } from './plaza';
-import { loadGround, type Cover } from '../render/ground';
+import { loadGround, pooled, type Cover } from '../render/ground';
 import { Litter } from './litter';
 import { fallen, reeds, slats, stones, thorn, tuft, umbel } from './weeds';
 import { Rng, TAU, clamp, damp, rad } from '../core/math';
@@ -39,14 +39,15 @@ function height(x: number, z: number) {
 /** what lies on the ground: stony earth everywhere; the trodden way; leaves under the trees, in the old field and wherever the wind drops them; pebbles along the water and at the foot of the slopes */
 const TREES: [number, number, number][] = [[0.4, -52, 5], [15, -31, 6], [-52, -20, 6], [-20, -14, 6], [20, 40, 6]];
 const COVER: Cover = {
-  kinds: ['earth', 'way', 'leaves', 'pebbles'], sun: 58, colors: [['#ffffff', '#5d5b61'], ['#fffcf8', '#666260'], ['#e2dcdc', '#5e4840'], ['#dfe2ea', '#5c5e68']],
+  kinds: ['earth', 'way', 'leaves', 'pebbles'], sun: 58, /* the old floor of the arena still holds the rain, most of all the empty bed of the sun in its middle */ pools: (x, z) => { const A = Math.hypot(x, z - 78); return A < 29.5 ? lerp(1.0, 0.45, sstep(9, 27, A)) : 0.5; }, colors: [['#ffffff', '#5d5b61'], ['#fffcf8', '#666260'], ['#e2dcdc', '#5e4840'], ['#dfe2ea', '#5c5e68']],
   mix(x, z, h, ny) {
     const d = nearest(x, z, PATH)[2], A = Math.hypot(x, z - 78), n = fbm2(x * 0.13 + 7, z * 0.13 - 3), m = noise2(x * 0.45 - 9, z * 0.45 + 4), slope = sstep(0.97, 0.86, ny), wet = z > -60 && z < 26 ? sstep(-0.85, -0.55, h) * sstep(-0.24, -0.36, h) : 0; let tree = 0; for (const [tx, tz, r] of TREES) tree = Math.max(tree, sstep(r, r * 0.35, Math.hypot(x - tx, z - tz)));
     return [sstep(2.9, 1.5, d + (m - 0.5) * 1.4) * (A < 32 ? 0 : 1), clamp(Math.max(tree * 0.85, sstep(0.50, 0.66, n) * (z < -48 ? 0.85 : 0.7)) * (1 - wet) * (1 - slope * 0.7) * sstep(0.5, 2.2, d)), clamp(Math.max(wet * (0.35 + m * 0.7) * lerp(0.12, 1, sstep(0.7, 2.3, d + (n - 0.5) * 1.6)), slope * sstep(0.80, 0.90, ny) * sstep(5, 1.0, h) * sstep(0.5, 0.75, m) * 0.6, sstep(0.68, 0.80, m) * 0.6 * sstep(1.5, 3, d)))];
   },
 };
+const n9 = new THREE.Vector3();
 /** the land of the dead sun: pale sea-green light round a black disc, violet shade, warm grey stone, and nothing golden but what he brings */
-const ABOVE: Mood = { ...MOOD0, sky: { ...SKY0, zen: '#080a1c', hor: '#283150', gnd: '#0d0e18', glow: '#8ec0c6', glowAmt: 0.38, glowPow: 4.2, sun: [SUN, 19], sunCol: '#eef8ff', sunI: 3.4, sunR: 2.7, corona: 0.9, dead: 1, stars: 0.1, cov: 0.56, lit: '#3d6070', shade: '#0b0a18' }, key: '#c4e2e8', keyI: 1.5, keyAt: [58, 38], up: '#757a9c', down: '#4e3e45', amb: 1, around: ['#8ec0c6', 0.42, '#9a8791', 0.7], fill: 0.5, clouds: 0.75, rim: '#c6e6f4', rimI: 0.9, rimAt: [SUN, 24], local: ['#cfa58e', '#8a90ae', 0.6], term: '#5a2444', clarity: 0.22, fog: [0.008, 14, 0.03, 0], exposure: 1.05, god: 0.35 };
+const ABOVE: Mood = { ...MOOD0, sky: { ...SKY0, zen: '#080a1c', hor: '#283150', gnd: '#0d0e18', glow: '#8ec0c6', glowAmt: 0.38, glowPow: 4.2, sun: [SUN, 19], sunCol: '#eef8ff', sunI: 3.4, sunR: 2.7, corona: 0.9, dead: 1, stars: 0.1, cov: 0.56, lit: '#3d6070', shade: '#0b0a18' }, key: '#c4e2e8', keyI: 2.7, keyAt: [58, 38], up: '#757a9c', down: '#4e3e45', amb: 0.66, air: [0.005, 0.35, 1.8, 0.85], beams: [0.04, 0.6], around: ['#8ec0c6', 0.42, '#9a8791', 0.7], fill: 0.5, clouds: 0.5, rim: '#c6e6f4', rimI: 0.9, rimAt: [SUN, 24], local: ['#cfa58e', '#8a90ae', 0.6], term: '#5a2444', clarity: 0.22, fog: [0.005, 22, 0.03, 0], exposure: 1.0, god: 0.35 };
 
 export async function above(stage: Stage, fx: Fx) {
   await Promise.all([loadKit('stone_a', 'stone_b', 'stone_c', 'houses', 'props', 'nature', 'rocks', 'walls'), loadGround(COVER.kinds)]); const W = new Above(stage, fx); W.make(); return W;
@@ -54,11 +55,12 @@ export async function above(stage: Stage, fx: Fx) {
 export class Above extends Place {
   land: Terrain; flames = new Flames(60); lost: Lost[] = []; gate = { k: 0, to: 0, open: (quiet = false) => { this.gate.to = 1; if (quiet) this.gate.k = 1; this.gateSolid.on = false; } }; private gateSolid!: Solid; swing = { a: 0, v: 0, push: (k: number) => { this.swing.v += k; } }; ring: Solid[] = []; /** broken columns inside the ring: they break again when something huge goes through them */ columns: Column[] = []; ash!: { mesh: THREE.Mesh; amount: any }; declare lamps: SunLamp[];
   constructor(stage: Stage, private fx: Fx) {
-    super(stage, 'above', ABOVE); this.ambience = 'above'; this.land = new Terrain({ x0: -84, z0: -138, x1: 84, z1: 186, step: 1.35, height, color: (o, x, z, h, ny) => paint(o, x, z, h, ny), ao: (x, z, h) => clamp(0.72 + h * 0.06 + (noise2(x * 0.2, z * 0.2) - 0.5) * 0.3, 0.45, 1), detail: 0.42, cover: COVER, damp: true, chunk: 34, floor: plaza({ x: 0, z: 78, r: 29.5 }), rock: this.stage.q === 'low' ? undefined : { tint: '#e4e0ee' }, skip: (x, z) => nearest(x, z, PATH)[2] - reach(z) > 42 });
-    this.moods = { day: ABOVE, arena: { ...ABOVE, fog: [0.009, 15, 0.05, 0], keyI: 1.7, amb: 0.8, clarity: 0.25, sky: { ...ABOVE.sky, hor: '#222a4a', glowAmt: 0.36, cov: 0.7 } }, hush: { ...ABOVE, sky: { ...ABOVE.sky, hor: '#0a0b14', zen: '#030308', glowAmt: 0.10, sunI: 1.2, corona: 0.35, lit: '#16202a', shade: '#050409' }, keyI: 0.52, amb: 0.2, rimI: 0.55, fog: [0.038, 5, 0.02, 0] }, dawn: { ...ABOVE, sky: { ...ABOVE.sky, hor: '#3c4a6c', glow: '#cfc6bc', glowAmt: 0.34, cov: 0.35, stars: 0.5 }, keyI: 1.7, key: '#e2e8ea', amb: 1, fog: [0.0065, 16, 0.02, 0] } };
+    super(stage, 'above', ABOVE); this.ambience = 'above'; this.land = new Terrain({ x0: -84, z0: -138, x1: 84, z1: 186, step: 1.35, height, color: (o, x, z, h, ny) => paint(o, x, z, h, ny), ao: (x, z, h) => clamp(0.72 + h * 0.06 + (noise2(x * 0.2, z * 0.2) - 0.5) * 0.3, 0.45, 1), detail: 0.42, cover: COVER, damp: true, chunk: 34, floor: plaza({ x: 0, z: 78, r: 29.5 }), rock: this.stage.q === 'lite' ? undefined : { tint: '#e4e0ee' }, skip: (x, z) => nearest(x, z, PATH)[2] - reach(z) > 42 });
+    this.moods = { day: ABOVE, arena: { ...ABOVE, fog: [0.006, 22, 0.05, 0], keyI: 2.7, amb: 0.58, clarity: 0.25, sky: { ...ABOVE.sky, hor: '#222a4a', glowAmt: 0.36, cov: 0.7 } }, hush: { ...ABOVE, sky: { ...ABOVE.sky, hor: '#0a0b14', zen: '#030308', glowAmt: 0.10, sunI: 1.2, corona: 0.35, lit: '#16202a', shade: '#050409' }, keyI: 0.52, amb: 0.2, rimI: 0.55, fog: [0.038, 5, 0.02, 0] }, dawn: { ...ABOVE, sky: { ...ABOVE.sky, hor: '#3c4a6c', glow: '#cfc6bc', glowAmt: 0.34, cov: 0.35, stars: 0.5 }, keyI: 2.5, key: '#e2e8ea', amb: 0.72, fog: [0.0045, 22, 0.02, 0] } };
   }
   ground(x: number, z: number, y = 1e9) { return Math.max(this.land.at(x, z), this.onDeck(x, z, y)); }
   water = WATER;
+  puddle(x: number, z: number) { const h = this.land.at(x, z); return h > WATER && this.onDeck(x, z) < h && this.land.normal(x, z, n9).y > 0.99 && (Math.hypot(x, z - 78) < 1.5 || pooled(COVER, x, z, h)); }
   surface(x: number, z: number): Surface { if (this.onDeck(x, z) > -1e5) return 'wood'; const h = this.land.at(x, z); return h < WATER - 0.02 ? 'water' : Math.abs(Math.hypot(x, z - 78) - 0) < 29 || (z > 28 && nearest(x, z, PATH)[2] < 3) ? 'stone' : 'ash'; }
   limit(p: { x: number; z: number }) { const [qx, qz, d] = nearest(p.x, p.z, PATH), m = reach(p.z); if (d > m) { p.x = qx + ((p.x - qx) / d) * m; p.z = qz + ((p.z - qz) / d) * m; } if (this.shut) { const a = Math.hypot(p.x, p.z - 78); if (a > 28.5) { p.x *= 28.5 / a; p.z = 78 + ((p.z - 78) * 28.5) / a; } } p.z = clamp(p.z, -112, 169); }
   /** the stones close round the fight */ shut = false;

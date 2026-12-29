@@ -33,11 +33,14 @@ export function plaza(o: PlazaOpts) {
   const an = own2.mul(6.283), c = cos(an), s = sin(an), uv = vec2(P.x.mul(c).sub(P.z.mul(s)), P.x.mul(s).add(P.z.mul(c))).div(3.4).add(vec2(own.mul(7.1), own2.mul(5.3))), rock = texture(STONE, uv).depth(int(0)).rgb;
   const flat = smoothstep(0.32, 0.06, pb), tone = own.sub(0.5).mul(0.36).add(1), stone = painted(cs.mul(tone).mul(mix(vec3(1.03, 1, 0.95), vec3(0.95, 0.99, 1.05), own2)), rock, 1, 0.8);
   const edgeV = smoothstep(0.11, 0.012, dv).mul(rings).mul(smoothstep(0.085, 0.022, pr)), edgeU = smoothstep(0.11, 0.012, du).mul(rings).mul(smoothstep(0.085, 0.022, pt)), sv = fv.sub(0.5).sign(), su = fu.sub(0.5).sign(), lip = smoothstep(0.10, 0, abs(bed)).mul(rings.oneMinus()).mul(smoothstep(0.12, 0.03, pb));
+  // where rain stays: in slabs that have sunk, on the low side of those that tilt, in the joints, and first of all in the empty bed of the sun
+  const off = rad.mul(fv.sub(0.5).mul(W)).add(tan.mul(fu.sub(0.5).mul(arc))), low = own.sub(0.5).mul(-0.95).add(dot(vec2(own.sub(0.5), own2.sub(0.5)), off).mul(0.62)).mul(rings).add(joint.mul(0.30)).add(hollow.mul(1.5)).sub(rock.x.sub(0.5).mul(0.35)).mul(cover.oneMinus()).toVar() as N;
   const lean = rad.mul(edgeV.mul(sv)).add(tan.mul(edgeU.mul(su))).mul(0.75).add(vec2(own.sub(0.5), own2.sub(0.5)).mul(0.15).mul(rings)).add(rad.mul(lip.mul(0.5).mul(bedD.sign())));
   return {
-    x: o.x, z: o.z, r: o.r,
+    x: o.x, z: o.z, r: o.r, low,
+    /** how smooth it is, `earth` being what lies on it */ smooth: (earth: N): N => mix(float(0.40).add(rock.x.sub(0.5).mul(0.30)).add(own2.sub(0.5).mul(0.12)), earth, cover),
     albedo: ({ base }: { base: N }): N => { const f = mix(mix(stone, cb.mul(rock.x.mul(0.8).add(0.6)), hollow), cj, joint.mul(flat.mul(0.75).add(0.25)).mul(0.9)); return mix(f, base, cover); },
-    normal: (nw: N): N => normalize(nw.add(vec3(lean.x, 0, lean.y).mul(cover.oneMinus()).mul(flat))),
+    normal: (nw: N, under: N = float(0)): N => normalize(nw.add(vec3(lean.x, 0, lean.y).mul(cover.oneMinus()).mul(flat).mul(under.oneMinus()))),
   };
 }
 export type Plaza = ReturnType<typeof plaza>;

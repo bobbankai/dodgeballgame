@@ -31,7 +31,7 @@ export interface IHud { /** show or hide what only a fighter needs */ arm(on: bo
   lock(at: { x: number; y: number } | null): void; choose(title: string, options: Choice[]): Promise<string>; gameOver(): Promise<'retry' | 'quit'>; beads(have: string): void;
 }
 export interface IMenu { title(): Promise<{ go: 'new' | 'continue' | 'cinema' | 'place'; id?: string; ch?: number }>; pause(): Promise<'resume' | 'restart' | 'title'>; cinema(unlocked: string[]): Promise<string | null>; credits(): Promise<void>; loading(k: number | null, text?: string): void }
-export interface Settings { quality: 'auto' | 'ultra' | 'high' | 'medium' | 'low'; master: number; music: number; voice: number; sfx: number; subs: boolean; shake: number; sens: number; invert: boolean; rumble: boolean; blur: boolean; difficulty: 'story' | 'normal' }
+export interface Settings { /** how sharp */ quality: 'auto' | 'ultra' | 'high' | 'medium' | 'low'; /** a simpler picture, without mist, mirrors, soft shade and streaks. Off unless the player wants it */ lighter: boolean; master: number; music: number; voice: number; sfx: number; subs: boolean; shake: number; sens: number; invert: boolean; rumble: boolean; blur: boolean; difficulty: 'story' | 'normal' }
 /** exactly where he was: written every few seconds and the moment the page is left */
 export interface Run { /** x, y, z, yaw in degrees */ at: [number, number, number, number]; hp: number; /** radiance */ light: number; /** lamps burning */ lamps: string[]; /** fights won, doors opened, lines already heard: anything that must not happen twice */ done: string[] }
 /** `point` is the checkpoint (a story beat); '' = nothing played yet. `stamp` is when it last changed, `time` seconds played */
@@ -54,7 +54,7 @@ export interface Solid { x: number; z: number; r?: number; hx?: number; hz?: num
 export interface Lamp { id: string; p: THREE.Vector3; /** where the flame is */ flame: THREE.Vector3; lit: boolean; /** how far its safety reaches */ radius: number; light(on: boolean, quiet?: boolean): void; update?(dt: number): void }
 export interface World {
   name: string; group: THREE.Group; /** the usual light of the place, and any others by name */ mood: Mood; moods: Record<string, Mood>; spots: Record<string, Spot>; solids: Solid[]; lamps: Lamp[];
-  /** height of the floor under (x, z). `y` picks the right storey where floors overlap. -Infinity where there is nothing to stand on */ ground(x: number, z: number, y?: number): number; surface(x: number, z: number): Surface; /** how high still water stands here, if there is any */ water?: number; /** where a foot comes down, if that is not quite the floor he walks on (stairs) */ step?(x: number, z: number, y?: number): number;
+  /** height of the floor under (x, z). `y` picks the right storey where floors overlap. -Infinity where there is nothing to stand on */ ground(x: number, z: number, y?: number): number; surface(x: number, z: number): Surface; /** how high still water stands here, if there is any */ water?: number; /** does a foot come down in a puddle here? */ puddle?(x: number, z: number): boolean; /** where a foot comes down, if that is not quite the floor he walks on (stairs) */ step?(x: number, z: number, y?: number): number;
   update(dt: number): void; /** the camera should not go below / inside this: returns how far along from->to it may travel (0..1) */ clear?(from: THREE.Vector3, to: THREE.Vector3): number; dispose(): void; ambience?: string; /** the edge of the place: moves a point back inside */ limit?(p: { x: number; z: number }): void;
 }
 

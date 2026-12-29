@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { G } from './globals';
 import { noise } from './noise';
-import { Fn, abs, atan, cross, dot, exp, float, floor, fract, hash, max, mix, normalize, pow, positionWorld, cameraPosition, saturate, smoothstep, step, uniform, vec2, vec3, vec4, positionLocal, If, type N } from './tsl';
+import { Fn, abs, atan, cross, dot, exp, float, floor, fract, hash, max, mix, normalize, pow, positionWorld, cameraPosition, saturate, smoothstep, step, uniform, vec2, vec3, vec4, positionLocal, sqrt, min, select, If, type N } from './tsl';
 import { lerp } from '../core/math';
 
 export interface SkyDef {
@@ -50,8 +50,14 @@ const burnAt = (d: N) => { const n = noise(d.xz.mul(0.7).add(d.y.mul(0.3))).r.mu
 /** fog colour for a view direction */
 export const horizon = (d: N) => { const f = normalize(vec3(d.x, max(d.y, 0.015).mul(0.6), d.z)); return mix(base(f, A), base(f, B), smoothstep(0.25, 0.8, burn)); };
 
-/** the sky without its drawing, the clouds as an even veil: what still water mirrors where the picture itself knows nothing */
-export const veiled = (d: N): N => { const f = normalize(vec3(d.x, max(d.y, 0.015), d.z)), one = (u: U) => mix(base(f, u), mix(u.shade, u.lit, 0.42).add(u.glow.mul(pow(saturate(dot(f, u.dir)), 7)).mul(u.a.x).mul(0.6)), smoothstep(0, 0.16, f.y).mul(u.b.w.mul(1.25).min(1)).mul(0.85)); return mix(one(A), one(B), smoothstep(0.25, 0.8, burn)); };
+/** the light the sun leaves in mist, seen along `d`: most of it straight towards the sun one sees */
+export const shine = (d: N): N => { const co = dot(d, A.dir), lobe = (g: number) => { const x = float(1 + g * g).sub(co.mul(2 * g)); return float(1 - g * g).div(x.mul(sqrt(x))); }; return G.key.mul(lobe(0.62).mul(0.55).add(lobe(-0.2).mul(0.45))).mul(G.airSun); };
+/** how much of the sun's light arrives at P (all of it, unless the sun is a thing near by); `faroff`: out where the world ends */
+export const reaches = (P: N): N => { const v = P.sub(G.sunNear.xyz), w = G.sunNear.w; return select(w.greaterThan(0), min(w.mul(w).div(dot(v, v).add(1)), 2.5), float(1)); }, /** the mist round a near sun glows, and lights what stands in it from everywhere */ aglow = (P: N): N => { const v = P.sub(G.sunNear.xyz), w = G.sunNear.w; return G.key.mul(G.airSun).mul(min(w.mul(w).div(dot(v, v).add(1)), 2.5)); }, faroff = (): N => select(G.sunNear.w.greaterThan(0), float(0.03), float(1));
+/** how much of the sky lies behind mist, looking from P along `d` to where the world ends */
+export const hidden = (P: N, d: N): N => { const k = max(d.y.mul(G.fog.z), 1e-5); return exp(G.fog.x.mul(exp(max(P.y.sub(G.fog.w), 0).mul(G.fog.z).negate())).mul(float(1).sub(exp(k.mul(-500))).div(k)).mul(G.fogMix).negate()).oneMinus(); };
+/** the sky without its drawing, the clouds as an even veil: what still water mirrors where the picture itself knows nothing. `mist`: how much of it lies behind mist (`hidden`) */
+export const veiled = (d: N, mist?: N): N => { const f = normalize(vec3(d.x, max(d.y, 0.015), d.z)), one = (u: U) => { const b = base(f, u).toVar(), c = mix(b, mix(u.shade, u.lit, 0.42).add(u.glow.mul(pow(saturate(dot(f, u.dir)), 7)).mul(u.a.x).mul(0.6)), smoothstep(0, 0.16, f.y).mul(u.b.w.mul(1.25).min(1)).mul(0.85)); return mist ? mix(c, b.mul(G.fogTint).add(shine(f).mul(faroff())), mist) : c; }; return mix(one(A), one(B), smoothstep(0.25, 0.8, burn)); };
 const full = (d: N, u: U) => {
   const t = G.time.mul(u.c.x); let c: N = base(d, u); const m = dot(d, u.dir), ang = float(1).sub(m).mul(2).max(0).sqrt(), r = ang.div(u.a.w);
   // sun disc, corona, or the ring of the dead one

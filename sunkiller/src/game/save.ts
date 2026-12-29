@@ -6,7 +6,7 @@ import type { Run, SaveData, Settings } from './types';
 import { upTo } from '../story/places';
 
 const KEY = 'sunkiller.save', BAK = KEY + '.bak', EVERY = 3, CLOUD_EVERY = 45;
-export const SETTINGS: Settings = { quality: 'auto', master: 1, music: 0.8, voice: 1, sfx: 0.9, subs: true, shake: 1, sens: 1, invert: false, rumble: true, blur: true, difficulty: 'normal' };
+export const SETTINGS: Settings = { quality: 'auto', lighter: false, master: 1, music: 0.8, voice: 1, sfx: 0.9, subs: true, shake: 1, sens: 1, invert: false, rumble: true, blur: true, difficulty: 'normal' };
 export const blank = (settings: Settings = { ...SETTINGS }): SaveData => ({ v: 1, chapter: 0, point: '', lights: 0, beads: '', seen: [], far: [], endings: [], settings, run: null, stamp: 0, time: 0 });
 
 const num = (x: any, d: number, lo = -1e6, hi = 1e6) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d), str = (x: any, d = '') => (typeof x === 'string' ? x.slice(0, 64) : d), list = (x: any): string[] => (Array.isArray(x) ? [...new Set(x.filter((e) => typeof e === 'string').map((e) => e.slice(0, 64)))].slice(0, 400) : []);
@@ -15,7 +15,7 @@ const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
 export function clean(x: any): SaveData | null {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return null; const s: any = { ...SETTINGS }, o = x.settings ?? {};
   for (const k in SETTINGS) { const d = (SETTINGS as any)[k]; if (typeof d === 'number') s[k] = num(o[k], d, 0, 3); else if (typeof d === 'boolean') { if (typeof o[k] === 'boolean') s[k] = o[k]; } else if (typeof o[k] === 'string') s[k] = o[k]; }
-  if (!['auto', 'ultra', 'high', 'medium', 'low'].includes(s.quality)) s.quality = 'auto'; if (s.difficulty !== 'story') s.difficulty = 'normal';
+  if (!['auto', 'ultra', 'high', 'medium', 'low'].includes(s.quality)) s.quality = 'auto'; s.lighter = s.lighter === true; if (s.difficulty !== 'story') s.difficulty = 'normal';
   const r = x.run, at = r?.at, run: Run | null = Array.isArray(at) && at.length === 4 && at.every((e: any) => Number.isFinite(e)) ? { at: at as Run['at'], hp: num(r.hp, 1, 0.05, 1e4), light: num(r.light, 0, 0, 3), lamps: list(r.lamps), done: list(r.done) } : null;
   const ch = Math.round(num(x.chapter, 0, 0, 20)), pt = str(x.point);
   return { v: 1, chapter: ch, point: pt, lights: Math.round(num(x.lights, 0, 0, 3)), beads: str(x.beads), seen: list(x.seen), far: pt ? union(list(x.far), upTo(ch, pt)) : list(x.far), endings: list(x.endings), settings: s, run, stamp: num(x.stamp, 0, 0, 1e15), time: num(x.time, 0, 0, 1e9) };
@@ -58,7 +58,7 @@ export class Saves {
   /** two saves meet: the later one goes on; scenes seen and endings found are never lost */
   private meet(o: SaveData | null) {
     if (!o) return; const d = this.data, seen = union(d.seen, o.seen), far = union(d.far, o.far), endings = union(d.endings, o.endings), more = seen.length > o.seen.length || far.length > o.far.length || endings.length > o.endings.length;
-    if (o.stamp > d.stamp && this.idle) { this.data = { ...o, seen, far, endings, settings: this.had ? d.settings : { ...o.settings, quality: d.settings.quality } /* how good a picture this device can draw is its own business */ }; this.had = true; this.write(); this.onNewer?.(); if (more) this.push(1.5); }
+    if (o.stamp > d.stamp && this.idle) { this.data = { ...o, seen, far, endings, settings: this.had ? d.settings : { ...o.settings, quality: d.settings.quality, lighter: d.settings.lighter } /* how good a picture this device can draw is its own business */ }; this.had = true; this.write(); this.onNewer?.(); if (more) this.push(1.5); }
     else { d.seen = seen; d.far = far; d.endings = endings; if (d.stamp > o.stamp || more) this.push(1.5); }
   }
   /** one write at a time, the newest state, and never before the account has told us what it already holds */

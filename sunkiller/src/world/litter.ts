@@ -54,7 +54,7 @@ export interface Strew {
 }
 export interface LitterOpts { x0: number; z0: number; x1: number; z1: number; /** metres between two spots */ gap?: number; at(x: number, z: number): number; normal(x: number, z: number, out: THREE.Vector3): THREE.Vector3; /** the ground's own colour */ soil(x: number, z: number, out: THREE.Color): void; /** what the rules need to know (undefined = nothing lies here) */ site?: (s: Site) => boolean; kinds: Strew[]; seed?: number }
 const CELL = 6, F = 12, n0 = new THREE.Vector3(), c0 = new THREE.Color(), v0 = new THREE.Vector3(), d0 = new THREE.Vector3(), M = new THREE.Matrix4(), FR = new THREE.Frustum(), BALL = new THREE.Sphere();
-/** how much of it, and how far, by quality */ const HOW = { ultra: [1, 1.15], high: [0.85, 1], medium: [0.55, 0.78], low: [0.28, 0.55] } as const;
+/** how much of it, and how far, by quality */ const HOW = { ultra: [1, 1.15], high: [0.85, 1], medium: [0.55, 0.78], low: [0.45, 0.68], lite: [0.28, 0.55] } as const;
 interface Cell { y: number; lists: Float32Array[] }
 interface Pile { k: Strew; r: number; near: Heap; far?: Heap }
 class Heap {
@@ -67,7 +67,7 @@ export class Litter {
   group = new THREE.Group(); private cells = new Map<number, Cell | null>(); private piles: Pile[]; private nx: number; private nz: number; private zoom = uniform(1) as N; private was = { p: new THREE.Vector3(1e9, 0, 0), d: new THREE.Vector3(), f: 0 }; private bare = false; private todo: number[] = []; private from = new THREE.Vector2(1e9, 0); private grid = new Map<number, Place['solids']>(); private most: number;
   constructor(private place: Place, private o: LitterOpts) {
     this.nx = Math.ceil((o.x1 - o.x0) / CELL); this.nz = Math.ceil((o.z1 - o.z0) / CELL); const q = place.stage.q, [many, wide] = HOW[q]; this.group.name = 'litter';
-    this.piles = o.kinds.map((k) => { const r = k.range * wide, m = strewn(k, r, this.zoom), cast = !!k.cast && q !== 'low' && q !== 'medium', cap = Math.round((k.far ? 1500 : 900) * many); return { k, r, near: new Heap(k.near, m, cap, 'litter ' + k.name, cast), far: k.far && new Heap(k.far, m, cap * 3, 'litter far ' + k.name, false) }; });
+    this.piles = o.kinds.map((k) => { const r = k.range * wide, m = strewn(k, r, this.zoom), cast = !!k.cast && q !== 'lite' && q !== 'low' && q !== 'medium', cap = Math.round((k.far ? 1500 : 900) * many); return { k, r, near: new Heap(k.near, m, cap, 'litter ' + k.name, cast), far: k.far && new Heap(k.far, m, cap * 3, 'litter far ' + k.name, false) }; });
     for (const p of this.piles) { this.group.add(p.near.mesh); if (p.far) this.group.add(p.far.mesh); } this.most = Math.max(...this.piles.map((p) => p.r)); place.group.add(this.group); const off = onView((cam) => this.look(cam)); place.off.push(() => { off(); for (const p of this.piles) for (const h of [p.near, p.far]) h?.geo.dispose(); });
     for (const s of place.solids) { const R = (s.r ?? Math.hypot(s.hx ?? 0, s.hz ?? 0)) + 2; for (let i = Math.floor((s.x - R) / 4); i <= (s.x + R) / 4; i++) for (let j = Math.floor((s.z - R) / 4); j <= (s.z + R) / 4; j++) { const id = i * 4096 + j, a = this.grid.get(id); if (a) a.push(s); else this.grid.set(id, [s]); } }
   }

@@ -19,11 +19,13 @@ export const KIND = {
   /** grass, smoke, water, light: nothing is drawn round it */ plain: 1,
   /** people and creatures: they bring their own lines, and the air keeps a little away from them */ figure: 2,
   /** the ground: only its ridges against what lies behind them */ ground: 4.6,
+  /** ground where water stands: what is round it lies in it upside down (post.ts) */ pool: 5.9,
   /** things with edges: drawn lines */ solid: 8,
   /** a line */ ink: 64,
 };
 /** 0..1: how much of this point is a line that a figure brought along */ export const inkIn = (a: N): N => saturate(a.sub(KIND.solid).div(KIND.ink - KIND.solid));
 /** 0..1: is this a person or a creature (or their line)? */ export const figureIn = (a: N): N => max(saturate(float(1).sub(abs(a.sub(KIND.figure)))), smoothstep(KIND.solid + 2, KIND.solid + 12, a));
+/** 0..1: does water stand here? */ export const poolIn = (a: N): N => saturate(float(1.5).sub(abs(a.sub(KIND.pool)).mul(1.9)));
 /** 0..1: may lines be drawn round this? */ const drawable = (a: N): N => saturate(a.sub(3.2).div(4.2)).mul(step(a, KIND.solid + 4));
 
 /** the width of one line unit as seen from a point `z` metres away, in metres. Multiply by 1.5 for a normal line */

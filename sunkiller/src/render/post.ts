@@ -2,20 +2,23 @@
 // (lens, grade, impact frames, the cut that slides the picture apart, letterbox, fades). `look` holds every knob a
 // cutscene can turn.
 import * as THREE from 'three/webgpu';
+import { Air } from './air';
+import type { SunShade } from './shade';
 import { G, MAX_LIGHTS } from './globals';
 import { noise } from './noise';
 import { Nooks } from './nook';
 import { hazed } from './cel';
-import { figureIn, inkAt, inkIn, lineUnit, sceneryInk } from './ink';
-import { A as SKY } from './sky';
-import { SEEN, depthAt, gleam, mirrored, shore, slope } from './water';
+import { figureIn, inkAt, inkIn, lineUnit, poolIn, sceneryInk } from './ink';
+import { A as SKY, hidden } from './sky';
+import { skyTo } from './daylight';
+import { SEEN, depthAt, gleam, mirrored, puddle, shore, slope } from './water';
 import { Movers } from './motion';
 import { Break, Fn, If, abs, atan, clamp, cos, dot, exp, float, floor, fract, interleavedGradientNoise, length, luminance, max, min, mix, mod, normalize, perspectiveDepthToViewZ, pow, reflect, saturate, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, texture, uniform, uv, vec2, vec3, vec4, Loop, type N } from './tsl';
 
 const f = (v: number) => uniform(v) as N, V2 = (x = 0.5, y = 0.5) => uniform(new THREE.Vector2(x, y)) as N, V3 = (x = 1, y = 1, z = 1) => uniform(new THREE.Vector3(x, y, z)) as N, C = (h: string) => uniform(new THREE.Color(h)) as N;
 export const look = {
   exposure: f(1), bloom: f(0.55), bloomTint: C('#ffffff'), vol: f(1), god: f(0.6), godCol: C('#ffffff'),
-  lift: V3(0, 0, 0), gamma: V3(1, 1, 1), gain: V3(1, 1, 1), sat: f(1.06), contrast: f(1.04), shadowTint: C('#7f8fb8'), highTint: C('#fff2dc'), split: f(0.14),
+  lift: V3(0, 0, 0), gamma: V3(1, 1, 1), gain: V3(1, 1, 1), sat: f(1.06), contrast: f(1.04), shadowTint: C('#7f8fb8'), highTint: C('#fff2dc'), split: f(0.14), /* contrast: 1 is a quarter more than the light itself has, in stops */
   vignette: f(0.34), grain: f(0.022), ca: f(0.00012), radial: f(0), centre: V2(), zoom: f(0),
   /** 0 none, 1 = cropped to 2.39:1 (never more than a quarter of the picture) */ letterbox: f(0), fade: f(0), fadeCol: C('#000000'), flash: f(0), flashCol: C('#fff6e0'),
   /** impact frames: 1 = light is paper, 2 = inverted; `ink` / `paper` are display colours */ impact: f(0), ink: C('#000000'), paper: C('#ffffff'), thresh: f(0.4),
@@ -44,33 +47,36 @@ export class Post {
   useDof = true; useVol = true; useWet = true; bloomLevels = LV; /** the bent air (vfx/warp.ts): a scene of cards, drawn only while some are alive */ warps: { scene: THREE.Scene; count: number } | null = null; warp = rt(); useWarp = true; private uWarp = f(0); /** distance from the lens at a point of the screen (0..1, from the top left) */ viewZ!: (q: N) => N; private sea!: (q: N) => N;
   /** streaks: things that move while the shutter is open */ useBlur = true; /** 0..1 on top of `look.shutter`: the player's wish, and less while he steers */ blur = 1; private movers = new Movers(); private flow = rt(PICK); private far1 = rt(PICK); private far2 = rt(PICK); private far3 = rt(PICK); private streak = rt(); private pFlow!: Pass; private pFar!: Pass[]; private pStreak!: Pass; private uShut = f(0); private uStreak = f(0); private tileK = f(4); taps = uniform(9, 'int') as N; private then = uniform(new THREE.Matrix4()) as N; private still = true; private lastT = -1; private lastP = new THREE.Vector3(); private lastF = new THREE.Vector3();
   /** the lines of the scenery (ink.ts) */ lines = rt({ type: THREE.UnsignedByteType }); private pInk!: Pass; private reach = f(1); private thin = f(1);
-  /** what things standing close together take from each other (nook.ts) */ nooks!: Nooks; private fresh = true; private lastQ = new THREE.Vector3(); private lastG = new THREE.Vector3();
+  /** what things standing close together take from each other (nook.ts) */ nooks!: Nooks; /** the light in the air (air.ts) */ air!: Air; shade: SunShade | null = null; private fresh = true; private lastQ = new THREE.Vector3(); private lastG = new THREE.Vector3();
   private own = f(1); private began: THREE.Matrix4 | null = null; /** the next picture has nothing to do with the last one: a cut, a jump. Told where the new camera stood one picture ago, its own movement still streaks */ cutTo(cam?: THREE.PerspectiveCamera) { this.still = this.fresh = true; this.began = cam ? new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse) : null; } /** real seconds since the last picture: whoever runs the clock adds to it */ since = 0;
   constructor(samples: number) {
     this.scene = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthBuffer: true, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter }); this.scene.depthTexture = new THREE.DepthTexture(4, 4); this.scene.depthTexture.type = THREE.FloatType;
     const c = this.cam, tS = this.scene.texture, tD = this.scene.depthTexture, px = (t: THREE.Texture) => vec2(1).div(vec2(texture(t).size(0))), viewZ = (q: N) => perspectiveDepthToViewZ(texture(tD, q).r, c.near, c.far).negate(); this.viewZ = viewZ;
     const rayAt = (q: N) => { const n = q.mul(2).sub(1); return c.fwd.add(c.right.mul(n.x)).add(c.up.mul(n.y.negate())); }, onSea = (y: N, z: N) => abs(y.sub(G.sea.x)).lessThan(z.mul(G.pixel).mul(length(c.up)).mul(1.1).add(0.003)); this.sea = (q: N) => onSea(c.pos.y.add(rayAt(q).y.mul(viewZ(q))), viewZ(q));
-    this.nooks = new Nooks(tS, c, viewZ, rayAt);
+    this.nooks = new Nooks(tS, c, viewZ, rayAt); this.air = new Air(tS, c, viewZ, rayAt);
     this.pInk = new Pass(sceneryInk(tS, tD, c, this.reach, this.thin, hazed), 'ink');
     const coc = (z: N) => clamp(z.sub(look.focus).abs().sub(look.focusRange).max(0).div(max(z, 0.3)).mul(look.aperture).mul(select(z.lessThan(look.focus), float(1.35), float(1))), 0, 1).mul(select(z.lessThan(look.focus), float(-1), float(1)));
     // Still water mirrors the picture itself: the bounced ray is walked through the depth buffer until it passes behind something. What leaves
     // the frame keeps the sky's plain colours, which the water already carries, so only the difference is written.
     this.pWet = new Pass(Fn(() => {
       const full = vec2(texture(tS).size(0)), q = floor(uv().mul(full)).add(0.5).div(full), ray = rayAt(q).toVar(), z = viewZ(q).toVar(), P = c.pos.add(ray.mul(z)).toVar(), out = vec3(0).toVar();
-      If(onSea(P.y, z).and(c.pos.y.greaterThan(G.sea.x)).and(z.lessThan(140)), () => {
-        const sl = slope(P.xz, G.time, G.sea.z, z), N3 = normalize(vec3(sl.x, 1, sl.y)), D = normalize(ray), R0 = reflect(D, N3), R = normalize(vec3(R0.x, max(R0.y, 0.02), R0.z)).toVar(), deep = depthAt(P.xz).toVar(), F = gleam(saturate(dot(N3, D.negate())), deep);
+      const sea = onSea(P.y, z).and(c.pos.y.greaterThan(G.sea.x)).and(z.lessThan(140)).toVar(), /* a puddle, unless stone or somebody stands right beside this point (the edge between ground and stone gives the same number by chance) */ dot1 = (x: number, y: number) => texture(tS, q.add(vec2(x, y).div(full)), float(0)).a, pool = float(0).toVar();
+      If(sea.not().and(z.lessThan(60)), () => { pool.assign(poolIn(texture(tS, q, float(0)).a)); If(pool.greaterThan(0.05), () => { pool.mulAssign(smoothstep(6.4, 7.0, max(max(dot1(2, 0), dot1(-2, 0)), max(dot1(0, 2), dot1(0, -2)))).oneMinus()); }); });
+      If(sea.or(pool.greaterThan(0.05)), () => {
+        const sl = slope(P.xz, G.time, select(sea, G.sea.z, float(0.10)), z).mul(select(sea, float(1), float(0.7))), N3 = normalize(vec3(sl.x, 1, sl.y)), D = normalize(ray), R0 = reflect(D, N3), R = normalize(vec3(R0.x, max(R0.y, 0.02), R0.z)).toVar(), deep = depthAt(P.xz).toVar(), nv = saturate(dot(N3, D.negate())).toVar(), F = select(sea, gleam(nv, deep).mul(shore(deep)), pool.mul(puddle(nv)));
         const at = (Q: N) => { const h = this.vp.mul(vec4(Q, 1)); return vec3(h.x.div(h.w).mul(0.5).add(0.5), h.y.div(h.w).mul(-0.5).add(0.5), h.w); }, s = float(0.10).mul(interleavedGradientNoise(screenCoordinate.xy).mul(0.6).add(0.7)).toVar(), was = float(0).toVar(), hit = float(0).toVar(), k = vec3(0).toVar();
         Loop(this.wetSteps, () => { k.assign(at(P.add(R.mul(s)))); If(k.x.lessThan(0).or(k.x.greaterThan(1)).or(k.y.lessThan(0)).or(k.y.greaterThan(1)).or(k.z.lessThan(0.05)), () => { Break(); }); const over = k.z.sub(viewZ(k.xy)); If(over.greaterThan(0.004).and(over.lessThan(s.sub(was).mul(1.7).add(0.25))), () => { hit.assign(1); Break(); }); was.assign(s); s.assign(s.mul(1.30).add(0.06)); });
         const col = vec3(0).toVar(), w = float(0).toVar();
         If(hit.greaterThan(0.5), () => { Loop(5, () => { const m = was.add(s).mul(0.5).toVar(); k.assign(at(P.add(R.mul(m)))); If(k.z.greaterThan(viewZ(k.xy)), () => { s.assign(m); }).Else(() => { was.assign(m); }); }); col.assign(texture(tS, k.xy).rgb.min(12)); w.assign(1); })
           .Else(() => { k.assign(at(P.add(R.mul(900)))); const t4 = texture(tS, k.xy); col.assign(t4.rgb.min(6)); w.assign(step(0.05, k.z).mul(saturate(t4.a).oneMinus())); }); // nothing in the way: the clouds
         const e = smoothstep(0, 0.07, k.x).mul(smoothstep(1, 0.93, k.x)).mul(smoothstep(0, 0.10, k.y)).mul(smoothstep(1, 0.97, k.y));
-        out.assign(col.mul(0.94).sub(mirrored(R)).mul(F).mul(w.mul(e)).mul(shore(deep)).mul(hazed(P).oneMinus()).mul(G.silW.oneMinus()));
+        const had = mirrored(R, hidden(P, R)).toVar(); If(sea.not(), () => { had.assign(mix(G.up.mul(0.3), had, skyTo(P.add(vec3(0, 0.5, 0)), R))); }); // (what the ground itself carries where nobody stands in the way: cel.ts)
+        out.assign(col.mul(0.94).sub(had).mul(F).mul(w.mul(e)).mul(hazed(P).oneMinus()).mul(G.silW.oneMinus()));
       });
       return vec4(out, 1);
     })(), 'wet');
     // half resolution colour with the circle of confusion in alpha; bright dots tamed so bloom does not flicker
-    this.pHalf = new Pass(Fn(() => { const q = uv(), p = px(tS); let s: N = vec3(0), w: N = float(0); for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) { const Q = q.add(vec2(x, y).mul(p)), k = texture(tS, Q).rgb.min(60).mul(inkAt(this.lines.texture, Q).rgb), kw = float(1).div(luminance(k).mul(0.35).add(1)); s = s.add(k.mul(kw)); w = w.add(kw); } return vec4(max(s.div(w).add(texture(this.wet.texture, q).rgb.mul(this.uWet)), 0), coc(viewZ(q))); })(), 'half');
+    this.pHalf = new Pass(Fn(() => { const q = uv(), p = px(tS); let s: N = vec3(0), w: N = float(0); for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) { const Q = q.add(vec2(x, y).mul(p)), k = texture(tS, Q).rgb.min(60).mul(inkAt(this.lines.texture, Q).rgb), kw = float(1).div(luminance(k).mul(0.35).add(1)); s = s.add(k.mul(kw)); w = w.add(kw); } const z = viewZ(q).toVar(), m = this.air.at(q, z).toVar(); return vec4(max(s.div(w).add(texture(this.wet.texture, q).rgb.mul(this.uWet)), 0).mul(m.a).add(m.rgb).max(0), coc(z)); })(), 'half');
     this.pDown = this.down.map((_, i) => { const src = i === 0 ? this.half.texture : this.down[i - 1].texture; return new Pass(Fn(() => { const q = uv(), p = px(src), T = (x: number, y: number) => texture(src, q.add(vec2(x, y).mul(p))).rgb;
       return vec4(T(0, 0).mul(0.125).add(T(-1, -1).add(T(1, -1)).add(T(-1, 1)).add(T(1, 1)).mul(0.125)).add(T(-2, 0).add(T(2, 0)).add(T(0, -2)).add(T(0, 2)).mul(0.0625)).add(T(-2, -2).add(T(2, -2)).add(T(-2, 2)).add(T(2, 2)).mul(0.03125)), 1); })(), 'down' + i); });
     const mixUp = [0.55, 0.62, 0.68, 0.72, 0.74];
@@ -121,7 +127,7 @@ export class Post {
   }
   private composite(tS: THREE.Texture) {
     const bloom = this.up[0].texture, vol = this.vol.texture, shaft = this.shaft.texture, dof = this.dof.texture, S = look, t = G.time;
-    const wet = this.wet.texture, /* few looks at something very bright leave a comb: fill the gap between two of them, along the way it went, each counted by how much of it is streak */ smooth = (q: N) => { const p = vec2(1).div(vec2(texture(this.streak.texture).size(0))), gap = texture(this.far3.texture, q).xy.div(float(this.taps)).toVar(), T = (k: number, x: number, y: number) => { const s = texture(this.streak.texture, q.add(gap.mul(k)).add(vec2(x, y).mul(p))); return vec4(s.rgb.mul(s.a), s.a); }, s = T(-0.9, 0.25, 0.4).add(T(-0.45, -0.4, 0.25)).add(T(0, 0.3, -0.3)).add(T(0.45, 0.4, -0.25)).add(T(0.9, -0.25, -0.4)).toVar(); return vec4(s.rgb.div(max(s.a, 1e-4)), s.a.mul(0.2)); }, grab = (q: N, add: N, b: N = texture(this.streak.texture, q), ink: N = inkAt(this.lines.texture, q)) => { const s = max(texture(tS, q).rgb.mul(ink.rgb).add(add), 0), d = texture(dof, q); return mix(select(S.aperture.greaterThan(0.001), mix(s, d.rgb, smoothstep(0.05, 0.75, d.a)), s), b.rgb, b.a.mul(this.uStreak)); };
+    const wet = this.wet.texture, /* few looks at something very bright leave a comb: fill the gap between two of them, along the way it went, each counted by how much of it is streak */ smooth = (q: N) => { const p = vec2(1).div(vec2(texture(this.streak.texture).size(0))), gap = texture(this.far3.texture, q).xy.div(float(this.taps)).toVar(), T = (k: number, x: number, y: number) => { const s = texture(this.streak.texture, q.add(gap.mul(k)).add(vec2(x, y).mul(p))); return vec4(s.rgb.mul(s.a), s.a); }, s = T(-0.9, 0.25, 0.4).add(T(-0.45, -0.4, 0.25)).add(T(0, 0.3, -0.3)).add(T(0.45, 0.4, -0.25)).add(T(0.9, -0.25, -0.4)).toVar(); return vec4(s.rgb.div(max(s.a, 1e-4)), s.a.mul(0.2)); }, grab = (q: N, add: N, b: N = texture(this.streak.texture, q), ink: N = inkAt(this.lines.texture, q), mist: N = this.air.at(q, this.viewZ(q)).toVar()) => { const s = max(texture(tS, q).rgb.mul(ink.rgb).add(add), 0).mul(mist.a).add(mist.rgb).max(0), d = texture(dof, q); return mix(select(S.aperture.greaterThan(0.001), mix(s, d.rgb, smoothstep(0.05, 0.75, d.a)), s), b.rgb, b.a.mul(this.uStreak)); };
     const soft4 = (t: THREE.Texture, q: N) => { const p = vec2(1).div(vec2(texture(t).size(0))), T = (x: number, y: number) => texture(t, q.add(vec2(x, y).mul(p))).rgb; return T(-0.9, -0.4).add(T(0.4, -0.9)).add(T(0.9, 0.4)).add(T(-0.4, 0.9)).mul(0.25); };
     return Fn(() => {
       const asp = G.pixel.mul(this.uW), q0 = uv(), q = q0.toVar(), p0 = q0.sub(0.5).mul(vec2(asp, 1));
@@ -131,7 +137,7 @@ export class Post {
       const wp = vec4(0).toVar(); If(this.uWarp.greaterThan(0.5), () => { wp.assign(texture(this.warp.texture, q0)); }); q.addAssign(wp.xy);
       const dl = q.sub(S.centre), r2 = dot(dl, dl), col = vec3(0).toVar(), wa = vec3(0).toVar(), held = float(0).toVar(); If(this.uWet.greaterThan(0.5).and(this.sea(q)), () => { wa.assign(soft4(wet, q)); });
       If(S.radial.greaterThan(0.0005), () => { const j = interleavedGradientNoise(screenCoordinate.xy), s = vec3(0).toVar(); Loop(12, ({ i }: any) => { const k = float(1).sub(S.radial.mul(float(i).add(j).div(12))), a = S.centre.add(dl.mul(k)), o = dl.mul(S.ca.mul(4)).mul(k); const wd = texture(wet, a).rgb.mul(this.uWet); s.addAssign(vec3(grab(a.add(o), wd).r, grab(a, wd).g, grab(a.sub(o), wd).b)); }); col.assign(s.div(12)); })
-        .Else(() => { const o = dl.mul(r2.mul(4).add(0.3)).mul(S.ca.mul(6)).add(wp.xy.mul(0.05)); const b = smooth(q).toVar(), ln = inkAt(this.lines.texture, q).toVar(); held.assign(ln.a.mul(float(1).sub(b.a.mul(this.uStreak)))); col.assign(vec3(grab(q.add(o), wa, b).r, grab(q, wa, b, ln).g, grab(q.sub(o), wa, b).b)); });
+        .Else(() => { const o = dl.mul(r2.mul(4).add(0.3)).mul(S.ca.mul(6)).add(wp.xy.mul(0.05)); const b = smooth(q).toVar(), ln = inkAt(this.lines.texture, q).toVar(); held.assign(ln.a.mul(float(1).sub(b.a.mul(this.uStreak)))); /* people stand in front of the mist more than in it, and ink stays ink */ const m0 = this.air.at(q, this.viewZ(q)).toVar(), keep = max(inkIn(texture(tS, q).a), ln.a.mul(0.9)).mul(S.inkHold).mul(0.75).toVar(), m = mix(m0, vec4(0, 0, 0, 1), keep).toVar(); col.assign(vec3(grab(q.add(o), wa, b, undefined, m).r, grab(q, wa, b, ln, m).g, grab(q.sub(o), wa, b, undefined, m).b)); });
       // light goes on under the ink, not over it; and the air lies behind people more than in front of them. What is out of focus or streaked has lost its lines already
       const mark = texture(tS, q).a, crisp = float(1).sub(select(S.aperture.greaterThan(0.001), smoothstep(0.05, 0.75, texture(dof, q).a), float(0))).mul(float(1).sub(saturate(S.radial.mul(6)))), air = float(1).sub(max(inkIn(mark), held.mul(0.9)).mul(crisp).mul(S.inkHold)).mul(float(1).sub(figureIn(mark).mul(crisp).mul(S.clear))).toVar();
       // the finest detail, brought out as far as its surroundings allow: next to a black line or a glare hardly at all (after AMD's contrast adaptive sharpening)
@@ -143,7 +149,9 @@ export class Post {
       // a point that is darker than what surrounds it is drawn a little darker still, a lighter one lighter
       If(S.clarity.greaterThan(0.001), () => { const wide = texture(this.down[2].texture, q).rgb, a = luminance(col).add(0.012), b = luminance(max(wide, 0)).add(0.012); col.mulAssign(clamp(pow(a.div(b), S.clarity), 0.62, 1.45)); });
       // exposure and grade
-      let c: N = col.mul(S.exposure).mul(S.gain).add(S.lift.mul(0.05)); c = pow(max(c, 0), S.gamma); const l0 = luminance(c); c = mix(vec3(l0), c, S.sat); c = max(c.sub(0.18).mul(S.contrast).add(0.18), 0);
+      let c: N = col.mul(S.exposure).mul(S.gain).add(S.lift.mul(0.05)); c = pow(max(c, 0), S.gamma); const l0 = luminance(c); c = max(mix(vec3(l0), c, S.sat), 0);
+      // contrast in stops round middle grey, as film has it: every stop below it sinks a little further, every stop above it rises, and the darks keep their colours instead of being cut off
+      c = c.mul(pow(clamp(luminance(c), 1e-4, 0.65).div(0.18), S.contrast.sub(0.75)));
       const toe = smoothstep(0.42, 0, l0); c = mix(c, c.mul(S.shadowTint.mul(1.7)).add(S.shadowTint.mul(0.004)), toe.mul(S.split)); c = mix(c, c.mul(S.highTint), smoothstep(0.4, 1.1, l0).mul(S.split.mul(2)));
       // neutral tone curve: colours stay themselves until they are nearly white
       const x = min(c.r, min(c.g, c.b)), off = select(x.lessThan(0.08), x.sub(x.mul(x).mul(6.25)), float(0.04)); let k: N = c.sub(off.mul(0.6)); const pk = max(k.r, max(k.g, k.b)), sc = 0.70, d = 1 - sc, np = float(1).sub(float(d * d).div(pk.add(d - sc))), kk = k.mul(np.div(max(pk, 1e-4))), gg = float(1).sub(float(1).div(pk.sub(np).mul(0.13).add(1)));
@@ -168,7 +176,7 @@ export class Post {
   private uW = f(1280);
   setSize(w: number, h: number) {
     if (w === this.w && h === this.h) return; this.w = w; this.h = h; this.uW.value = w; G.pixel.value = 1 / h; const unit = lineUnit(w, h, this.scene.samples > 1); G.line.value = unit / h; this.reach.value = Math.max(1, Math.round(unit)); this.thin.value = Math.min(1, unit + 0.12); const q = (t: THREE.RenderTarget, d: number) => t.setSize(Math.max(2, Math.ceil(w / d)), Math.max(2, Math.ceil(h / d)));
-    this.scene.setSize(w, h); this.nooks.setSize(w, h); this.lines.setSize(w, h); q(this.half, 2); q(this.wet, 2); q(this.warp, 2); q(this.vol, 4); q(this.shaft, 4); q(this.dof, 2); q(this.dof0, 2); q(this.movers.target, 2); q(this.flow, 2); q(this.streak, 2); q(this.far1, 8); const tk = Math.min(8, Math.max(2, Math.round(h / 8 / 22))); this.tileK.value = tk; q(this.far2, 8 * tk); q(this.far3, 8 * tk); this.still = true; this.down.forEach((t, i) => q(t, 4 << i)); this.up.forEach((t, i) => q(t, 4 << i));
+    this.scene.setSize(w, h); this.nooks.setSize(w, h); this.air.setSize(w, h); this.lines.setSize(w, h); q(this.half, 2); q(this.wet, 2); q(this.warp, 2); q(this.vol, 4); q(this.shaft, 4); q(this.dof, 2); q(this.dof0, 2); q(this.movers.target, 2); q(this.flow, 2); q(this.streak, 2); q(this.far1, 8); const tk = Math.min(8, Math.max(2, Math.round(h / 8 / 22))); this.tileK.value = tk; q(this.far2, 8 * tk); q(this.far3, 8 * tk); this.still = true; this.down.forEach((t, i) => q(t, 4 << i)); this.up.forEach((t, i) => q(t, 4 << i));
   }
   private m = new THREE.Matrix4(); private v = new THREE.Vector3();
   private motion(r: THREE.WebGPURenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
@@ -185,13 +193,13 @@ export class Post {
     const s = this.v.copy(SKY.dir.value), face = s.dot(c.fwd.value); this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); s.multiplyScalar(500).add(c.pos.value).applyMatrix4(this.m); c.sun.value.set(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5); const off = Math.max(Math.abs(s.x), Math.abs(s.y)); c.sunVis.value = Math.max(0, Math.min(1, (face - 0.1) * 2.5)) * Math.max(0, Math.min(1, 2.4 - off));
     // the renderer counts pictures by the browser's clock; we may draw several in one tick, or wait a minute between two
     (r as any)._nodes?.nodeFrame?.update();
-    SEEN.water = false; r.setRenderTarget(this.scene);
+    SEEN.water = SEEN.pools = false; r.setRenderTarget(this.scene);
     if (this.nooks.on) { // another place all of a sudden: the picture before knows nothing about it, so this one is drawn twice
       const P = c.pos.value as THREE.Vector3, F = c.fwd.value as THREE.Vector3; if (this.fresh || P.distanceToSquared(this.lastQ) > 9 || F.dot(this.lastG) < 0.8 * F.length() * this.lastG.length()) this.nooks.forget(); this.fresh = false; this.lastQ.copy(P); this.lastG.copy(F);
       if (!this.nooks.known) { r.render(scene, cam); this.nooks.run(r, this.m); r.setRenderTarget(this.scene); }
     }
-    r.render(scene, cam); this.nooks.run(r, this.m); const wet = this.useWet && SEEN.water; this.uWet.value = wet ? 1 : 0; if (wet) { this.vp.value.copy(this.m); this.pWet.run(r, this.wet); }
-    this.pInk.run(r, this.lines);
+    r.render(scene, cam); this.nooks.run(r, this.m); const wet = this.useWet && (SEEN.water || SEEN.pools); this.uWet.value = wet ? 1 : 0; if (wet) { this.vp.value.copy(this.m); this.pWet.run(r, this.wet); }
+    this.pInk.run(r, this.lines); if (this.shade) this.air.run(r, this.shade);
     const wn = this.useWarp && this.warps ? this.warps.count : 0; this.uWarp.value = wn ? 1 : 0; if (wn) { r.setRenderTarget(this.warp); r.render(this.warps!.scene, cam); }
     this.pHalf.run(r, this.half); for (let i = 0; i < LV; i++) this.pDown[i].run(r, this.down[i]); for (let i = LV - 2; i >= 0; i--) this.pUp[i].run(r, this.up[i]);
     this.pVol.run(r, this.vol); if (look.god.value > 0.001) this.pShaft.run(r, this.shaft);

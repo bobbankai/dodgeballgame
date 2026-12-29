@@ -42,7 +42,9 @@ function layer(name: string, img: any) {
 }
 
 // ── pieces ──
-/** flat arrays, one vertex = position 3, normal 3, picture 4 (u, v, layer, sway), colour 4 (linear rgb, occlusion) */
+/** how smooth things are, by the name of their picture: 0 raw .. 1 a mirror */
+const SMOOTH: [RegExp, number][] = [[/Metal/, 0.62], [/Furniture/, 0.44], [/RoundTiles/, 0.46], [/Glass/, 0.1], [/WoodTrim/, 0.34], [/Props/, 0.36], [/Cloth|Banner/, 0.06], [/RockTrim/, 0.36], [/Plaster/, 0.20], [/Brick/, 0.24], [/Bark/, 0.16]], smoothOf = (name: string) => SMOOTH.find(([r]) => r.test(name))?.[1] ?? 0.28;
+/** flat arrays, one vertex = position 3, normal 3, picture 4 (u, v, layer, sway; for solid things how smooth they are), colour 4 (linear rgb, occlusion) */
 export interface Geo { pos: Float32Array; nor: Float32Array; tuv: Float32Array; col: Float32Array; idx: Uint32Array | number[]; cloth?: Uint8Array; /** the same piece with fewer triangles, for far away */ lods?: Uint16Array[]; /** its tuv already say which stone each point belongs to, and how that is turned */ own?: boolean }
 export interface Piece { name: string; solid: Geo | null; leaf: Geo | null; box: THREE.Box3; tris: number }
 export const PIECES = new Map<string, Piece>();
@@ -55,7 +57,7 @@ function read(m: THREE.Mesh, H: number, soft: number): { g: Geo; leaf: boolean }
   const g = m.geometry, M = m.material as any, P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, n = P.count, name = (M.name as string).split('.')[0], glass = /Glass/.test(name), leaf = !glass && (M.alphaTest > 0 || M.transparent) && !/^Bark/.test(name), cloth = /Cloth|Banner/.test(name);
   const lay = glass ? GLASS : M.map?.image ? layer(M.map.name || M.map.image.name || name, M.map.image) : 0, o: Geo = { pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), tuv: new Float32Array(n * 4), col: new Float32Array(n * 4), idx: g.index ? new Uint32Array(g.index.array) : Uint32Array.from({ length: n }, (_, i) => i), cloth: new Uint8Array(n).fill(cloth ? 1 : 0) }, k = M.color as THREE.Color;
   for (let i = 0; i < n; i++) {
-    o.pos.set([P.getX(i), P.getY(i), P.getZ(i)], i * 3); o.nor.set([Nn.getX(i), Nn.getY(i), Nn.getZ(i)], i * 3); const h = clamp(P.getY(i) / Math.max(H, 0.1)); o.tuv.set([U ? U.getX(i) : 0, U ? U.getY(i) : 0, lay, leaf ? 0.25 + 0.75 * h : 0], i * 4);
+    o.pos.set([P.getX(i), P.getY(i), P.getZ(i)], i * 3); o.nor.set([Nn.getX(i), Nn.getY(i), Nn.getZ(i)], i * 3); const h = clamp(P.getY(i) / Math.max(H, 0.1)); o.tuv.set([U ? U.getX(i) : 0, U ? U.getY(i) : 0, lay, leaf ? 0.25 + 0.75 * h : smoothOf(M.map?.name || name)], i * 4);
     if (glass) o.col.set([0, 0, 0, C && C.itemSize > 3 ? C.getW(i) : 1], i * 4); else o.col.set([(C ? C.getX(i) : 1) * k.r, (C ? C.getY(i) : 1) * k.g, (C ? C.getZ(i) : 1) * k.b, C && C.itemSize > 3 ? C.getW(i) : 1], i * 4);
   }
   if (leaf) { // a crown is a ball: dark inside and underneath, light on top
@@ -85,6 +87,7 @@ export interface Skin {
   /** stained and darkened below this height (a drowned house). `line` = pale tide mark */ wet?: { y: number; h?: number; col?: string; k?: number; line?: number };
   /** repaint by picture: { Roof: ['#3c4a4e', 1] } turns everything whose texture name contains 'Roof' that colour, keeping its light and dark */ paint?: Record<string, [string, number]>;
   /** wash everything towards one colour, 0..1 */ wash?: [string, number]; /** multiply */ tint?: string;
+  /** how smooth bare stone is, 0 raw .. 1 a mirror (0.3): steps that many feet have worn, wet rock. Things with a picture bring their own */ smooth?: number;
   /** brightness of the lit windows (shared uniform, so they can go out together) */ win?: N; gloss?: number; sway?: number; /** thin things that may stand between the camera and him: they dissolve instead of hiding him */ peek?: boolean;
 }
 export interface Soil { read(xz: N): N }
@@ -100,8 +103,10 @@ export function kitMaterial(kind: 'solid' | 'leaf', s: Skin = {}, inst = false) 
   // bare stone brings no picture: its uv say how it is turned and give it a number of its own (Batch.build)
   const st = s.stone ? (stoneOn(s.stone[0], positionWorld, normalWorld, T.y, T.x, s.stone[2] ?? 1).toVar() as N) : null, low = st ? st.z.sub(0.5) : float(0), wide = noise(positionWorld.xz.add(positionWorld.y.mul(0.37)).mul(0.23)).r;
   const bed = s.soil ? (s.soil.read(positionWorld.xz).toVar() as N) : null, buried = bed ? (smoothstep(0.34, 0.03, positionWorld.y.sub(bed.x).add(wide.sub(0.5).mul(0.62)).add(low.mul(0.22))).toVar() as N) : null;
+  // what stands out of a stone is worn smooth, what lies deep and the cracks are not; pale, worn edges of wood and iron shine more than their dark hollows; below the tide mark all of it is wet
+  let slick: N = mix(T.w.add(dot(pic.rgb, vec3(0.3, 0.59, 0.11)).sub(0.22).mul(0.30)), st ? float(s.smooth ?? 0.30).add(low.mul(0.42)).sub(st.y.mul(0.30)) : float(s.smooth ?? 0.30), bare); if (s.top) slick = slick.sub(smoothstep(s.top.from ?? 0.45, 0.92, normalWorld.y).mul(s.top.k * 0.12)); if (s.wet) slick = mix(slick, float(0.74), smoothstep((s.wet.h ?? 1.1) * 0.8, 0, positionWorld.y.sub(s.wet.y).add(wide.sub(0.5).mul(0.7))).mul(s.wet.k ?? 0.85)); if (buried) slick = mix(slick, float(0.14), buried);
   const m = new CelMaterial({
-    kind: 'world', vc: true, side: THREE.DoubleSide, foliage: kind === 'leaf', gloss: s.gloss ?? 0.05, lines: buried && kind === 'solid' ? mix(float(KIND.solid), float(KIND.ground), smoothstep(0.25, 0.75, buried)) : undefined, normal: buried ? (n) => { /* the earth against its foot takes light as the slope does, not as a level floor would */ const e = 0.8, X = s.soil!.read(positionWorld.xz.add(vec2(e, 0))).x, Z = s.soil!.read(positionWorld.xz.add(vec2(0, e))).x; return normalize(mix(n, normalize(vec3(bed!.x.sub(X), e, bed!.x.sub(Z))), buried.mul(0.92))); } : undefined,
+    kind: 'world', vc: true, side: THREE.DoubleSide, foliage: kind === 'leaf', gloss: s.gloss ?? 0.05, smooth: s.gloss !== undefined ? undefined : kind === 'leaf' ? 0.30 : slick, lines: buried && kind === 'solid' ? mix(float(KIND.solid), float(KIND.ground), smoothstep(0.25, 0.75, buried)) : undefined, normal: buried ? (n) => { /* the earth against its foot takes light as the slope does, not as a level floor would */ const e = 0.8, X = s.soil!.read(positionWorld.xz.add(vec2(e, 0))).x, Z = s.soil!.read(positionWorld.xz.add(vec2(0, e))).x; return normalize(mix(n, normalize(vec3(bed!.x.sub(X), e, bed!.x.sub(Z))), buried.mul(0.92))); } : undefined,
     albedo: ({ P, N: Nw, base }) => {
       let c: N = mix(base.mul(mix(pic.rgb, vec3(1), bare)), vec3(0.012, 0.016, 0.022), glass); const n = triNoise(P, Nw, 0.17);
       for (const [k, [col, a]] of Object.entries(s.paint ?? {})) for (const [nm, i] of layerOf) if (nm.includes(k)) c = mix(c, V3(col).mul(dot(c, vec3(0.3, 0.59, 0.11)).mul(3.2)), step(abs(T.z.sub(i)), 0.5).mul(a));
