@@ -77,5 +77,52 @@
   "bad": [],
   "day": "2026-12-28",
   "commit": "524dd1f"
+ },
+ "wake": {
+  "pass": true,
+  "sec": 26.58,
+  "smooth": 0.28,
+  "rough": 0.593,
+  "camj": 0.019,
+  "dup": 0.008,
+  "energy": 0.091,
+  "camv": 0.021,
+  "shot": 2.66,
+  "contrast": 0.62,
+  "bad": [],
+  "day": "2026-12-28",
+  "commit": "ba8572d"
+ },
+ "gate": {
+  "pass": true,
+  "sec": 31.71,
+  "smooth": 0.391,
+  "rough": 0.938,
+  "camj": 0.028,
+  "dup": 0,
+  "energy": 0.054,
+  "camv": 0.005,
+  "shot": 2.88,
+  "contrast": 0.776,
+  "bad": [],
+  "day": "2026-12-28",
+  "commit": "ba8572d"
+ },
+ "beads": {
+  "pass": false,
+  "sec": 34.38,
+  "smooth": 0.41,
+  "rough": 0.881,
+  "camj": 0.067,
+  "dup": 0,
+  "energy": 0.046,
+  "camv": 0.008,
+  "shot": 2.86,
+  "contrast": 0.769,
+  "bad": [
+   "smooth"
+  ],
+  "day": "2026-12-28",
+  "commit": "ebb8050"
  }
 }

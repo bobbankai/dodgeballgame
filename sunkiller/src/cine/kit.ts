@@ -29,7 +29,8 @@ export const palm = (who: Actor, o: string, side: 'L' | 'R') => who.root.getWorl
 /** a fingertip goes to a place and rests there: the hand is put wherever the finger needs it */
 export function touch(c: Cut, t0: number, t1: number, who: Actor, side: 'L' | 'R', at: () => THREE.Vector3, o: { in?: number; out?: number; rot?: () => THREE.Quaternion; tip?: string; len?: number; fingers?: string; pole?: THREE.Vector3 } = {}) {
   const a = o.in ?? 0.5, b = o.out ?? 0.4, k = who.body.hipH / 1.043, tip = V(), hand = V(), off = V(), h: any = { pos: V(), rot: undefined, w: 0, world: true, fingers: o.fingers ?? 'point', pole: o.pole }, mine = () => who.hands[side] === h; c.actors.add(who);
-  const go = () => { if (o.rot) h.rot = o.rot(); who.worldPos((o.tip ?? 'index3') + side, tip, V((side === 'L' ? 1 : -1) * (o.len ?? 0.024) * k, 0, 0)); who.worldPos('hand' + side, hand); off.subVectors(tip, hand); h.pos.copy(at()).sub(off); };
+  const HL = who.glb.extras?.HL as number | undefined, len = o.len !== undefined ? o.len * k : HL ? HL * 0.094 : 0.024 * k; // from the last joint to the pad of the finger
+  const go = () => { if (o.rot) h.rot = o.rot(); who.worldPos((o.tip ?? 'index3') + side, tip, V((side === 'L' ? 1 : -1) * len, 0, 0)); who.worldPos('hand' + side, hand); off.subVectors(tip, hand); h.pos.copy(at()).sub(off); };
   c.at(t0, () => { who.hands[side] = h; go(); }).tween(t0, t1, go, 'linear').tween(t0, t0 + a, (u) => { h.w = u; }, 'io').tween(t1 - b, t1, (u) => { h.w = 1 - u; }, 'io').at(t1 + 0.01, () => { if (mine()) delete who.hands[side]; }); c.clean.push(() => { if (mine()) delete who.hands[side]; }); return c;
 }
 /** two people hold hands: palms together, hanging between them as low as both can reach, a little behind when they walk. `k` (0..1) can be driven from outside */

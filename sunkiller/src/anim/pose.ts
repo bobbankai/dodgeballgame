@@ -27,25 +27,27 @@ export interface Key {
 }
 export interface Move { keys: Key[]; dur?: number; loop?: boolean; drag?: number; alive?: number; fps?: number; ev?: [number, string][]; /** how loosely the body follows its keys: 1 = overshoots and settles like flesh, 0 = exactly as keyed */ soft?: number; /** false: feet glide between keys instead of stepping (skids) */ step?: boolean; /** knees go with the pelvis, not with the ground: somersaults */ tumble?: boolean }
 
-/** curls in degrees [index, middle, ring, little] x [knuckle, middle, tip], spread, thumb [across, bend, tip] */
+/** curls in degrees [index, middle, ring, little] x [knuckle, middle, tip], spread, thumb: its root turned about [the arm, up, ahead], then bend and tip. The closed
+ * ones were worked out against the hand's own shape (tools/chars/hands.py): the thumb lies on the fingers or round the handle and never goes through them */
 const F: Record<string, { c: number[][]; s: number; th: number[] }> = {
-  flat: { c: [[2, 4, 3], [2, 4, 3], [3, 5, 3], [4, 6, 4]], s: 3, th: [5, 5, 5] },
-  relax: { c: [[16, 22, 12], [22, 28, 15], [27, 32, 18], [30, 34, 20]], s: 3, th: [18, 14, 14] },
-  /** hands of someone running: closed, not clenched */ run: { c: [[34, 58, 30], [40, 64, 34], [44, 66, 36], [48, 66, 38]], s: 2, th: [30, 24, 22] },
-  open: { c: [[-8, 6, 4], [-6, 5, 4], [-6, 6, 4], [-8, 8, 5]], s: 13, th: [-12, 2, -4] },
-  spread: { c: [[-16, 14, 14], [-12, 12, 12], [-12, 14, 14], [-14, 18, 16]], s: 19, th: [-20, 4, 8] },
-  claw: { c: [[-14, 52, 40], [-10, 55, 42], [-8, 56, 42], [-8, 58, 44]], s: 14, th: [6, 30, 34] },
-  fist: { c: [[74, 92, 58], [80, 96, 60], [82, 96, 60], [82, 94, 58]], s: 0, th: [44, 34, 46] },
-  grip: { c: [[56, 72, 44], [62, 78, 46], [66, 80, 46], [68, 80, 46]], s: 1, th: [40, 24, 30] },
-  hold: { c: [[34, 42, 24], [38, 46, 26], [42, 48, 28], [44, 50, 28]], s: 5, th: [28, 18, 18] },
-  cup: { c: [[20, 30, 20], [22, 32, 20], [24, 34, 22], [26, 36, 24]], s: 4, th: [22, 12, 10] },
-  point: { c: [[0, 4, 3], [70, 88, 55], [76, 90, 56], [78, 90, 56]], s: 1, th: [42, 34, 40] },
-  /** the small salute */ two: { c: [[4, 8, 5], [6, 10, 6], [72, 88, 54], [74, 88, 54]], s: 1, th: [44, 34, 40] },
-  pinch: { c: [[46, 44, 22], [34, 36, 20], [26, 30, 18], [20, 26, 16]], s: 6, th: [38, 14, 12] },
-  pray: { c: [[0, 2, 2], [0, 2, 2], [0, 2, 2], [0, 2, 2]], s: 0, th: [-6, 2, 2] },
+  flat: { c: [[2, 4, 3], [2, 4, 3], [3, 5, 3], [4, 6, 4]], s: 3, th: [4, 2, -2, 5, 5] },
+  relax: { c: [[16, 22, 12], [22, 28, 15], [27, 32, 18], [30, 34, 20]], s: 3, th: [18, 8, -8, 12, 12] },
+  /** hands of someone running: closed, not clenched */ run: { c: [[34, 58, 30], [40, 64, 34], [44, 66, 36], [48, 66, 38]], s: 2, th: [30, 20, -6, 24, 20] },
+  open: { c: [[-8, 6, 4], [-6, 5, 4], [-6, 6, 4], [-8, 8, 5]], s: 13, th: [-11, -4, 5, 2, -4] },
+  spread: { c: [[-16, 14, 14], [-12, 12, 12], [-12, 14, 14], [-14, 18, 16]], s: 19, th: [-18, -7, 9, 4, 8] },
+  claw: { c: [[-14, 52, 40], [-10, 55, 42], [-8, 56, 42], [-8, 58, 44]], s: 14, th: [5, 2, -3, 30, 34] },
+  fist: { c: [[84, 100, 62], [88, 103, 64], [90, 103, 64], [90, 100, 60]], s: 0, th: [65, 11, 2, 27, 36] },
+  grip: { c: [[56, 72, 44], [62, 78, 46], [66, 80, 46], [68, 80, 46]], s: 1, th: [33, 8, -11, 49, 12] },
+  hold: { c: [[34, 42, 24], [38, 46, 26], [42, 48, 28], [44, 50, 28]], s: 5, th: [30, 16, -6, 10, 10] },
+  cup: { c: [[20, 30, 20], [22, 32, 20], [24, 34, 22], [26, 36, 24]], s: 4, th: [18, 8, -10, 10, 10] },
+  point: { c: [[0, 4, 3], [70, 88, 55], [76, 90, 56], [78, 90, 56]], s: 1, th: [65, 18, 2, 16, 34] },
+  /** the small salute */ two: { c: [[4, 8, 5], [6, 10, 6], [72, 88, 54], [74, 88, 54]], s: 1, th: [65, 34, 5, 13, 31] },
+  pinch: { c: [[52, 62, 42], [34, 36, 20], [26, 30, 18], [20, 26, 16]], s: 6, th: [13, 28, -15, 6, -4] },
+  pray: { c: [[0, 2, 2], [0, 2, 2], [0, 2, 2], [0, 2, 2]], s: 0, th: [2, 22, -6, 4, 4] },
+  /** round somebody else's hands */ wrap: { c: [[14, 18, 10], [16, 20, 12], [18, 22, 12], [20, 24, 14]], s: 2, th: [26, 18, -8, 14, 14] },
+  /** somebody's fingers lie on these, the thumb over them */ carry: { c: [[8, 16, 12], [10, 18, 12], [12, 20, 14], [16, 24, 16]], s: 2, th: [34, 16, -8, 16, 14] },
 };
 export const fingerPreset = (name: string) => F[name] ?? F.relax;
-const NF = 16; // 12 curls, spread, 3 thumb
 const fvec = (n: string) => { const f = fingerPreset(n); return [...f.c.flat(), f.s, ...f.th]; }; const fmem = new Map<string, number[]>();
 /** a preset as numbers for setFingers */ export const fingersOf = (n: string) => fmem.get(n) ?? (fmem.set(n, fvec(n)), fmem.get(n)!);
 
@@ -62,7 +64,7 @@ export function handRot(o: string, side: Side, out: THREE.Quaternion) { const [f
 export function setFingers(pose: Pose, s: Side, v: ArrayLike<number>) {
   const g = s === 'L' ? 1 : -1, q = pose.q; const put = (n: string, x: number, y: number, z: number) => { q0.setFromEuler(e0.set(rad(x), rad(y), rad(z), 'YZX')); q0.toArray(q as any, B[n + s] * 4); };
   for (let k = 0; k < 4; k++) { const n = FINGERS[k + 1], sp = (1.2 - k) * v[12] * 0.7; for (let j = 0; j < 3; j++) put(n + (j + 1), 0, j === 0 ? -g * sp : 0, -g * v[k * 3 + j]); }
-  put('thumb1', v[13] * 0.9, g * v[13] * 0.35, -g * v[13] * 0.45); put('thumb2', v[14] * 0.25, g * v[14] * 0.9, -g * v[14] * 0.2); put('thumb3', v[15] * 0.25, g * v[15] * 0.9, -g * v[15] * 0.2);
+  put('thumb1', v[13], g * v[14], g * v[15]); for (const [n, a] of [['thumb2', v[16]], ['thumb3', v[17]]] as [string, number][]) { const h = Math.sin(rad(a) / 2); q0.set(0.492 * h, 0.782 * g * h, -0.383 * g * h, Math.cos(rad(a) / 2)).toArray(q as any, B[n + s] * 4); } // the thumb's own hinge
 }
 
 /** a mass on a spring: f = how quick (Hz), z = how damped, r = how eagerly it starts */
@@ -154,5 +156,5 @@ export function bakeMove(m: Move, body: Body, name = 'move'): Clip {
     for (let k = 0; k < NB * 4; k += 4) { if (f && prev[k] * pose.q[k] + prev[k + 1] * pose.q[k + 1] + prev[k + 2] * pose.q[k + 2] + prev[k + 3] * pose.q[k + 3] < 0) for (let i = 0; i < 4; i++) pose.q[k + i] *= -1; }
     prev.set(pose.q); Q.set(pose.q, f * NB * 4); P[f * 3] = pose.p.x / hipH; P[f * 3 + 1] = pose.p.y / hipH; P[f * 3 + 2] = pose.p.z / hipH;
   }
-  void NF; return { name, n, fps, dur, loop: !!m.loop, q: Q, p: P, ev: m.ev };
+  return { name, n, fps, dur, loop: !!m.loop, q: Q, p: P, ev: m.ev };
 }

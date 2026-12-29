@@ -103,10 +103,24 @@ class Build:
             for p in self.skin: pos, _, m = bake_maps(p, n, n); T = more(T, pos, m)
         g = im(T); [setattr(p, 'img', g) for p in self.skin]
         for p in self.skin: p.C[:, 2] = 1; p.C[:, 1] = 0.12
+    def hands(self, HL, **k):
+        """sculpted arms and hands instead of the old ones (hands.py). They get the best place in the picture, the rest of the skin a small one"""
+        import hands; A = hands.arms(self, HL, **k); self.HL = HL; assert len({id(p.img) for p in self.cloth}) <= 4
+        for p in self.skin: p.rect = (1536, 1024, 512, 512)
+        for p in A: p.rect = (0, 0, 1024, 1024)
+        self.skin += A
+    def bare(self, collar, hem=-1.0, sole=-1.0):
+        """only skin that can ever be seen stays: the neck above `collar`, legs between `sole` and `hem`, and sculpted arms. The rest goes, out of the model and out of the picture"""
+        old = [q for q in (p.keep((p.V[:, 1] > collar) | ((p.V[:, 1] < hem) & (p.V[:, 1] > sole)), 'any') for p in self.skin if not p.name.startswith('arm')) if len(q.F)]; self.skin = old + [p for p in self.skin if p.name.startswith('arm')]
+        if not old: return
+        T = arr(old[0].img).copy(); n = T.shape[0]; m = np.zeros((n, n), bool)
+        for p in old: m |= bake_maps(p, n, n)[2]
+        near = dilate(np.where(m[..., None], T[..., :3], 0), m, 10); T[..., :3] = np.where((np.abs(near).sum(-1) > 0)[..., None], near, np.median(T[m][:, :3], 0)); g = im(T); [setattr(p, 'img', g) for p in old]
     def cull(self, near=0.02):
         """drop skin that tight clothes hide"""
         s = Surface(self.cloth); out = []
-        for p in self.skin: t = s.hit(p.V - p.N * 0.004, p.N); hid = (t < near); q = p.keep(~hid, 'any'); out += [q] if len(q.F) else []
+        el, wr = abs(self.sk.p('lowerArmL')[0]), abs(self.sk.p('handL')[0])
+        for p in self.skin: t = s.hit(p.V - p.N * 0.004, p.N); hid = (t < near) & (~np.array(p.name.startswith('arm')) | (np.abs(p.V[:, 0]) < el + 0.45 * (wr - el))); q = p.keep(~hid, 'any'); out += [q] if len(q.F) else []
         self.skin = out
     def surf(self, extra=()): return Surface(self.skin + self.cloth + list(extra))
     def add(self, name, V, F, UV, img, gloss=0.1, bone=None, sf=None, w=None, outline=1.0, tile=(1, 1)):
@@ -133,7 +147,7 @@ class Build:
             if back and src is not p: p.UV = np.tile([0.3, 0.02], (len(p.V), 1))
             if streak and not back and streak(p): p.C[:, 2] = 1
     def save(self, name, size=1024, extras=None):
-        sk = self.sk; k = {}; order = []
+        sk = self.sk; k = {}; order = []; extras = {**(extras or {}), **({'HL': self.HL} if hasattr(self, 'HL') else {})}
         for p in self.skin: p.slot = 'skin'
         for i, p in enumerate(self.cloth): p.slot = 'c%d' % [id(q.img) for q in self.cloth].index(id(p.img))
         ids = {id(p.img): p for p in self.pieces}; names = {q: 's%d' % i for i, q in enumerate(ids)}
@@ -187,28 +201,32 @@ def aged(T, q, m):
 CREAM = [(0, '#7d6a58'), (0.35, '#c9b797'), (0.7, '#efe4cc'), (1, '#fffaf0')]; BLOND = [(0, '#8f7446'), (0.35, '#cdb27a'), (0.75, '#f3e4ba'), (1, '#fffdf2')]; INK = [(0, '#07070b'), (0.5, '#15151d'), (0.85, '#33343f'), (1, '#6a6c7a')]
 
 def orli6():
-    sk, P = load('avatarsample_e'); scaled(sk, P, 0.80, 1.17, 0.94, 0.95, 1.0, skirt=(0.94, 1.22, 0.94)); b = Build(sk, P); b.tone((1.0, 0.975, 0.985)); dress = b.c('Onepice')[0]; hem = dress.V[:, 1].min()
-    def d(T, q, m): T = regrade(T, CREAM, 0.72); n = fbm(q * 26, 4); T[..., :3] *= (0.92 + 0.16 * n)[..., None]; y = q[..., 1] - hem; a = np.arctan2(q[..., 0], q[..., 2]); k = np.abs((a * 11 / math.pi) % 1 - 0.5) * 2; g = np.clip(sstep(0.004, 0.001, np.abs(y - 0.016)) + sstep(0.004, 0.001, np.abs(y - 0.050)) + sstep(0.0035, 0.001, np.abs(y - 0.021 - 0.024 * k)), 0, 1) * (y < 0.06); T[..., :3] = mixc(T[..., :3], hexc('#d59a35') * np.ones_like(T[..., :3]), g * 0.75 * m); return T
-    b.paint(dress, d); dress.C[:, 1] = 0.03
+    sk, P = load('avatarsample_e'); scaled(sk, P, 0.80, 1.17, 0.94, 0.95, 1.0, skirt=(0.94, 1.22, 0.94)); b = Build(sk, P); b.tone((1.0, 0.975, 0.985)); b.hands(0.104, young=1.0); dress = b.c('Onepice')[0]; hem = dress.V[:, 1].min()
+    def d(T, q, m):
+        T = regrade(T, CREAM, 0.72); n = fbm(q * 26, 4); T[..., :3] *= (0.92 + 0.16 * n)[..., None]; y = q[..., 1] - hem; a = np.arctan2(q[..., 0], q[..., 2]); k = np.abs((a * 11 / math.pi) % 1 - 0.5) * 2; g = np.clip(sstep(0.004, 0.001, np.abs(y - 0.016)) + sstep(0.004, 0.001, np.abs(y - 0.050)) + sstep(0.0035, 0.001, np.abs(y - 0.021 - 0.024 * k)), 0, 1) * (y < 0.06); T[..., :3] = mixc(T[..., :3], hexc('#d59a35') * np.ones_like(T[..., :3]), g * 0.75 * m)
+        for sg in (-1, 1): r = np.linalg.norm(q - np.array([sg * 0.2875, 0.8625, 0.0130]), axis=-1); T[..., :3] = np.where((r < 0.0125)[..., None] & m[..., None], np.median(T[(r > 0.0125) & (r < 0.018) & m][:, :3], 0), T[..., :3])   # the drawn buttons make room for real ones
+        return T
+    b.paint(dress, d); dress.C[:, 1] = 0.03; horn = sw_cloth('#d9a866', '#f6dcae')
+    for sg in (-1, 1): n = unit(np.array([sg * 0.18, 0.93, 0.30])); o = np.array([sg * 0.2875, 0.8625, 0.0130]); o = o + n * (0.05 - Surface([dress]).hit([o + n * 0.05], [-n])[0] + 0.0012); X = unit(np.cross([0, 0, 1.0], n)); V, F, U = lathe([(0, 0.0012), (0.0042, 0.0011), (0.0050, 0.0019), (0.0064, 0.0017), (0.0070, 0.0002), (0.0, -0.0014)], 14); b.add('button', V @ np.stack([X, n, np.cross(X, n)], 0) + o, F, U * 0.3 + 0.3, horn, 0.35, outline=0.15)
     for p in b.c('Shoes'): p.img = im(regrade(arr(p.img), [(0, '#4b3a2c'), (0.5, '#95785a'), (1, '#dcc6a0')], 1)); p.C[:, 1] = 0.05
-    b.cull(); b.facepaint((1.0, 0.98, 0.99), blush(0.45), '#b59a66', '#6b4a34'); iris(b.f('EyeIris')[0], '#5a2f0c', '#d08a26', '#ffe08a', '#3a1a08'); b.haircol(BLOND, 1.0); scarf(b, 0.82, drop=0.004); b.save('orli6')
+    b.bare(sk.p('neck')[1] - 0.050, hem + 0.07); b.cull(); b.facepaint((1.0, 0.98, 0.99), blush(0.45), '#b59a66', '#6b4a34'); iris(b.f('EyeIris')[0], '#5a2f0c', '#d08a26', '#ffe08a', '#3a1a08'); b.haircol(BLOND, 1.0); scarf(b, 0.82, drop=0.004); b.save('orli6')
 def orli13():
-    sk, P = load('hairsample_female'); scaled(sk, P, 0.905, 1.03, 0.98); b = Build(sk, P); b.tone((1.0, 0.985, 0.98)); dress = b.c('Tops')[0]; hem = dress.V[:, 1].min()
+    sk, P = load('hairsample_female'); scaled(sk, P, 0.905, 1.03, 0.98); b = Build(sk, P); b.tone((1.0, 0.985, 0.98)); b.hands(0.146, young=0.35, slim=0.94); dress = b.c('Tops')[0]; k = b.cloth.index(dress); dress = b.cloth[k] = dress.keep(np.abs(dress.V[:, 0]) < abs(sk.p('handL')[0]) - 0.024, 'all'); hem = dress.V[:, 1].min()
     def d(T, q, m): T = regrade(T, [(0, '#a07a34'), (0.35, '#e6c069'), (0.7, '#fbe7ad'), (1, '#fffbe8')], 0.8); y = q[..., 1] - hem; a = np.arctan2(q[..., 0], q[..., 2]); k = np.abs((a * 13 / math.pi) % 1 - 0.5) * 2; g = np.clip(sstep(0.005, 0.001, np.abs(y - 0.02)) + sstep(0.005, 0.001, np.abs(y - 0.07)) + sstep(0.004, 0.001, np.abs(y - 0.026 - 0.036 * k)), 0, 1) * (y < 0.09); T[..., :3] = mixc(T[..., :3], hexc('#fffdf5') * np.ones_like(T[..., :3]), g * 0.8 * m); return T
     b.paint(dress, d)
     for p in b.c('Shoes'): p.img = im(regrade(arr(p.img), [(0, '#3f2a1c'), (0.5, '#8a5f3c'), (1, '#cfa777')], 1))
-    b.cull(); b.facepaint((1.0, 0.985, 0.98), blush(0.35), '#8f6f3e', '#5a3a28'); iris(b.f('EyeIris')[0], '#5a2f0c', '#cf8a26', '#ffe08a', '#3a1a08', 0.35); b.haircol([(0, '#6b4a22'), (0.4, '#b58a48'), (0.8, '#e6c67e'), (1, '#fff3cc')], 1.0); scarf(b, 0.86, drop=0.006); bracelet(b, 'L', s=0.9); b.save('orli13')
+    b.bare(sk.p('neck')[1] - 0.060, hem + 0.07); b.cull(); b.facepaint((1.0, 0.985, 0.98), blush(0.35), '#8f6f3e', '#5a3a28'); iris(b.f('EyeIris')[0], '#5a2f0c', '#cf8a26', '#ffe08a', '#3a1a08', 0.35); b.haircol([(0, '#6b4a22'), (0.4, '#b58a48'), (0.8, '#e6c67e'), (1, '#fff3cc')], 1.0); scarf(b, 0.86, drop=0.006); bracelet(b, 'L', s=0.9); b.save('orli13')
 def lior10():
-    sk, P = load('hairsample_male'); scaled(sk, P, 0.745, 1.19, 0.93, 0.95, 1.0, (0.97, 1, 0.97)); b = Build(sk, P); b.tone((1.0, 0.98, 0.965)); t = b.c('Tops')[0]
+    sk, P = load('hairsample_male'); scaled(sk, P, 0.745, 1.19, 0.93, 0.95, 1.0, (0.97, 1, 0.97)); b = Build(sk, P); b.tone((1.0, 0.98, 0.965)); b.hands(0.126, young=0.55, dirt=0.10); t = b.c('Tops')[0]
     def d(T, q, m): T = regrade(T, [(0, '#6b5a45'), (0.35, '#b49c78'), (0.7, '#ddcaa6'), (1, '#f7ecd4')], 0.95); n = fbm(q * 34, 4); w = 0.5 + 0.25 * np.sin(q[..., 0] * 900) + 0.25 * np.sin(q[..., 1] * 900); T[..., :3] *= (0.84 + 0.22 * n + 0.08 * w)[..., None]; return T
     b.paint(t, d); t.C[:, 1] = 0.02
     for p in b.c('Bottoms'): p.img = im(regrade(arr(p.img), [(0, '#1e1713'), (0.45, '#4a3a2e'), (1, '#8d745a')], 1.05))
     for p in b.c('Shoes'): p.img = im(regrade(arr(p.img), [(0, '#1f120b'), (0.5, '#553320'), (1, '#a5744a')], 1.05))
-    b.cull(); b.facepaint((1.0, 0.98, 0.965), blush(0.30), '#1a1518'); iris(b.f('EyeIris')[0], '#2c1407', '#8a531c', '#e0a654', '#170a04'); b.haircol(INK); b.belt(sk.p('hips')[1] + 0.01, 0.03, sw_leather()); b.save('lior10')
+    b.bare(sk.p('neck')[1] - 0.075); b.cull(); b.facepaint((1.0, 0.98, 0.965), blush(0.30), '#1a1518'); iris(b.f('EyeIris')[0], '#2c1407', '#8a531c', '#e0a654', '#170a04'); b.haircol(INK); b.belt(sk.p('hips')[1] + 0.01, 0.03, sw_leather()); b.save('lior10')
 def pim():
-    sk, P = load('avatarsample_e'); scaled(sk, P, 0.885, 1.09, 0.97, 0.98, 1.0); b = Build(sk, P); b.tone((0.97, 0.93, 0.90)); dress = b.c('Onepice')[0]; PAL = ['#3f6b62', '#8a5a34', '#5b6f4a', '#a8803c', '#4a5368', '#7c4540', '#8f8259']; b.paint(dress, lambda T, q, m: patchwork(T, q, m, PAL, 9.5)); dress.C[:, 1] = 0.02
+    sk, P = load('avatarsample_e'); scaled(sk, P, 0.885, 1.09, 0.97, 0.98, 1.0); b = Build(sk, P); b.tone((0.97, 0.93, 0.90)); b.hands(0.114, young=0.85, dirt=0.5); dress = b.c('Onepice')[0]; hem = dress.V[:, 1].min(); PAL = ['#3f6b62', '#8a5a34', '#5b6f4a', '#a8803c', '#4a5368', '#7c4540', '#8f8259']; b.paint(dress, lambda T, q, m: patchwork(T, q, m, PAL, 9.5)); dress.C[:, 1] = 0.02
     for p in b.c('Shoes'): p.img = im(regrade(arr(p.img), [(0, '#160f0b'), (0.5, '#3f2b1f'), (1, '#8a6544')], 1.05))
-    b.cull(); rng = np.random.default_rng(4); fr = [(rng.uniform(-0.05, 0.05), rng.uniform(0.026, 0.046), rng.uniform(0.0007, 0.0013)) for _ in range(34)]
+    b.bare(sk.p('neck')[1] - 0.055, hem + 0.07); b.cull(); rng = np.random.default_rng(4); fr = [(rng.uniform(-0.05, 0.05), rng.uniform(0.026, 0.046), rng.uniform(0.0007, 0.0013)) for _ in range(34)]
     def f(T, q, m):
         T = blush(0.35)(T, q, m); g = np.zeros(q.shape[:2]); 
         for x, y, r in fr: g = np.maximum(g, np.exp(-((q[..., 0] - x) ** 2 + (q[..., 1] - y) ** 2) / r ** 2))
@@ -253,7 +271,7 @@ def vigil():
     for p in b.pieces:
         if not hasattr(p, 'rect'): i = k.setdefault(id(p.img), len(k)); p.rect = (640 + 256 * (i % 5), 1536 + 256 * (i // 5), 256, 256)
     b.paste = [(W.panel(384, 640), (1664, 0))]; b.save('vigil', 2048, dict(coat=dict(b.vig['coat'], rect=[1664 / 2048, 0, 384 / 2048, 640 / 2048])))
-def folk(name, base, head=None, hk=1.0, cols=None, hair=None, tone=(0.96, 0.89, 0.85), eye=('#1a1410', '#5a4632', '#a89070'), s=1.0, face=None, brow='#2a1d16', long=1.0, hood=None, apron=None, wrap=None):
+def folk(name, base, head=None, hk=1.0, cols=None, hair=None, tone=(0.96, 0.89, 0.85), eye=('#1a1410', '#5a4632', '#a89070'), s=1.0, face=None, brow='#2a1d16', long=1.0, hood=None, apron=None, wrap=None, hand=(0.165, {})):
     sk, P = load(base)
     if head: s2, P2 = load(head); P = swap_head(sk, P, s2, P2, hk)
     scaled(sk, P, s, 0.97, 1.0); (lengthen(sk, P, long, -0.12) if long != 1 else None); b = Build(sk, P); b.cloth = [p for p in b.cloth if 'Tie' not in p.name and 'Accessory' not in p.name]; b.tone(tone)
@@ -262,7 +280,7 @@ def folk(name, base, head=None, hk=1.0, cols=None, hair=None, tone=(0.96, 0.89, 
         if st is None: continue
         def d(T, q, m, st=st): T = regrade(T, st, 1.0); n = fbm(q * 24, 4); T[..., :3] *= (0.78 + 0.42 * n)[..., None]; return T
         b.paint(p, d); p.C[:, 1] = 0.03
-    b.cull(); b.facepaint(tone, face, brow); iris(b.f('EyeIris')[0], *eye); b.haircol(hair)
+    b.hands(hand[0], **hand[1]); b.bare(sk.p('neck')[1] - 0.075, min(p.V[:, 1].min() for p in b.cloth if 'Shoes' not in p.name) + 0.06); b.cull(); b.facepaint(tone, face, brow); iris(b.f('EyeIris')[0], *eye); b.haircol(hair)
     if apron: b.belt(sk.p('hips')[1] + 0.06 * s, 0.035, sw_leather())
     if wrap:
         sf = b._sf(); nk = sk.p('neck'); C = sw_cloth(*wrap)
@@ -270,8 +288,8 @@ def folk(name, base, head=None, hk=1.0, cols=None, hair=None, tone=(0.96, 0.89, 
     if hood: hd, nk = sk.p('head'), sk.p('neck'); top = max(p.V[:, 1].max() for p in b.hair); V, F, U, path = make_hood(Surface(b.hair + b.face), sk, nk[1] - 0.06, top - 0.004, hd[1] + 0.045, 0.100, 1.05, 0.012, 0.03, drape=0.06); C = sw_cloth(*hood); b.add('hood', V, F, U, C, 0, w=weight_hood(sk, V), tile=(3, 2)); V, F, U = sweep(path, 0.010, 8); b.add('rim', V, F, U, C, 0, w=weight_hood(sk, V), tile=(1, 6))
     b.save(name)
 GREY = [(0, '#4a4a50'), (0.4, '#8f8f96'), (0.8, '#cfcfd2'), (1, '#ffffff')]; BROWN = [(0, '#120b08'), (0.5, '#3a2418'), (0.85, '#6b4a32'), (1, '#a98660')]
-def man(): folk('man', 'base_male', None, 1, {'Tops': [(0, '#1b1410'), (0.32, '#5a4330'), (0.62, '#a08a68'), (1, '#d8c7a2')], 'Bottoms': [(0, '#12100f'), (0.5, '#332a26'), (1, '#6b5a4a')], 'Shoes': [(0, '#120b07'), (0.5, '#3a281b'), (1, '#7d5c3c')]}, BROWN, (0.93, 0.84, 0.78), s=1.0, face=tired(0.5), apron=True, wrap=('#3c4a44', '#8fa08c'))
-def woman(): folk('woman', 'hairsample_female', 'base_female', 1, {'Tops': [(0, '#14201d'), (0.4, '#2f4a42'), (0.75, '#577a68'), (1, '#9db89a')], 'Shoes': [(0, '#120b07'), (0.5, '#3a281b'), (1, '#7d5c3c')]}, BROWN, (0.92, 0.83, 0.77), s=1.0, face=tired(0.5), long=2.0, hood=('#5a3428', '#b8795a'), apron=True)
-def oldwoman(): folk('oldwoman', 'hairsample_female', 'sendagaya_shino', 1, {'Tops': [(0, '#1a1018'), (0.4, '#3d2a3a'), (0.75, '#6b5064'), (1, '#a48a98')], 'Shoes': [(0, '#120b07'), (0.5, '#3a281b'), (1, '#7d5c3c')]}, GREY, (0.93, 0.85, 0.80), s=0.93, face=aged, brow='#9a9a9e', long=2.0, apron=True, wrap=('#6a5a34', '#c9b478'))
-def mother(): folk('mother', 'hairsample_female', 'sendagaya_shino', 1, {'Tops': [(0, '#2c3a4c'), (0.35, '#5f7d97'), (0.7, '#a9c0cc'), (1, '#eaf2f2')], 'Shoes': [(0, '#2a1a10'), (0.5, '#5c402b'), (1, '#a07c56')]}, [(0, '#7a5a30'), (0.4, '#bf9a5c'), (0.8, '#ecd49a'), (1, '#fff7dc')], (0.99, 0.95, 0.93), ('#4a260c', '#b87a2c', '#f4cf86'), s=1.05, face=blush(0.3), brow='#8a6a3c', long=2.05, apron=True)
+def man(): folk('man', 'base_male', None, 1, {'Tops': [(0, '#1b1410'), (0.32, '#5a4330'), (0.62, '#a08a68'), (1, '#d8c7a2')], 'Bottoms': [(0, '#12100f'), (0.5, '#332a26'), (1, '#6b5a4a')], 'Shoes': [(0, '#120b07'), (0.5, '#3a281b'), (1, '#7d5c3c')]}, BROWN, (0.93, 0.84, 0.78), s=1.0, face=tired(0.5), apron=True, wrap=('#3c4a44', '#8fa08c'), hand=(0.176, dict(bony=0.6, dirt=0.4)))
+def woman(): folk('woman', 'hairsample_female', 'base_female', 1, {'Tops': [(0, '#14201d'), (0.4, '#2f4a42'), (0.75, '#577a68'), (1, '#9db89a')], 'Shoes': [(0, '#120b07'), (0.5, '#3a281b'), (1, '#7d5c3c')]}, BROWN, (0.92, 0.83, 0.77), s=1.0, face=tired(0.5), long=2.0, hood=('#5a3428', '#b8795a'), apron=True, hand=(0.158, dict(slim=0.93, bony=0.25, dirt=0.25)))
+def oldwoman(): folk('oldwoman', 'hairsample_female', 'sendagaya_shino', 1, {'Tops': [(0, '#1a1018'), (0.4, '#3d2a3a'), (0.75, '#6b5064'), (1, '#a48a98')], 'Shoes': [(0, '#120b07'), (0.5, '#3a281b'), (1, '#7d5c3c')]}, GREY, (0.93, 0.85, 0.80), s=0.93, face=aged, brow='#9a9a9e', long=2.0, apron=True, wrap=('#6a5a34', '#c9b478'), hand=(0.150, dict(slim=0.92, bony=1.0, old=1.0, dirt=0.15)))
+def mother(): folk('mother', 'hairsample_female', 'sendagaya_shino', 1, {'Tops': [(0, '#2c3a4c'), (0.35, '#5f7d97'), (0.7, '#a9c0cc'), (1, '#eaf2f2')], 'Shoes': [(0, '#2a1a10'), (0.5, '#5c402b'), (1, '#a07c56')]}, [(0, '#7a5a30'), (0.4, '#bf9a5c'), (0.8, '#ecd49a'), (1, '#fff7dc')], (0.99, 0.95, 0.93), ('#4a260c', '#b87a2c', '#f4cf86'), s=1.05, face=blush(0.3), brow='#8a6a3c', long=2.05, apron=True, hand=(0.164, dict(slim=0.92, bony=0.15)))
 for w in WHO: w != '-v' and globals()[w]()

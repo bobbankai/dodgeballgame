@@ -3,7 +3,7 @@
 New: amber sun-ring eyes, charred right arm with gold cracks climbing to the jaw, torn sleeve, recoloured hooded
 tunic with gold-thread hems, travelling boots, belts, bandolier, pouches, bracer, bandage, the bead bracelet,
 the wrapped scarf and a brass sun brooch. The scarf tails and half cloak are cloth, simulated in the game."""
-import sys; from charlib import *
+import sys, hands; from charlib import *; from sculpt import unwrap
 
 RAW, OUT = sys.argv[1], sys.argv[2]
 sk, P = load_vrm(f'{RAW}/hairsample_male/HairSample_Male.vrm')
@@ -25,7 +25,7 @@ def paint_arm(part_list, size):
         q = pos * [34, 46, 46]; warp = np.stack([fbm(pos * 30 + k * 9, 3) for k in (0, 1, 2)], -1) - 0.5
         e1 = voronoi_edge(q * 0.62 + warp * 1.6); e2 = voronoi_edge(q * 1.5 + warp * 2.2 + 40); a = arm_len(x)
         edge = a + (fbm(pos * 16, 3) - 0.5) * 0.35; char = sstep(0.0, 0.2, edge)                    # skin gives way to char past the shoulder
-        big = sstep(0.11, 0.015, e1) * (0.35 + 0.65 * a); fine = sstep(0.07, 0.01, e2) * sstep(0.25, 0.8, a + fbm(pos * 9 + 5, 2) * 0.5) * 0.75
+        far = sstep(0.55, 0.75, a); big = sstep(0.11 - 0.045 * far, 0.012, e1) * (0.35 + 0.65 * a); fine = sstep(0.07 - 0.026 * far, 0.008, e2) * sstep(0.25, 0.8, a + fbm(pos * 9 + 5, 2) * 0.5) * 0.75
         crack = np.clip(big + fine, 0, 1) * sstep(0.02, 0.12, edge)
         grain = fbm(pos * 90, 4); coal = mixc(hexc('#17110f'), hexc('#3a2a25'), sstep(0.35, 0.75, grain)); coal = mixc(coal, hexc('#6b4a3a') * np.ones_like(coal), sstep(0.3, 0.0, e1) * 0.25)
         rim = sstep(0.0, 0.10, edge) * sstep(0.24, 0.10, edge); burn = mixc(base[..., :3], hexc('#7a3b2c') * np.ones_like(coal), rim * 0.65)
@@ -33,17 +33,16 @@ def paint_arm(part_list, size):
         base[..., :3] = np.where(arm[..., None], c, base[..., :3]); emi[..., 0] = np.where(arm, crack, emi[..., 0]); emi[..., 1] = np.where(arm, 1 - a, emi[..., 1]); cover |= m
     base[..., :3] = np.where((~cover)[..., None], dilate(base[..., :3], cover, 6), base[..., :3]); emi = np.where((~cover)[..., None], dilate(emi, cover, 6), emi)
     return base, emi
-sa2, se = paint_arm(body, 1024)
-sa2[..., :3] = np.clip(sa2[..., :3] * [0.985, 0.955, 0.965], 0, 1); sa2[..., 3] = 1
-skin_img, skin_emi = im(sa2), im(se)
-for b in body: b.img, b.emi = skin_img, skin_emi; b.C[:, 2] = 1; b.C[:, 1] = 0.12
-# cull skin hidden by clothes: keep neck, hands, the bare right arm
-kept = []
-for b in body:
-    x, y = b.V[:, 0], b.V[:, 1]; arm_r = (x < -0.14) & (y > 1.25); hand_l = (x > wr[0] - 0.05) & (y > 1.2); neck = (y > nk[1] - 0.07) & (np.abs(x) < 0.12)
-    b = b.keep(arm_r | hand_l | neck, 'any')
-    if len(b.F): kept.append(b)
-body = kept
+# both arms from the elbow down are sculpted (hands.py); of the old skin only the neck and the bare right shoulder can be seen
+class Had: pass
+had = Had(); had.sk, had.skin = sk, body; armL, armR = hands.arms(had, 0.172, young=0.10, slim=0.97, bony=0.5, tris=3000, dirt=0.35); cut = abs(sk.p('lowerArmR')[0]) + 0.30 * (abs(sk.p('handR')[0]) - abs(sk.p('lowerArmR')[0]))
+old = [q for q in (b.keep(((b.V[:, 0] < -0.14) & (b.V[:, 1] > 1.25)) | ((b.V[:, 1] > nk[1] - 0.07) & (np.abs(b.V[:, 0]) < 0.12)), 'any') for b in had.skin) if len(q.F)]
+off = np.cumsum([0] + [len(q.V) for q in old]); jn = lambda k: np.concatenate([getattr(q, k) for q in old]); J0, W0, U0 = jn('J'), jn('W'), jn('UV')
+rest = unwrap('skin', jn('V'), np.concatenate([q.F + o for q, o in zip(old, off)]), np.arange(off[-1])[:, None], np.zeros((off[-1], 1)), pad=6, res=512, N=jn('N')); vm = rest.J[:, 0]; rest.J, rest.W = J0[vm], W0[vm]   # a plan of its own: most of the old picture was hidden under clothes
+t = rest.copy(); t.V = np.concatenate([U0[vm], np.zeros((len(vm), 1))], 1); at, _, m = bake_maps(t, 512, 512); from scipy.ndimage import map_coordinates; T = np.ones((512, 512, 4), np.float32); T[..., :3] = np.median(sa[..., :3][sa[..., 3] > 0.5], 0); T[m, :3] = np.stack([map_coordinates(sa[..., c], [at[m][:, 1] * L - 0.5, at[m][:, 0] * L - 0.5], order=1, mode='nearest') for c in range(3)], 1); T[..., :3] = np.where(m[..., None], T[..., :3], dilate(np.where(m[..., None], T[..., :3], 0), m, 8)); rest.img = im(T)
+for b, n in ((rest, 512), (armR, 1024), (armL, 0)):
+    a, e = paint_arm([b], n) if n else (arr(b.img), None); a[..., :3] = np.clip(a[..., :3] * [0.985, 0.955, 0.965], 0, 1); a[..., 3] = 1; b.img, b.emi = im(a), (im(e) if n else None); b.C[:, 2] = 1; b.C[:, 1] = 0.12
+armR = armR.keep(np.abs(armR.V[:, 0]) > cut - 0.02, 'any'); armL = armL.keep(armL.V[:, 0] > wr[0] - 0.05, 'any'); body = [rest, armR, armL]
 
 # ── tunic ──────────────────────────────────────────────────────────────────
 T = regrade(arr(tops.img.resize((1024, 1024), Image.LANCZOS)), [(0, '#0a1013'), (0.35, '#16232a'), (0.7, '#2b3f47'), (1, '#57707a')], 1.15)
@@ -190,15 +189,15 @@ for p in hair:
     hv.append(p)
 
 # ── assemble ───────────────────────────────────────────────────────────────
-for b in body: b.slot = 'skin'
+for b, n in zip(body, ('skin', 'armR', 'armL')): b.slot = n
 tops.slot, bottoms.slot, shoes.slot = 'tops', 'bottoms', 'shoes'
 for p in pieces: p.slot = {id(LEA): 'leather', id(MET): 'metal', id(CLO): 'cloth', id(KNI): 'knit'}[id(p.img)]
 allp = body + [tops, bottoms, shoes] + pieces + opaque + ov + hv; bake_ao(allp)
 for p in ov + [ir, wt]: p.C[:, 3] = 1
 bod = body + [tops, bottoms, shoes] + pieces
-A, E = pack(bod, dict(skin=(0, 0, 1024, 1024), tops=(1024, 0, 1024, 1024), bottoms=(0, 1024, 512, 512), shoes=(0, 1536, 256, 256), leather=(512, 1024, 512, 512), metal=(1024, 1024, 256, 256), cloth=(1024, 1280, 256, 256), knit=(1280, 1024, 512, 512)))
+A, E = pack(bod, dict(armR=(0, 0, 1024, 1024), skin=(1024, 1536, 512, 512), armL=(1536, 1536, 512, 512), tops=(1024, 0, 1024, 1024), bottoms=(0, 1024, 512, 512), shoes=(0, 1536, 256, 256), leather=(512, 1024, 512, 512), metal=(1024, 1024, 256, 256), cloth=(1024, 1280, 256, 256), knit=(1280, 1024, 512, 512)))
 FA, FE = pack(opaque, dict(face=(0, 0, 1024, 1024), iris=(1024, 0, 1024, 512), white=(1024, 512, 512, 256), mouth=(1024, 768, 256, 256)))
 FA, FE = FA.crop((0, 0, 2048, 1024)), FE.crop((0, 0, 1024, 512)); [setattr(p, 'UV', p.UV * [1, 2]) for p in opaque]
 OA, _ = pack(ov, dict(line=(0, 0, 512, 256), lash=(512, 0, 512, 256), brow=(0, 256, 512, 256), high=(512, 256, 512, 256)), 1024); OA = OA.crop((0, 0, 1024, 512)); [setattr(p, 'UV', p.UV * [1, 2]) for p in ov]
-nb = write_char(f'{OUT}/lior.glb', sk, [('body', bod, 'body'), ('face', opaque, 'face'), ('face_overlay', ov, 'overlay'), ('hair', hv, 'hair')], dict(body=A, body_emi=E, face=FA, face_emi=FE, overlay=OA, hair=im(hi)), dict(cloak=dict(brooch=bp.tolist()), scarf=dict(knot=kp.tolist())))
+nb = write_char(f'{OUT}/lior.glb', sk, [('body', bod, 'body'), ('face', opaque, 'face'), ('face_overlay', ov, 'overlay'), ('hair', hv, 'hair')], dict(body=A, body_emi=E, face=FA, face_emi=FE, overlay=OA, hair=im(hi)), dict(cloak=dict(brooch=bp.tolist()), scarf=dict(knot=kp.tolist()), HL=0.172))
 print('lior.glb', nb // 1024, 'KB', 'tris', sum(len(p.F) for p in allp), {k: v.size for k, v in dict(body=A, face=FA, overlay=OA).items()})
