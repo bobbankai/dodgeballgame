@@ -4,6 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { noise } from '../render/noise';
 import { STONE, painted } from '../render/stone';
+import { floorRelief } from '../render/relief';
 import { abs, atan, cos, dFdx, dFdy, dot, float, floor, fract, int, length, max, min, mix, mod, normalize, positionWorld, saturate, sin, smoothstep, texture, vec2, vec3, type N } from '../render/tsl';
 
 export interface PlazaOpts {
@@ -30,7 +31,7 @@ export function plaza(o: PlazaOpts) {
   // ash: drifts in from the rim, lies thickest where slabs have sunk, fills the joints first
   const far = smoothstep(o.r * 0.58, o.r * 0.98, d), drift = noise(P.xz.mul(0.045).add(vec2(0.13, 0.41))).r.mul(0.62).add(noise(P.xz.mul(0.17)).b.mul(0.26)).add(noise(P.xz.mul(0.9)).r.mul(0.12)), cover = saturate(smoothstep(ash, ash + 0.10, drift.add(far.mul(0.42)).add(own.sub(0.5).mul(0.10)).add(joint.mul(0.03))));
   // worn stone, every slab cut from another place of the same rock
-  const an = own2.mul(6.283), c = cos(an), s = sin(an), uv = vec2(P.x.mul(c).sub(P.z.mul(s)), P.x.mul(s).add(P.z.mul(c))).div(3.4).add(vec2(own.mul(7.1), own2.mul(5.3))), rock = texture(STONE, uv).depth(int(0)).rgb;
+  const an = own2.mul(6.283), c = cos(an), s = sin(an), uv = vec2(P.x.mul(c).sub(P.z.mul(s)), P.x.mul(s).add(P.z.mul(c))).div(3.4).add(vec2(own.mul(7.1), own2.mul(5.3))), rock = texture(STONE, uv).depth(int(0)).rgb, cut = floorRelief(0, uv, vec2(c, s.negate()));
   const flat = smoothstep(0.32, 0.06, pb), tone = own.sub(0.5).mul(0.36).add(1), stone = painted(cs.mul(tone).mul(mix(vec3(1.03, 1, 0.95), vec3(0.95, 0.99, 1.05), own2)), rock, 1, 0.8);
   const edgeV = smoothstep(0.11, 0.012, dv).mul(rings).mul(smoothstep(0.085, 0.022, pr)), edgeU = smoothstep(0.11, 0.012, du).mul(rings).mul(smoothstep(0.085, 0.022, pt)), sv = fv.sub(0.5).sign(), su = fu.sub(0.5).sign(), lip = smoothstep(0.10, 0, abs(bed)).mul(rings.oneMinus()).mul(smoothstep(0.12, 0.03, pb));
   // where rain stays: in slabs that have sunk, on the low side of those that tilt, in the joints, and first of all in the empty bed of the sun
@@ -38,9 +39,9 @@ export function plaza(o: PlazaOpts) {
   const lean = rad.mul(edgeV.mul(sv)).add(tan.mul(edgeU.mul(su))).mul(0.75).add(vec2(own.sub(0.5), own2.sub(0.5)).mul(0.15).mul(rings)).add(rad.mul(lip.mul(0.5).mul(bedD.sign())));
   return {
     x: o.x, z: o.z, r: o.r, low,
-    /** how smooth it is, `earth` being what lies on it */ smooth: (earth: N): N => mix(float(0.40).add(rock.x.sub(0.5).mul(0.30)).add(own2.sub(0.5).mul(0.12)), earth, cover),
+    /** how smooth it is, `earth` being what lies on it */ smooth: (earth: N): N => mix(float(0.40).add(cut.smooth.sub(0.36).mul(0.9)).add(own2.sub(0.5).mul(0.12)), earth, cover),
     albedo: ({ base }: { base: N }): N => { const f = mix(mix(stone, cb.mul(rock.x.mul(0.8).add(0.6)), hollow), cj, joint.mul(flat.mul(0.75).add(0.25)).mul(0.9)); return mix(f, base, cover); },
-    normal: (nw: N, under: N = float(0)): N => normalize(nw.add(vec3(lean.x, 0, lean.y).mul(cover.oneMinus()).mul(flat).mul(under.oneMinus()))),
+    normal: (nw: N, under: N = float(0)): N => normalize(nw.add(vec3(lean.x, 0, lean.y).mul(flat).add(cut.by.mul(0.8)).mul(cover.oneMinus()).mul(under.oneMinus()))),
   };
 }
 export type Plaza = ReturnType<typeof plaza>;

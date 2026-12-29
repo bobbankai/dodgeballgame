@@ -1,12 +1,12 @@
 // What makes a slope look like land and not like a cushion: beds of rock that come out of it as steps, and the walls people
 // once piled up between their fields, fallen in here and there.
 import * as THREE from 'three/webgpu';
-import { clamp, fbm2, noise2, sstep, type Rng } from '../core/math';
+import { clamp, fbm2, h2, noise2, sstep, type Rng } from '../core/math';
 import type { Put } from './kit';
 
 /** the ground at height h, broken into beds of rock `H` metres thick that lie at a tilt. `k` = how much of it (0 = as it was) */
 export function beds(h: number, x: number, z: number, k: number, H = 3) {
-  if (k <= 0) return h; const t = h / H + x * 0.021 - z * 0.008 + (fbm2(x * 0.028 - 4, z * 0.028 + 7) - 0.5) * 2.2, f = t - Math.floor(t), w = sstep(0.28, 0.50, fbm2(x * 0.043 + 31, z * 0.043)); return h + (sstep(0.24, 0.62, f) - f) * H * 0.9 * k * w;
+  if (k <= 0) return h; const t = h / H + x * 0.046 - z * 0.018 + (fbm2(x * 0.028 - 4, z * 0.028 + 7) - 0.5) * 2.2, i = Math.floor(t), f = t - i, /* hard beds stand out as walls, soft ones lie as slopes, and no ledge goes on for ever */ hard = h2(i, 17), w = sstep(0.28, 0.50, fbm2(x * 0.043 + 31, z * 0.043)) * (0.35 + 0.65 * sstep(0.36, 0.58, fbm2(x * 0.115 + i * 5.3, z * 0.115 - i * 2.9))) * (0.45 + 0.75 * hard); return h + (sstep(0.24, 0.62, f) - f) * H * 0.9 * k * Math.min(w, 1);
 }
 
 const PIECE = 1.92;

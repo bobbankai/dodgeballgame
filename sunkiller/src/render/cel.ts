@@ -65,7 +65,7 @@ export interface CelOpts {
   position?: N; normal?: (n: N) => N; ao?: N; ramp?: [number, number]; detail?: number; fog?: boolean; foliage?: boolean; mask?: N;
   /** metres towards the camera (loose cloth over other cloth) */ bias?: number;
   /** cloth: numbers that are 0 along its edges and grow inwards. A line is drawn along them */ hem?: () => N[];
-  /** how much of the light from around the things beside it take, 0..1: thin blades hold on to theirs */ nook?: number;
+  /** how much of the light from around the things beside it take, 0..1: thin blades hold on to theirs */ /** 1 = metal: no colour of its own, it shows what stands around it in its tint (kinds world and ground) */ metal?: N; nook?: number;
   /** how smooth it is, 0 raw earth .. 1 a mirror: how sharply the sky, the sun and the lamps stand in it. Left out: a little, or what `gloss` says */ smooth?: N | number;
   /** 0..1: here water stands on it */ pool?: N;
   /** what lines are drawn round it (KIND in ink.ts); by itself: figures bring their own, the world gets them from the picture */ lines?: number | N;
@@ -93,7 +93,7 @@ class CelModel extends THREE.LightingModel {
     if (o.foliage) Nw = normalize(mix(Nw, vec3(0, 1, 0), 0.6));
     const ao = o.ao ?? (kind === 'giant' || (o.vc && !isChar) ? attribute('color', 'vec4').a : data.a), gloss = isChar && kind !== 'giant' ? data.g : float(o.gloss ?? 0), skin = isChar && kind !== 'hair' && kind !== 'giant' ? data.b : float(0);
     // key light: a crisp step for people, a broader brush for the world
-    const [r0, r1] = o.ramp ?? (isChar ? [0.47, 0.545] : [0.44, 0.66]), nl = dot(Nw, G.sunDir), h = nl.mul(0.5).add(0.5).sub(ao.oneMinus().mul(0.28));
+    const [r0, r1] = o.ramp ?? (isChar ? [0.47, 0.545] : [0.44, 0.66]), nl = dot(Nw, G.sunDir), h = nl.mul(0.5).add(0.5).sub(ao.oneMinus().mul(0.28)), turnAt: N = o.normal && !isChar ? mix(dot(normalWorld, G.sunDir).mul(0.5).add(0.5).sub(ao.oneMinus().mul(0.28)), h, 0.3) : h;
     const step1 = smoothstep(r0, r1, h).mul(shadow), soft = smoothstep(0.1, 1, h).mul(shadow), /* the world is painted a little less flat than people are: what turns its face to the sun gets more of it than what the light only brushes */ lit = step1.mul(isChar ? 0.8 : nl.mul(1.1).clamp(0, 1).mul(0.72).add(0.28).mul(0.88)).add(soft.mul(0.28)); this.out.shadow = step1;
     const sideways = dot(Nw, G.aroundDir), wrap = (x: N) => { const w = saturate(x.mul(0.58).add(0.42)); return w.mul(w); }; let amb: N = mix(G.down, G.up, Nw.y.mul(0.5).add(0.5)).add(G.aroundCol.mul(wrap(sideways)).add(G.backCol.mul(wrap(sideways.negate()))).mul(isChar ? 0.6 : 1)); const far = kind === 'overlay' ? null : around(P, Nw), sky: N = far ? far.sky.toVar() : float(1), handed: N = far ? G.key.mul(far.sun).mul(G.bounce).mul(isChar ? 0.75 : 1).toVar() : vec3(0);
     // where cliffs, walls or a roof take the sky away, what they hand on of it is left; and sunlit things light their neighbours in their own colour
@@ -103,7 +103,7 @@ class CelModel extends THREE.LightingModel {
     const raw = isChar ? null : (saturate(float(1).sub(o.smooth ?? gloss.mul(0.62).add(0.24))).max(0.10).toVar() as N), /* what is finer than a point of the picture counts as roughness: a glitter of single points would crawl (after Tokuyoshi and Kaplanyan) */ turn = raw ? [dFdx(Nw), dFdy(Nw)] : null, aa = raw && turn ? sqrt(raw.mul(raw).mul(raw).mul(raw).add(dot(turn[0], turn[0]).add(dot(turn[1], turn[1])).mul(0.5).min(0.09))).toVar() : null, NV = saturate(dot(Nw, V)).toVar(), shiny = raw && aa ? (float(0.04).add(max(sqrt(aa).oneMinus(), 0.04).sub(0.04).mul(pow(NV.oneMinus(), 5))).mul(o.pool ? o.pool.oneMinus() : 1).add(o.pool ? o.pool.mul(puddle(NV)) : 0).toVar() as N) : null, sharp = aa ? (max(float(0.5).div(aa.mul(aa)).sub(0.5), 1.5).toVar() as N) : null;
     // skin and thin cloth glow warm where the light turns
     const band = smoothstep(r0 - 0.13, r0 + 0.02, h).mul(smoothstep(r1 + 0.13, r1 - 0.02, h)).mul(shadow.mul(0.8).add(0.2)); light = light.add(vec3(1, 0.30, 0.16).mul(band).mul(skin).mul(G.key).mul(0.42));
-    if (!isChar) light = light.add(G.term.mul(max(smoothstep(0.34, 0.47, h).mul(smoothstep(0.66, 0.50, h)).mul(shadow), shadow.mul(shadow.div(max(dimmed.oneMinus(), 0.01)).oneMinus().max(0)).mul(3.2).mul(smoothstep(0.40, 0.6, h))))); // where it turns into shade, and round every shadow
+    if (!isChar) light = light.add(G.term.mul(max(smoothstep(0.34, 0.47, turnAt).mul(smoothstep(0.66, 0.50, turnAt)).mul(shadow), shadow.mul(shadow.div(max(dimmed.oneMinus(), 0.01)).oneMinus().max(0)).mul(3.2).mul(smoothstep(0.40, 0.6, h))))); // where it turns into shade (of the large shape: on every scratch of a relief it would be a red speckle), and round every shadow
     // the part of the world where day has come back
     const dr = distance(P.xz, G.day.xz), inside = smoothstep(G.day.w, G.day.w.sub(1.6), dr), rimDay = exp(abs(dr.sub(G.day.w)).mul(-1.6)).mul(step(0.01, G.day.w)); light = light.add(G.dayCol.mul(inside.mul(smoothstep(0.35, 0.7, h)).mul(0.9).add(rimDay.mul(2.4))));
     // point lights
@@ -126,8 +126,8 @@ class CelModel extends THREE.LightingModel {
       // the sky stands in everything, faintly in raw stone, clearly in what is worn smooth or wet, and most of all where one looks along a surface. Where houses or cliffs stand in the way it is they that stand in it
       const D = normalize(mix(R, Nw, aa)).toVar(), open = far.to(D), things = amb.mul(0.42).add(handed.mul(0.5)), mirror = mix(things, mix(G.down.mul(0.7).add(handed.mul(0.6)), veiled(D, hidden(P, D)), smoothstep(-0.12, 0.10, D.y)), open), held = near ? near.x.mul(0.85).add(0.15).mul(ao) : ao;
       // the sun in it: a long path of light when it stands low before us
-      const L = G.sunDir, H = normalize(L.add(V)), nh = saturate(dot(Nw, H)), lh = saturate(dot(L, H)), q = nh.mul(nh).mul(aa.mul(aa).sub(1)).add(1), glint = aa.mul(aa).div(q.mul(q).mul(max(lh.mul(lh), 0.06)).mul(raw.mul(4).add(2))).mul(0.04).mul(saturate(nl)).min(6);
-      const metal = smoothstep(0.75, 0.95, gloss), F = mix(vec3(shiny), base.mul(0.9).add(shiny.mul(0.3)), metal); c = c.mul(mix(shiny.oneMinus(), float(0.35), metal)).add(mirror.mul(F).mul(held)).add(G.key.mul(shadow).mul(glint).mul(mix(vec3(1), base.mul(12), metal))).add(specCol.mul(sharp.add(2).mul(0.5)).mul(F).mul(held));
+      const L = G.sunDir, H = normalize(L.add(V)), /* on the ground it is one broad wet path that the leaves and stones break up, not a spark on each of them */ earth = kind === 'ground', Ns: N = earth ? normalize(mix(normalWorld, Nw, o.pool ? o.pool.mul(0.55).add(0.45) : 0.45)) : Nw, nh = saturate(dot(Ns, H)), lh = saturate(dot(L, H)), q = nh.mul(nh).mul(aa.mul(aa).sub(1)).add(1), glint = aa.mul(aa).div(q.mul(q).mul(max(lh.mul(lh), 0.06)).mul(raw.mul(4).add(2))).mul(0.04).mul(saturate(nl)).min(earth ? 2.2 : 6);
+      const metal: N = o.metal ? max(smoothstep(0.75, 0.95, gloss), o.metal) : smoothstep(0.75, 0.95, gloss), F = mix(vec3(shiny), base.mul(0.9).add(shiny.mul(0.3)), metal); c = c.mul(mix(shiny.oneMinus(), float(0.35), metal)).add(mirror.mul(F).mul(held)).add(G.key.mul(shadow).mul(glint).mul(mix(vec3(1), base.mul(12), metal))).add(specCol.mul(sharp.add(2).mul(0.5)).mul(F).mul(held));
     }
     // highlights: hair ring, wet and metal
     const sp = pow(saturate(dot(R, G.sunDir)), 26).mul(shadow);

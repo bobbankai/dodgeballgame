@@ -18,7 +18,8 @@ import { Herd } from './herd';
 import { G } from '../render/globals';
 import { horizon } from '../render/sky';
 import { KIND } from '../render/ink';
-import { loadStone, painted, stoneOn, type StoneKind } from '../render/stone';
+import { loadStone, painted, reliefOn, stoneOn, type StoneKind } from '../render/stone';
+import { FIRST, LAST, keptFor, kitRelief, leaned, loadKitRelief } from '../render/relief';
 import { QUALITY, type Mood, type Stage } from '../render/stage';
 import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cos, dot, float, fract, hash, instanceIndex, max, mix, mod, normalWorld, normalize, positionGeometry, positionLocal, positionWorld, pow, saturate, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4, type N, length, interleavedGradientNoise, screenCoordinate } from '../render/tsl';
 import { loadGlb } from '../core/assets';
@@ -31,10 +32,10 @@ export type KitFile = 'stone_a' | 'stone_b' | 'stone_c' | 'houses' | 'props' | '
 const TS = 512, LAYERS = 28, GLASS = 1;
 export const ATLAS = new THREE.DataArrayTexture(new Uint8Array(TS * TS * 4 * LAYERS), TS, TS, LAYERS);
 ATLAS.format = THREE.RGBAFormat; ATLAS.type = THREE.UnsignedByteType; ATLAS.colorSpace = THREE.SRGBColorSpace; ATLAS.wrapS = ATLAS.wrapT = THREE.RepeatWrapping; ATLAS.magFilter = THREE.LinearFilter; ATLAS.minFilter = THREE.LinearMipmapLinearFilter; ATLAS.generateMipmaps = true; ATLAS.anisotropy = 4; (ATLAS.image.data as unknown as Uint8Array).fill(255, 0, TS * TS * 8); ATLAS.needsUpdate = true;
-const layerOf = new Map<string, number>([['white', 0], ['glass', GLASS]]);
+const layerOf = new Map<string, number>([['white', 0], ['glass', GLASS]]); /** the full name of a picture some loaded kit brought along */ export const pictureLike = (r: RegExp) => [...layerOf.keys()].find((n) => r.test(n)); let free = LAST + 1; // (FIRST .. LAST are kept for the pictures that have a relief)
 let cv: CanvasRenderingContext2D | null = null;
 function layer(name: string, img: any) {
-  const had = layerOf.get(name); if (had !== undefined) return had; const i = layerOf.size; if (i >= LAYERS) throw new Error('kit: no texture layer left for ' + name); layerOf.set(name, i);
+  const had = layerOf.get(name); if (had !== undefined) return had; const kept = keptFor(name), i = kept < 0 ? free++ : kept; if (i >= LAYERS) throw new Error('kit: no texture layer left for ' + name); layerOf.set(name, i);
   cv ??= Object.assign(document.createElement('canvas'), { width: TS, height: TS }).getContext('2d', { willReadFrequently: true })!; cv.clearRect(0, 0, TS, TS); cv.drawImage(img, 0, 0, TS, TS); const d = cv.getImageData(0, 0, TS, TS).data;
   // cut-out leaves: give the empty texels the average leaf colour, or the smaller mip levels get dark fringes
   let r = 0, g = 0, b = 0, n = 0, holes = false; for (let k = 0; k < d.length; k += 16) if (d[k + 3] > 128) { r += d[k]; g += d[k + 1]; b += d[k + 2]; n++; } else holes = true; if (holes && n) for (let k = 0; k < d.length; k += 4) if (d[k + 3] < 60) { d[k] = r / n; d[k + 1] = g / n; d[k + 2] = b / n; }
@@ -42,8 +43,8 @@ function layer(name: string, img: any) {
 }
 
 // ── pieces ──
-/** how smooth things are, by the name of their picture: 0 raw .. 1 a mirror */
-const SMOOTH: [RegExp, number][] = [[/Metal/, 0.62], [/Furniture/, 0.44], [/RoundTiles/, 0.46], [/Glass/, 0.1], [/WoodTrim/, 0.34], [/Props/, 0.36], [/Cloth|Banner/, 0.06], [/RockTrim/, 0.36], [/Plaster/, 0.20], [/Brick/, 0.24], [/Bark/, 0.16]], smoothOf = (name: string) => SMOOTH.find(([r]) => r.test(name))?.[1] ?? 0.28;
+/** how smooth things are, by the name of their picture: 0 raw .. 1 a mirror; and metal: 1 + that */
+const SMOOTH: [RegExp, number][] = [[/MetalOrn/, 1.62], [/Metal/, 0.62], [/Furniture/, 0.44], [/RoundTiles/, 0.46], [/Glass/, 0.1], [/WoodTrim/, 0.34], [/Props/, 0.36], [/Cloth|Banner/, 0.06], [/RockTrim/, 0.36], [/Plaster/, 0.20], [/Brick/, 0.24], [/Bark/, 0.16]], smoothOf = (name: string) => SMOOTH.find(([r]) => r.test(name))?.[1] ?? 0.28;
 /** flat arrays, one vertex = position 3, normal 3, picture 4 (u, v, layer, sway; for solid things how smooth they are), colour 4 (linear rgb, occlusion) */
 export interface Geo { pos: Float32Array; nor: Float32Array; tuv: Float32Array; col: Float32Array; idx: Uint32Array | number[]; cloth?: Uint8Array; /** the same piece with fewer triangles, for far away */ lods?: Uint16Array[]; /** its tuv already say which stone each point belongs to, and how that is turned */ own?: boolean }
 export interface Piece { name: string; solid: Geo | null; leaf: Geo | null; box: THREE.Box3; tris: number }
@@ -53,13 +54,15 @@ const join = (L: Geo[]): Geo | null => {
   if (!L.length) return null; if (L.length === 1) return L[0]; const nv = L.reduce((a, g) => a + g.pos.length / 3, 0), ni = L.reduce((a, g) => a + g.idx.length, 0), o: Geo = { pos: new Float32Array(nv * 3), nor: new Float32Array(nv * 3), tuv: new Float32Array(nv * 4), col: new Float32Array(nv * 4), idx: new Uint32Array(ni), cloth: new Uint8Array(nv) }; let v = 0, i = 0;
   for (const g of L) { o.pos.set(g.pos, v * 3); o.nor.set(g.nor, v * 3); o.tuv.set(g.tuv, v * 4); o.col.set(g.col, v * 4); if (g.cloth) o.cloth!.set(g.cloth, v); for (let k = 0; k < g.idx.length; k++) (o.idx as Uint32Array)[i++] = g.idx[k] + v; v += g.pos.length / 3; } return o;
 };
-function read(m: THREE.Mesh, H: number, soft: number): { g: Geo; leaf: boolean } {
+/** stone things with parts of brass on them, told by their colour */ const BRASS = /^(lamp|gate|pillar|statue|cradle|disc|hearth)$/;
+function read(m: THREE.Mesh, H: number, soft: number, brass = false): { g: Geo; leaf: boolean } {
   const g = m.geometry, M = m.material as any, P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv, C = g.attributes.color, n = P.count, name = (M.name as string).split('.')[0], glass = /Glass/.test(name), leaf = !glass && (M.alphaTest > 0 || M.transparent) && !/^Bark/.test(name), cloth = /Cloth|Banner/.test(name);
   const lay = glass ? GLASS : M.map?.image ? layer(M.map.name || M.map.image.name || name, M.map.image) : 0, o: Geo = { pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), tuv: new Float32Array(n * 4), col: new Float32Array(n * 4), idx: g.index ? new Uint32Array(g.index.array) : Uint32Array.from({ length: n }, (_, i) => i), cloth: new Uint8Array(n).fill(cloth ? 1 : 0) }, k = M.color as THREE.Color;
   for (let i = 0; i < n; i++) {
     o.pos.set([P.getX(i), P.getY(i), P.getZ(i)], i * 3); o.nor.set([Nn.getX(i), Nn.getY(i), Nn.getZ(i)], i * 3); const h = clamp(P.getY(i) / Math.max(H, 0.1)); o.tuv.set([U ? U.getX(i) : 0, U ? U.getY(i) : 0, lay, leaf ? 0.25 + 0.75 * h : smoothOf(M.map?.name || name)], i * 4);
     if (glass) o.col.set([0, 0, 0, C && C.itemSize > 3 ? C.getW(i) : 1], i * 4); else o.col.set([(C ? C.getX(i) : 1) * k.r, (C ? C.getY(i) : 1) * k.g, (C ? C.getZ(i) : 1) * k.b, C && C.itemSize > 3 ? C.getW(i) : 1], i * 4);
   }
+  if (lay === 0 && !glass && brass) for (let i = 0; i < n; i++) if (o.col[i * 4] > 0.03 && o.col[i * 4] > o.col[i * 4 + 2] * 2.2) o.tuv[i * 4 + 3] = 1.60; // gilded parts of a stone thing
   if (leaf) { // a crown is a ball: dark inside and underneath, light on top
     const c = [0, 0, 0]; let y0 = 1e9, y1 = -1e9, R = 0.1; for (let i = 0; i < n; i++) { for (let a = 0; a < 3; a++) c[a] += o.pos[i * 3 + a] / n; y0 = Math.min(y0, o.pos[i * 3 + 1]); y1 = Math.max(y1, o.pos[i * 3 + 1]); } for (let i = 0; i < n; i++) R = Math.max(R, Math.hypot(o.pos[i * 3] - c[0], (o.pos[i * 3 + 1] - c[1]) * 0.8, o.pos[i * 3 + 2] - c[2]));
     for (let i = 0; i < n; i++) { const r = Math.hypot(o.pos[i * 3] - c[0], (o.pos[i * 3 + 1] - c[1]) * 0.8, o.pos[i * 3 + 2] - c[2]) / R, h = (o.pos[i * 3 + 1] - y0) / Math.max(0.1, y1 - y0); o.col[i * 4 + 3] = clamp(0.30 + 0.45 * Math.min(1, r * 1.5) * (0.6 + 0.4 * r) + 0.30 * h); }
@@ -68,11 +71,11 @@ function read(m: THREE.Mesh, H: number, soft: number): { g: Geo; leaf: boolean }
 }
 /** load these files (once) and hand back the pieces in them. `PIECES.get('houseA')` */
 export async function loadKit(...names: KitFile[]) {
-  const stone = loadStone();
+  const stone = Promise.all([loadStone(), loadKitRelief()]);
   await Promise.all(names.map((f) => { let p = files.get(f); if (!p) files.set(f, (p = (async () => {
     const glb = await loadGlb(`world/${f}.glb`); for (const top of [...glb.scene.children]) {
       const name = String((top as any).userData?.name ?? top.name).replace(/[._]?0\d\d$/, ''), S: Geo[] = [], L: Geo[] = [], ms: THREE.Mesh[] = []; top.traverse((o: any) => o.isMesh && ms.push(o)); const box = new THREE.Box3(); for (const m of ms) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox!); }
-      for (const m of ms) { const r = read(m, box.max.y, f === 'houses' ? 0.5 : f === 'props' ? 0.35 : 0); (r.leaf ? L : S).push(r.g); m.geometry.dispose(); (m.material as THREE.Material).dispose(); } const solid = join(S), leaf = join(L); if (solid) solid.lods = await lodsOf(name, 's', solid.pos.length / 3, solid.idx.length); if (leaf) leaf.lods = await lodsOf(name, 'l', leaf.pos.length / 3, leaf.idx.length); PIECES.set(name, { name, solid, leaf, box, tris: ((solid?.idx.length ?? 0) + (leaf?.idx.length ?? 0)) / 3 });
+      for (const m of ms) { const r = read(m, box.max.y, f === 'houses' ? 0.5 : f === 'props' ? 0.35 : 0, BRASS.test(name)); (r.leaf ? L : S).push(r.g); m.geometry.dispose(); (m.material as THREE.Material).dispose(); } const solid = join(S), leaf = join(L); if (solid) solid.lods = await lodsOf(name, 's', solid.pos.length / 3, solid.idx.length); if (leaf) leaf.lods = await lodsOf(name, 'l', leaf.pos.length / 3, leaf.idx.length); PIECES.set(name, { name, solid, leaf, box, tris: ((solid?.idx.length ?? 0) + (leaf?.idx.length ?? 0)) / 3 });
     }
   })())); return p; })); await stone;
   return PIECES;
@@ -88,6 +91,7 @@ export interface Skin {
   /** repaint by picture: { Roof: ['#3c4a4e', 1] } turns everything whose texture name contains 'Roof' that colour, keeping its light and dark */ paint?: Record<string, [string, number]>;
   /** wash everything towards one colour, 0..1 */ wash?: [string, number]; /** multiply */ tint?: string;
   /** how smooth bare stone is, 0 raw .. 1 a mirror (0.3): steps that many feet have worn, wet rock. Things with a picture bring their own */ smooth?: number;
+  /** how deep its relief is, 1 = as it was sculpted */ relief?: number; /** what the years did to brass and gilding: 0 = polished, 1 = brown old bronze, green in its hollows (0.4) */ old?: number;
   /** brightness of the lit windows (shared uniform, so they can go out together) */ win?: N; gloss?: number; sway?: number; /** thin things that may stand between the camera and him: they dissolve instead of hiding him */ peek?: boolean;
 }
 export interface Soil { read(xz: N): N }
@@ -99,20 +103,22 @@ export const sway = (P: N, k: N) => { const t = G.time, g = noise(P.xz.mul(0.018
 const mats = new Map<string, CelMaterial>(); let uid = 0;
 export function kitMaterial(kind: 'solid' | 'leaf', s: Skin = {}, inst = false) {
   const key = kind + inst + JSON.stringify({ ...s, win: s.win ? ((s.win as any).__id ??= ++uid) : 0, soil: s.soil ? ((s.soil as any).__id ??= ++uid) : 0 }), had = mats.get(key); if (had) return had;
-  const T = tuv(), pic = texture(ATLAS, T.xy).depth(T.z.add(0.5).toInt()), glass = step(abs(T.z.sub(GLASS)), 0.5), bare = step(T.z, 0.5);
+  const T = tuv(), pic = texture(ATLAS, T.xy).depth(T.z.add(0.5).toInt()), glass = step(abs(T.z.sub(GLASS)), 0.5), solid = kind === 'solid', /* made of metal, as its name or its colour says */ brass: N = solid ? step(1, T.w) : float(0), bare = step(T.z, 0.5).mul(brass.oneMinus());
+  // the relief of its picture, or of the stone it is cut from
+  const has = solid ? step(FIRST - 0.5, T.z).mul(step(T.z, LAST + 0.5)) : float(0), rel = solid ? kitRelief(T.xy, T.z) : null, cut = s.stone && solid ? reliefOn(s.stone[0], positionWorld, normalWorld, T.y, T.x, s.stone[2] ?? 1) : null, open = rel ? (mix(mix(float(1), rel.open, has), cut ? cut.open : float(1), bare).toVar() as N) : float(1);
   // bare stone brings no picture: its uv say how it is turned and give it a number of its own (Batch.build)
   const st = s.stone ? (stoneOn(s.stone[0], positionWorld, normalWorld, T.y, T.x, s.stone[2] ?? 1).toVar() as N) : null, low = st ? st.z.sub(0.5) : float(0), wide = noise(positionWorld.xz.add(positionWorld.y.mul(0.37)).mul(0.23)).r;
   const bed = s.soil ? (s.soil.read(positionWorld.xz).toVar() as N) : null, buried = bed ? (smoothstep(0.34, 0.03, positionWorld.y.sub(bed.x).add(wide.sub(0.5).mul(0.62)).add(low.mul(0.22))).toVar() as N) : null;
   // what stands out of a stone is worn smooth, what lies deep and the cracks are not; pale, worn edges of wood and iron shine more than their dark hollows; below the tide mark all of it is wet
-  let slick: N = mix(T.w.add(dot(pic.rgb, vec3(0.3, 0.59, 0.11)).sub(0.22).mul(0.30)), st ? float(s.smooth ?? 0.30).add(low.mul(0.42)).sub(st.y.mul(0.30)) : float(s.smooth ?? 0.30), bare); if (s.top) slick = slick.sub(smoothstep(s.top.from ?? 0.45, 0.92, normalWorld.y).mul(s.top.k * 0.12)); if (s.wet) slick = mix(slick, float(0.74), smoothstep((s.wet.h ?? 1.1) * 0.8, 0, positionWorld.y.sub(s.wet.y).add(wide.sub(0.5).mul(0.7))).mul(s.wet.k ?? 0.85)); if (buried) slick = mix(slick, float(0.14), buried);
+  let slick: N = mix(T.w.sub(brass).add(dot(pic.rgb, vec3(0.3, 0.59, 0.11)).sub(0.22).mul(0.30)), cut ? float(s.smooth ?? 0.30).add(cut.smooth.sub(0.36).mul(1.1)) : float(s.smooth ?? 0.30), bare); if (rel) slick = mix(slick, rel.smooth, has); const aged = s.old ?? 0.4, green: N = solid ? smoothstep(0.44, 0.27, cut ? cut.smooth : wide.mul(0.5).add(0.1)).mul(aged).toVar() : float(0); if (solid) slick = mix(slick, slick.add(0.10 - aged * 0.16).sub(green.mul(0.28)).add(cut ? cut.smooth.sub(0.36).mul(0.8) : float(0)), brass); let metal: N = rel ? max(brass.mul(green.mul(0.85).oneMinus()), rel.metal.mul(has)) : float(0); if (s.top) { const k = smoothstep(s.top.from ?? 0.45, 0.92, normalWorld.y).mul(s.top.k); slick = slick.sub(k.mul(0.12)); metal = metal.mul(k.oneMinus()); } if (s.wet) slick = mix(slick, float(0.74), smoothstep((s.wet.h ?? 1.1) * 0.8, 0, positionWorld.y.sub(s.wet.y).add(wide.sub(0.5).mul(0.7))).mul(s.wet.k ?? 0.85)); if (buried) { slick = mix(slick, float(0.14), buried); metal = metal.mul(buried.oneMinus()); }
   const m = new CelMaterial({
-    kind: 'world', vc: true, side: THREE.DoubleSide, foliage: kind === 'leaf', gloss: s.gloss ?? 0.05, smooth: s.gloss !== undefined ? undefined : kind === 'leaf' ? 0.30 : slick, lines: buried && kind === 'solid' ? mix(float(KIND.solid), float(KIND.ground), smoothstep(0.25, 0.75, buried)) : undefined, normal: buried ? (n) => { /* the earth against its foot takes light as the slope does, not as a level floor would */ const e = 0.8, X = s.soil!.read(positionWorld.xz.add(vec2(e, 0))).x, Z = s.soil!.read(positionWorld.xz.add(vec2(0, e))).x; return normalize(mix(n, normalize(vec3(bed!.x.sub(X), e, bed!.x.sub(Z))), buried.mul(0.92))); } : undefined,
+    kind: 'world', vc: true, side: THREE.DoubleSide, foliage: kind === 'leaf', gloss: s.gloss ?? 0.05, smooth: s.gloss !== undefined ? undefined : kind === 'leaf' ? 0.30 : slick, lines: buried && kind === 'solid' ? mix(float(KIND.solid), float(KIND.ground), smoothstep(0.25, 0.75, buried)) : undefined, ao: solid ? attribute('color', 'vec4').a.mul(open.mul(0.8).add(0.2)) : undefined, metal: solid ? metal : undefined, normal: solid ? (n0) => { let n: N = rel ? leaned(n0, positionWorld, T.xy, rel.lean.mul(has).mul(s.relief ?? 1)) : n0; if (cut) n = normalize(n.add(cut.by.mul(bare).mul(s.relief ?? 1))); if (!buried) return n; /* the earth against its foot takes light as the slope does, not as a level floor would */ const e = 0.8, X = s.soil!.read(positionWorld.xz.add(vec2(e, 0))).x, Z = s.soil!.read(positionWorld.xz.add(vec2(0, e))).x; return normalize(mix(n, normalize(vec3(bed!.x.sub(X), e, bed!.x.sub(Z))), buried.mul(0.92))); } : undefined,
     albedo: ({ P, N: Nw, base }) => {
       let c: N = mix(base.mul(mix(pic.rgb, vec3(1), bare)), vec3(0.012, 0.016, 0.022), glass); const n = triNoise(P, Nw, 0.17);
       for (const [k, [col, a]] of Object.entries(s.paint ?? {})) for (const [nm, i] of layerOf) if (nm.includes(k)) c = mix(c, V3(col).mul(dot(c, vec3(0.3, 0.59, 0.11)).mul(3.2)), step(abs(T.z.sub(i)), 0.5).mul(a));
       if (s.tint) c = c.mul(V3(s.tint)); if (s.wash) c = mix(c, V3(s.wash[0]).mul(c.r.add(c.g).add(c.b).mul(0.9).add(0.25)), s.wash[1]);
       if (s.detail) { const d = st ? n.r : n.r.mul(0.6).add(triNoise(P, Nw, 1.3).b.mul(0.4)); c = c.mul(mix(float(1), d.mul(1.5).add(0.25), s.detail)); }
-      if (st) c = mix(c, painted(c, st, s.stone![1], s.stone![3] ?? s.stone![1]), bare);
+      if (st) c = mix(c, painted(c, st, s.stone![1], s.stone![3] ?? s.stone![1]), bare); if (solid) { const g = dot(c, vec3(0.3, 0.59, 0.11)), old = mix(c, mix(vec3(1.32, 0.96, 0.62).mul(g), c, 0.35).mul(0.46), aged); c = mix(c, mix(old, vec3(0.62, 1.0, 0.86).mul(g.mul(0.5).add(0.035)), green), brass); } if (rel) c = c.mul(mix(vec3(0.62, 0.57, 0.60), vec3(1), open)); // dirt stays in the joints
       if (s.top) { const k = smoothstep(s.top.from ?? 0.45, 0.92, Nw.y.add(n.r.sub(0.5).mul(0.9)).sub(low.mul(0.5))).mul(s.top.k).mul(glass.oneMinus()); c = mix(c, V3(s.top.col).mul(n.g.mul(0.5).add(0.72)), k); }
       if (s.wet) { const h = P.y.sub(s.wet.y).add(n.r.sub(0.5).mul(0.7)), k = smoothstep(s.wet.h ?? 1.1, 0, h); c = mix(c, c.mul(V3(s.wet.col ?? '#5a6d70')), k.mul(s.wet.k ?? 0.85)); if (s.wet.line) c = mix(c, V3('#9aa7a2'), smoothstep(0.10, 0.02, abs(h.sub((s.wet.h ?? 1.1) * 0.86))).mul(s.wet.line)); }
       if (bed) c = mix(c, bed.yzw.mul(n.r.mul(0.7).add(0.65)), buried);
@@ -259,6 +265,7 @@ export function clearPath(w: { solids: Solid[]; ground(x: number, z: number, y?:
 }
 export class Place implements World {
   group = new THREE.Group(); moods: Record<string, Mood> = {}; spots: Record<string, Spot> = {}; solids: Solid[] = []; lamps: Lamp[] = []; ambience?: string; time = 0; /** called every frame */ on: ((dt: number, t: number) => void)[] = []; /** called when the place is taken down */ off: (() => void)[] = []; q: number;
+  /** what the cut stone and the brass of this place have in common: single pieces (a lamp) take it over */ skin: Skin = {};
   constructor(public stage: Stage, public name: string, public mood: Mood) { this.group.name = name; this.q = QUALITY[stage.q].fx; stage.scene.add(this.group); }
   ground(_x: number, _z: number, _y?: number): number { return 0; }
   surface(_x: number, _z: number): Surface { return 'stone'; }
