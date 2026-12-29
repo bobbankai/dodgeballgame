@@ -46,7 +46,7 @@ export const G = {
   // the ring in which colour and daylight have come back (The Last Noon, Daybreak): centre, radius
   day: uniform(new THREE.Vector4(0, 0, 0, 0)) as N, dayCol: C('#ffe9b0') as N,
   /** a cut through the world itself: the plane (normal, offset), then the middle of the place it goes through (x, z), how far it reaches, and how thick the burning line is (m); cutK is how bright */ slice: uniform(new THREE.Vector4(0, 1, 0, 0)) as N, sliceAt: uniform(new THREE.Vector4(0, 0, 1, 0.05)) as N, sliceK: uniform(0) as N, /** what light has drawn below that plane goes out, 0..1: the plane is a horizon */ sliceLow: uniform(0) as N,
-  outline: uniform(1) as N, pixel: uniform(1 / 720) as N, /** one line unit (ink.ts), as a part of the picture's height */ line: uniform(1 / 585) as N, /** where the light comes from on the picture (right, up), shorter the more it comes from ahead or behind: the pen presses harder on the other side */ pen: uniform(new THREE.Vector2(0.4, 0.7)) as N,
+  outline: uniform(1) as N, /** which lines are drawn round people (KIND in ink.ts) */ folkInk: uniform(4.2) as N, pixel: uniform(1 / 720) as N, /** one line unit (ink.ts), as a part of the picture's height */ line: uniform(1 / 585) as N, /** where the light comes from on the picture (right, up), shorter the more it comes from ahead or behind: the pen presses harder on the other side */ pen: uniform(new THREE.Vector2(0.4, 0.7)) as N,
   // black-and-white silhouette mode used by the title beats: 0 normal, 1 everything black but the light's edge
   sil: uniform(0) as N, silCol: C('#ffcf6a') as N,
   // the same for everything that is not a person: how blank, and what colour the paper is
