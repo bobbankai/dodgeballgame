@@ -1,0 +1,128 @@
+{
+ "entrance": {
+  "pass": true,
+  "sec": 16.48,
+  "smooth": 0.399,
+  "rough": 0.741,
+  "camj": 0.071,
+  "dup": 0,
+  "energy": 0.2,
+  "camv": 0.059,
+  "accent": 4.1,
+  "shot": 1.03,
+  "contrast": 0.604,
+  "bad": [],
+  "day": "2026-12-27",
+  "commit": "29f1ca4"
+ },
+ "daybreak": {
+  "pass": true,
+  "sec": 20.08,
+  "smooth": 0.343,
+  "rough": 0.8,
+  "camj": 0.019,
+  "dup": 0,
+  "energy": 0.197,
+  "camv": 0.022,
+  "accent": 12.09,
+  "shot": 1.12,
+  "contrast": 0.635,
+  "bad": [],
+  "day": "2026-12-27",
+  "commit": "29f1ca4"
+ },
+ "stand": {
+  "pass": true,
+  "parts": [
+   {
+    "kind": "fight",
+    "from": 0,
+    "to": 16.6,
+    "smooth": 0.396,
+    "rough": 0.771
+   },
+   {
+    "kind": "quiet",
+    "from": 16.6,
+    "to": 31,
+    "smooth": 0.394,
+    "rough": 0.852
+   }
+  ],
+  "sec": 31,
+  "smooth": 0.396,
+  "rough": 0.771,
+  "camj": 0.065,
+  "dup": 0,
+  "energy": 0.329,
+  "camv": 0.172,
+  "accent": 3.86,
+  "shot": 0.76,
+  "contrast": 0.639,
+  "bad": [],
+  "day": "2026-12-28",
+  "commit": "0b65590"
+ },
+ "climb": {
+  "pass": true,
+  "sec": 21.96,
+  "smooth": 0.297,
+  "rough": 0.924,
+  "camj": 0.008,
+  "dup": 0.013,
+  "energy": 0.126,
+  "camv": 0.178,
+  "shot": 4.39,
+  "contrast": 0.761,
+  "bad": [],
+  "day": "2026-12-28",
+  "commit": "524dd1f"
+ },
+ "wake": {
+  "pass": true,
+  "sec": 26.58,
+  "smooth": 0.28,
+  "rough": 0.593,
+  "camj": 0.019,
+  "dup": 0.008,
+  "energy": 0.091,
+  "camv": 0.021,
+  "shot": 2.66,
+  "contrast": 0.62,
+  "bad": [],
+  "day": "2026-12-28",
+  "commit": "ba8572d"
+ },
+ "gate": {
+  "pass": true,
+  "sec": 31.71,
+  "smooth": 0.391,
+  "rough": 0.938,
+  "camj": 0.028,
+  "dup": 0,
+  "energy": 0.054,
+  "camv": 0.005,
+  "shot": 2.88,
+  "contrast": 0.776,
+  "bad": [],
+  "day": "2026-12-28",
+  "commit": "ba8572d"
+ },
+ "beads": {
+  "pass": false,
+  "sec": 34.38,
+  "smooth": 0.41,
+  "rough": 0.881,
+  "camj": 0.067,
+  "dup": 0,
+  "energy": 0.046,
+  "camv": 0.008,
+  "shot": 2.86,
+  "contrast": 0.769,
+  "bad": [
+   "smooth"
+  ],
+  "day": "2026-12-28",
+  "commit": "ebb8050"
+ }
+}

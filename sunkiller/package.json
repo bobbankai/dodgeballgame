@@ -1,0 +1,23 @@
+{
+  "name": "the-boy-who-killed-the-sun",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@types/three": "0.187.0",
+    "three": "0.187.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  },
+  "devDependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/cinzel-decorative": "^5.3.1",
+    "@fontsource/cormorant-garamond": "^5.3.1"
+  }
+}

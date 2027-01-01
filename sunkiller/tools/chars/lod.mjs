@@ -1,0 +1,7 @@
+// node tools/chars/lod.mjs   writes public/chars/lod.bin: two lighter versions of every person and creature, for further off, for their shadows and for the
+// speed picture: [u32 length of the JSON][JSON, padded to 4][u16 triangle lists]. The points are shared with the .glb. Run it whenever one of them changes. Needs a server that knows meshoptimizer (PORT, default 5199).
+import { createRequire } from 'module'; import fs from 'fs';
+const FILES = ['chars', 'giants'].flatMap((d) => fs.readdirSync(`public/${d}`).filter((f) => f.endsWith('.glb')).sort().map((f) => `${d}/${f.slice(0, -4)}`));
+const { chromium } = createRequire(import.meta.url)('/opt/node22/lib/node_modules/playwright'), b = await chromium.launch(), p = await b.newPage(); p.on('pageerror', (e) => console.log('[error]', String(e.stack ?? e).slice(0, 600)));
+await p.goto(`http://localhost:${process.env.PORT ?? 5199}/dev/lod.html`); await p.waitForFunction(() => window.__ready, null, { timeout: 60000 }); const { head, data, rows } = await p.evaluate((f) => window.__folk(f), FILES); await b.close();
+let j = JSON.stringify(head); while (Buffer.byteLength(j) % 4) j += ' '; const n = Buffer.alloc(4); n.writeUInt32LE(Buffer.byteLength(j)); fs.writeFileSync('public/chars/lod.bin', Buffer.concat([n, Buffer.from(j), Buffer.from(data, 'base64')])); for (const r of rows) console.log(r[0].padEnd(16), r[1], '->', r[2], '->', r[3], ' ', r[4], 'm'); console.log('file', fs.statSync('public/chars/lod.bin').size);

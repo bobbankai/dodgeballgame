@@ -1,0 +1,6 @@
+// node tools/world/lod.mjs   writes public/world/lod.bin: [u32 length of the JSON][JSON, padded to 4][u16 triangle lists]. Needs the dev server (PORT, default 5199).
+import { createRequire } from 'module'; import fs from 'fs';
+const { chromium } = createRequire(import.meta.url)('/opt/node22/lib/node_modules/playwright'), b = await chromium.launch(), p = await b.newPage(); p.on('pageerror', (e) => console.log('[error]', String(e.stack ?? e).slice(0, 600)));
+await p.goto(`http://localhost:${process.env.PORT ?? 5199}/dev/lod.html`); await p.waitForFunction(() => window.__ready, null, { timeout: 60000 }); const { head, data, rows } = await p.evaluate(() => window.__lod()); await b.close();
+let j = JSON.stringify(head); while (Buffer.byteLength(j) % 4) j += ' '; const n = Buffer.alloc(4); n.writeUInt32LE(Buffer.byteLength(j)); fs.writeFileSync('public/world/lod.bin', Buffer.concat([n, Buffer.from(j), Buffer.from(data, 'base64')]));
+rows.sort((a, b) => b[1] - a[1]); if (process.argv.includes('--list')) for (const r of rows) console.log(r[0].padEnd(28), r.slice(1).join('  ')); const sum = (k) => rows.reduce((a, r) => a + r[k], 0); console.log('pieces', rows.length, 'triangles', sum(1), '->', sum(2), '->', sum(3), 'file', fs.statSync('public/world/lod.bin').size);

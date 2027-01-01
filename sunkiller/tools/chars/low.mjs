@@ -1,0 +1,6 @@
+// node tools/chars/low.mjs   writes public/chars/low.bin, the light bodies people in a crowd are drawn with: [u32 length of the JSON][JSON, padded to 4][u16 triangle lists]. Run it whenever a person's .glb changes. Needs the dev server (PORT, default 5199).
+import { createRequire } from 'module'; import fs from 'fs';
+const FILES = ['vigil', 'man', 'woman', 'oldwoman', 'mother', 'pim', 'orli6', 'orli13', 'lior10', 'hesper'].filter((f) => fs.existsSync(`public/chars/${f}.glb`));
+const { chromium } = createRequire(import.meta.url)('/opt/node22/lib/node_modules/playwright'), b = await chromium.launch(), p = await b.newPage(); p.on('pageerror', (e) => console.log('[error]', String(e.stack ?? e).slice(0, 600)));
+await p.goto(`http://localhost:${process.env.PORT ?? 5199}/dev/lod.html`); await p.waitForFunction(() => window.__ready, null, { timeout: 60000 }); const { head, data, rows } = await p.evaluate((f) => window.__low(f), FILES); await b.close();
+let j = JSON.stringify(head); while (Buffer.byteLength(j) % 4) j += ' '; const n = Buffer.alloc(4); n.writeUInt32LE(Buffer.byteLength(j)); fs.writeFileSync('public/chars/low.bin', Buffer.concat([n, Buffer.from(j), Buffer.from(data, 'base64')])); for (const r of rows) console.log(r[0].padEnd(12), r[1], '->', r[2]); console.log('file', fs.statSync('public/chars/low.bin').size);

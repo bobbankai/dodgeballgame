@@ -1,0 +1,41 @@
+// A sea of cloud seen from above: rolling heaps lit from wherever the sun is, with a night that can sweep across it.
+import * as THREE from 'three/webgpu';
+import { G } from '../render/globals';
+import { noise } from '../render/noise';
+import { away, horizon } from '../render/sky';
+import { url } from '../core/assets';
+import { Fn, cameraPosition, dot, exp, float, length, log2, max, mix, normalize, positionLocal, positionWorld, pow, saturate, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4, type N } from '../render/tsl';
+
+const C = (h: string): N => { const c = new THREE.Color(h); return vec3(c.r, c.g, c.b); };
+export interface CloudOpts { /** the floor of heaps: how it is turned and how open it lies, and how high */ field: [THREE.Texture, THREE.Texture]; y: number; x?: number; z?: number; /** heaps are this tall */ amp?: number; /** kept lower this near to x = 0 */ clear?: number; lit?: string; mid?: string; shade?: string; deep?: string }
+let field: Promise<[THREE.Texture, THREE.Texture]> | null = null;
+export const loadField = (small = false) => (field ??= (async () => {
+  const b = await (await fetch(url('fx/heapfield.webp'))).blob(), k = small ? 512 : 1024, o = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } as const, pic = await createImageBitmap(b, o), cut = async (y: number, w: number, to: number) => { const t = new THREE.Texture((await createImageBitmap(pic, 0, y, w, w, { ...o, resizeWidth: to, resizeHeight: to, resizeQuality: 'high' })) as any); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; };
+  return [await cut(0, 1024, k), await cut(1024, 256, 256)] as [THREE.Texture, THREE.Texture];
+})());
+export function cloudsea(o: CloudOpts) {
+  const rings: number[] = [0]; for (let r = 3; r < 950; r += r < 90 ? 2.6 : (r - 90) * 0.085 + 2.6) rings.push(r); const S = 208, pos: number[] = [], ix: number[] = []; for (const r of rings) for (let i = 0; i < S; i++) { const a = (i / S) * Math.PI * 2; pos.push(Math.sin(a) * r, 0, Math.cos(a) * r); } for (let k = 1; k < rings.length; k++) for (let i = 0; i < S; i++) { const j = (i + 1) % S, a = (k - 1) * S + i, b = (k - 1) * S + j, c = k * S + i, d = k * S + j; ix.push(a, c, b, b, c, d); }
+  // and a net of a quarter of the meshes on the same points, for small pictures
+  const whole = ix.length; for (let k = 0; k < rings.length - 1; k += 2) for (let i = 0; i < S; i += 2) { const j = (i + 2) % S, m = Math.min(k + 2, rings.length - 1), a = k * S + i, b = k * S + j, c = m * S + i, d = m * S + j; ix.push(a, c, b, b, c, d); }
+ 
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); const x0 = o.x ?? 0, z0 = o.z ?? 60, sun = uniform(new THREE.Vector3(0, 40, 113)) as N, /** centre x, z; radius of the dark; how dark */ night = uniform(new THREE.Vector4(0, 113, 0, 0)) as N, lift = uniform(0) as N, amp = o.amp ?? 1, coarse = uniform(0) as N, t = G.time, clr = o.clear ?? 26;
+  // heaps upon heaps (tools/fx/heapfield.py), laid twice: once large, once a third of the size and turned, so that no tile is ever seen again
+  const [MAP, HIGH] = o.field, T1 = 160, T2 = 57, TALL = 30.5, turn = (p: N): N => vec2(p.x.mul(0.8).sub(p.y.mul(0.6)), p.x.mul(0.6).add(p.y.mul(0.8))), ua = (p: N): N => p.div(T1).add(vec2(t.mul(0.0011), t.mul(0.0005))), ub = (p: N): N => turn(p).div(T2).add(vec2(t.mul(-0.0016), t.mul(0.0024))), calmer = (p: N): N => smoothstep(5, clr, p.x.abs()).mul(0.70).add(0.30);
+  const h = (p: N): N => { const r = length(p.sub(vec2(x0, z0))), far = smoothstep(90, 330, r), c = noise(p.mul(0.0016).add(vec2(t.mul(0.0002), 0.31)), float(3.6)), big = smoothstep(0.34, 0.88, c.g), /* no finer than the net it hangs on */ lv = log2(max(r.sub(90).mul(0.085), 0).add(2.6).div(0.62)).add(coarse); return texture(HIGH, ua(p), lv).r.sub(0.46).mul(TALL).mul(mix(float(1), 0.7, far)).add(texture(HIGH, ub(p), lv.add(1.4)).r.sub(0.46).mul(TALL * 0.34)).mul(0.62).mul(calmer(p)).add(big.mul(big).mul(far).mul(46)).mul(amp).add(lift); };
+  const m = new THREE.NodeMaterial(); m.name = 'cloud sea'; m.lights = false; (m as any).fog = false; const p2 = positionLocal.xz.add(vec2(x0, z0)); m.positionNode = vec3(positionLocal.x, h(p2), positionLocal.z);
+  // four tones with the sun before us, four with the sun behind us; and the same eight when the sky burns
+  const set = (h: string[]) => { const u = h.map((x) => uniform(new THREE.Color(x)) as N); return { lit: u[0], mid: u[1], shade: u[2], deep: u[3] }; }, calm = [[o.lit ?? '#ffd79c', o.mid ?? '#c97a64', o.shade ?? '#6a5c96', o.deep ?? '#3c4684'], ['#d89a76', '#8f5f74', '#574e84', '#3a4178']].map((l) => l.map((h) => new THREE.Color(h))), fire = [['#ffa863', '#c95a38', '#653655', '#30284c'], ['#c0683f', '#843f4b', '#463056', '#252348']].map((l) => l.map((h) => new THREE.Color(h)));
+  const cols = set(['#fff', '#fff', '#fff', '#fff']), back = set(['#fff', '#fff', '#fff', '#fff']); let burning = -1;
+  /** 0 = a golden evening, 1 = the sky is on fire */ const burn = (k: number) => { if (Math.abs(k - burning) < 0.002) return; burning = k; [cols, back].forEach((s, j) => (['lit', 'mid', 'shade', 'deep'] as const).forEach((n, i) => s[n].value.copy(calm[j][i]).lerp(fire[j][i], k))); }; burn(0);
+  m.fragmentNode = Fn(() => {
+    const P = positionWorld, q = P.xz, d = length(P.sub(cameraPosition)), a = texture(MAP, ua(q)).toVar(), b = texture(MAP, ub(q)).toVar(), na = a.rg.mul(2).sub(1), n2 = b.rg.mul(2).sub(1), nb = vec2(n2.x.mul(0.8).add(n2.y.mul(0.6)), n2.y.mul(0.8).sub(n2.x.mul(0.6))), /* seen so flat, a painted relief looks like marble: the floor stays mist, and the clouds that stand in it (heaps.ts) give it its shapes */ s = na.add(nb.mul(smoothstep(160, 40, d).mul(0.5))).mul(smoothstep(170, 25, d).mul(0.34).add(0.30)).toVar(), Nw = normalize(vec3(s.x, sqrt(max(float(1).sub(dot(s, s)), 0.06)), s.y)), open = mix(float(0.80), a.b.mul(mix(float(1), b.b, 0.4)), smoothstep(170, 25, d).mul(0.40).add(0.34));
+    const L0 = sun.sub(P), D = length(L0), L = L0.div(D), nl = dot(Nw, L).mul(0.5).add(0.5), tone = nl.mul(0.60).add(open.mul(0.46)).add(noise(q.mul(0.004), float(1)).r.sub(0.5).mul(0.22)).sub(0.17).toVar(); // the valley the clouds stand in: it lies in their shade
+    let c: N = mix(mix(cols.deep, cols.shade, 0.55), cols.mid, smoothstep(0.16, 0.84, tone)); c = mix(c, cols.lit, smoothstep(0.62, 1.02, tone).mul(0.8));
+    const V = normalize(cameraPosition.sub(P)); // seen with the sun behind us: rose where it falls, the blue of evening where it does not
+    { const l = mix(mix(back.deep, back.shade, 0.5), mix(back.shade, back.mid, 0.62), smoothstep(0.14, 0.80, tone)); c = mix(c, l, away(V.negate()).mul(0.92)); }
+    const thin = pow(saturate(dot(V.negate(), L)), 4), glow = exp(D.mul(-0.0075)), edge0 = pow(float(1).sub(saturate(dot(Nw, V))), 3); c = c.mul(glow.mul(0.55).add(0.66)).add(C('#ffb067').mul(thin.mul(edge0).mul(0.55))).add(C('#ffbe73').mul(glow.mul(glow)).mul(smoothstep(0.55, 0.95, tone)).mul(0.40));
+    const R = length(q.sub(night.xy)).add(noise(q.mul(0.012)).r.sub(0.5).mul(38)), k = smoothstep(night.z, night.z.sub(46), R).mul(night.w), edge = exp(R.sub(night.z).mul(0.11).abs().negate()).mul(night.w).mul(smoothstep(0, 20, night.z)); const dark = mix(C('#070b17'), C('#1f2c42'), smoothstep(0.45, 0.95, tone)); c = mix(c, dark, k).add(C('#ff5a1e').mul(edge.mul(0.10)));
+    const dir = P.sub(cameraPosition).div(max(d, 0.01)), f = float(1).sub(exp(max(d.sub(40), 0).mul(-0.0030))); c = mix(c, horizon(dir), f.mul(f).mul(k.mul(0.25).oneMinus())); return vec4(mix(c, G.silBg, G.silW), 1);
+  })();
+  const mesh = new THREE.Mesh(g, m); mesh.position.set(x0, o.y, z0); mesh.frustumCulled = false; mesh.name = 'cloud sea'; mesh.renderOrder = -4; return { mesh, /** the coarser net */ light(on: boolean) { const n = g.index!.count - whole; g.setDrawRange(on ? whole : 0, on ? n : whole); coarse.value = on ? 1 : 0; }, /** how high the floor lies at x, z (a node) */ high: (p: N): N => h(p).add(o.y), sun, night, lift, cols, back, burn };
+}
